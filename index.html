@@ -1190,6 +1190,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .storec .sline span{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .storec .sline span::before{content:"·";margin:0 6px 0 0}
 
+/* cegah iPhone zoom otomatis saat isi form */
+@media (max-width:1024px){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#13343A"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"></head>
 <body>
@@ -3728,7 +3731,7 @@ async function mqSave(){const c=payCfg();const mode=($('input[name="mqMode"]:che
   if(mode==="manual"&&!next.qris){toast("Unggah gambar QRIS dulu, ya");return}
   if(mode==="gateway"){const key=$("#pgKey").value.trim(),prod=($('input[name="pgEnv"]:checked')||{}).value==="production";
     if(key&&(/\s/.test(key)||key.length<16||/^(SB-)?Mid-client-/.test(key))){toast(/Mid-client-/.test(key)?"Itu Client Key. Yang dibutuhkan Server Key":"Server key tidak valid, salin ulang dari dashboard Midtrans");return}
-    if(key&&/^(SB-)?Mid-server-/.test(key)&&/^SB-/.test(key)===prod){toast(prod?"Mode Production butuh key tanpa awalan SB-":"Mode Sandbox butuh key berawalan SB-");return}
+    if(key&&prod&&/^SB-/.test(key)){toast("Key berawalan SB- itu key Sandbox. Pilih Sandbox.");return}
     if(!key&&!(pgStat&&pgStat.configured)){toast("Isi server key Midtrans dulu");return}
     try{await Promise.race([window.TEPI_CLOUD.rpc("set_gateway",{server_key:key,production:prod}),new Promise((_,r)=>setTimeout(()=>r(new Error("koneksi lambat, coba lagi")),15000))])}catch(x){toast("Gagal menyimpan key: "+(x.message||"cek setup.sql"));return}
     next.env=prod?"production":"sandbox";pgStat=null}
@@ -3813,7 +3816,7 @@ if(CLOUD){
   const TC=window.TEPI_CLOUD,root=document.documentElement;
   const RMAP={owner:"manajer",kasir:"kasir",dapur:"dapur"};
   ROLE_L.manajer="Pemilik";ROLE_L.kasir="Kasir";ROLE_L.dapur="Dapur";delete ROLE_L.barista;ROLE_TABS.dapur=["dapur"];
-  S.cMe={role:null};S.stView="masuk";S.stList=null;S.pwRecovery=!!TC.recovery;S.stMsg="";
+  S.cMe=undefined;setTimeout(()=>{if(S.cMe===undefined){S.cMe={role:null};if(location.hash.startsWith("#admin"))renderAdmin()}},12000);S.stView="masuk";S.stList=null;S.pwRecovery=!!TC.recovery;S.stMsg="";
   root.classList.add("tp-noadmin");
   const stCss=document.createElement("style");stCss.textContent=`.tp-noadmin a[href^="#admin"]{display:none!important}
 .st-wrap{max-width:440px;margin:8px auto 40px}.st-wrap .panel{padding:22px 20px}.st-wrap h2{margin:0 0 4px}.st-wrap p.mini{margin:0 0 14px}
@@ -3871,10 +3874,13 @@ if(CLOUD){
     $("#adBody").innerHTML=`<div class="st-wrap">${h}</div>`;
   }
 
+  try{const t=localStorage.getItem("tepi-adtab");if(t)S.adTab=t}catch(_){}
   {const _ra=renderAdmin;renderAdmin=()=>{
+    if(S.cMe===undefined&&!S.pwRecovery){document.body.classList.add("st-portal");$("#adTabs").innerHTML="";$("#adBody").innerHTML=`<div class="st-wrap"><div class="panel" style="text-align:center"><p class="mini" style="margin:0">Memuat akun…</p></div></div>`;return}
     const pt=S.pwRecovery||!S.staffMe;document.body.classList.toggle("st-portal",pt);
     if(pt){portal();return}
     _ra();
+    try{if(S.adTab)localStorage.setItem("tepi-adtab",S.adTab)}catch(_){}
     const lk=$("#adTabs [data-lock] small");if(lk)lk.textContent="Keluar dari akun staf";
     const own=S.cMe&&S.cMe.role==="owner";
     if(own&&S.cMe.anon&&S.adTab==="ringkasan"&&!$("#stSecure")){const b=$("#adBody");b&&b.insertAdjacentHTML("afterbegin",`<div class="panel" id="stSecure" style="border:1px solid rgba(214,140,50,.4)"><h2>Amankan akun pemilik</h2><p class="mini" style="margin:0 0 10px">Akun pemilik saat ini hanya tersimpan di HP ini. Tambahkan email + password supaya bisa masuk dari HP lain dan tidak hilang kalau data browser terhapus.</p><button type="button" class="btn btn-terra" data-sta="secure">Atur sekarang</button></div>`)}
