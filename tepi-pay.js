@@ -57,6 +57,7 @@ async function gateway(db) {
   const prod = !!g.production;
   return {
     key: g.server_key,
+    sig: g.signature_key || "",
     prod,
     base: prod ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com",
     auth: "Basic " + btoa(g.server_key + ":"),
@@ -161,8 +162,9 @@ export async function handler(req) {
     // 1) Notifikasi dari Midtrans
     if (body.transaction_status && body.order_id && body.signature_key) {
       const g = await gateway(db);
-      const sig = await sha512(body.order_id + body.status_code + body.gross_amount + g.key);
-      if (sig !== body.signature_key) return json({ ok: false, error: "signature" }, 403);
+      const base = body.order_id + body.status_code + body.gross_amount;
+      const okSig = (g.sig && (await sha512(base + g.sig)) === body.signature_key) || (await sha512(base + g.key)) === body.signature_key;
+      if (!okSig) return json({ ok: false, error: "signature" }, 403);
       const out = await handleStatus(db, g, body.order_id, true);
       return json(out);
     }

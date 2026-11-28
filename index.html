@@ -3698,7 +3698,7 @@ $("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-
 /* ---- admin: pengaturan pembayaran (tab Pembayaran) ---- */
 let pgStat=null;
 async function pgLoadStat(){if(!CLOUD)return;try{pgStat=await window.TEPI_CLOUD.rpc("gateway_status")}catch(e){pgStat={err:e.message||"?"}}const el=$("#pgStat");if(el)el.innerHTML=pgStatHtml()}
-const pgStatHtml=()=>!pgStat?"Memeriksa…":pgStat.err?`<span class="pg-bad">Belum bisa dicek: ${esc(pgStat.err)}. Jalankan ulang setup.sql terbaru.</span>`:pgStat.configured?`<span class="pg-ok">Server key tersimpan (••••${esc(pgStat.last4)}) · ${pgStat.production?"PRODUCTION (uang asli)":"SANDBOX (uji coba)"}</span>${pgStat.sandboxKey===pgStat.production?' <span class="pg-bad">Jenis key tidak cocok dengan mode!</span>':""}`:`<span class="pg-bad">Server key belum diisi</span>`;
+const pgStatHtml=()=>!pgStat?"Memeriksa…":pgStat.err?`<span class="pg-bad">Belum bisa dicek: ${esc(pgStat.err)}. Jalankan ulang setup.sql terbaru.</span>`:pgStat.configured?`<span class="pg-ok">Server key tersimpan (••••${esc(pgStat.last4)}) · ${pgStat.production?"PRODUCTION (uang asli)":"SANDBOX (uji coba)"}</span>${pgStat.sandboxKey&&pgStat.production?' <span class="pg-bad">Key SB- adalah key Sandbox!</span>':""}<br>${pgStat.sigSet?`<span class="pg-ok">Signature key tersimpan (••••${esc(pgStat.sigLast4)})</span>`:pgStat.sigSet===false?'<span class="pg-bad">Signature Secret Key belum diisi</span>':""}`:`<span class="pg-bad">Server key belum diisi</span>`;
 {const _bp=boPay;boPay=()=>{_bp();const c=payCfg();const qr=safeUrl(c.qris);const gw=c.mode==="gateway";
   if(CLOUD){const old=$("#fxGw");old&&old.remove()}
   $("#adBody").insertAdjacentHTML("afterbegin",`<form class="panel mq-set" id="mqForm"><h2>Cara pelanggan membayar</h2>
@@ -3710,6 +3710,7 @@ const pgStatHtml=()=>!pgStat?"Memeriksa…":pgStat.err?`<span class="pg-bad">Bel
     <p class="mini" id="pgStat">${pgStatHtml()}</p>
     <div class="pills" role="radiogroup" aria-label="Lingkungan Midtrans" style="margin:8px 0 12px"><label><input type="radio" name="pgEnv" value="sandbox" ${c.env!=="production"?"checked":""}><span>Sandbox</span></label><label><input type="radio" name="pgEnv" value="production" ${c.env==="production"?"checked":""}><span>Production</span></label></div>
     <div class="field"><label for="pgKey">Server key</label><input id="pgKey" type="text" name="mt-sk" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc" placeholder="${pgStat&&pgStat.configured?"Biarkan kosong kalau tidak diganti":"Tempel Server Key dari Midtrans"}"></div>
+    <div class="field"><label for="pgSig">Signature Secret Key</label><input id="pgSig" type="text" name="mt-sig" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc" placeholder="${pgStat&&pgStat.sigSet?"Biarkan kosong kalau tidak diganti":"Tempel Signature Secret Key"}"></div>
     <p class="mini">Ambil di dashboard Midtrans → Settings → Access Keys. Disimpan rahasia di server, tidak bisa dilihat pelanggan maupun dari aplikasi.</p>
     <div class="field" style="margin-top:10px"><label>Payment Notification URL (tempel di Midtrans → Settings → Payment)</label><div class="pg-url"><code>${esc(window.TEPI_CLOUD.fnUrl)}</code><button type="button" class="btn btn-ghost btn-sm" data-pgcopy>Salin</button></div></div>
     <button type="button" class="btn btn-ghost btn-sm" data-pgping>Cek koneksi ke Midtrans</button> <span class="mini" id="pgPing"></span></fieldset>`:""}
@@ -3734,6 +3735,8 @@ async function mqSave(){const c=payCfg();const mode=($('input[name="mqMode"]:che
     if(key&&prod&&/^SB-/.test(key)){toast("Key berawalan SB- itu key Sandbox. Pilih Sandbox.");return}
     if(!key&&!(pgStat&&pgStat.configured)){toast("Isi server key Midtrans dulu");return}
     try{await Promise.race([window.TEPI_CLOUD.rpc("set_gateway",{server_key:key,production:prod}),new Promise((_,r)=>setTimeout(()=>r(new Error("koneksi lambat, coba lagi")),15000))])}catch(x){toast("Gagal menyimpan key: "+(x.message||"cek setup.sql"));return}
+    const sig=($("#pgSig")||{value:""}).value.trim();
+    if(sig){try{await window.TEPI_CLOUD.rpc("set_signature",{p_secret:sig})}catch(x){toast(/set_signature|function/i.test(x.message||"")?"Jalankan SQL Signature dulu (lihat panduan)":"Gagal menyimpan signature key: "+(x.message||""));return}}
     next.env=prod?"production":"sandbox";pgStat=null}
   await savePerks(p=>{p.pay=next},"Pengaturan pembayaran");S.perks.pay=next;mqImg=null;toast("Pengaturan pembayaran tersimpan");boPay()}
 
