@@ -4,6 +4,7 @@
 (function () {
   "use strict";
   var C = window.TEPI_CONFIG || {};
+  if (C.SUPABASE_URL) C.SUPABASE_URL = String(C.SUPABASE_URL).trim().replace(/\/+(rest|auth|storage|functions)\/v1.*$/i, "").replace(/\/+$/, "");
   var ok = C.SUPABASE_URL && C.SUPABASE_ANON_KEY && !/ISI_|xxxx/i.test(C.SUPABASE_URL + C.SUPABASE_ANON_KEY);
   if (!ok || !window.supabase || !window.supabase.createClient) {
     window.TEPI_CLOUD = { ready: false, reason: !ok ? "config" : "lib" };
@@ -11,7 +12,7 @@
     return;
   }
   var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: "tepi-auth" }
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: "tepi-auth", detectSessionInUrl: false, flowType: "implicit" }
   });
   var BUCKET = C.BUCKET || "media";
   var T = "docs";
@@ -38,6 +39,22 @@
     authP.catch(function () { authP = null; });
     return authP;
   }
+
+  /* Tautan dari email (konfirmasi daftar / reset password): ambil sesi dari alamat, lalu bersihkan alamatnya */
+  (function () {
+    var h = location.hash || "";
+    if (!/access_token=|error_description=/.test(h)) return;
+    var p = new URLSearchParams(h.replace(/^#/, ""));
+    window.TEPI_CLOUD.linkType = p.get("type") || "";
+    window.TEPI_CLOUD.linkError = p.get("error_description") || "";
+    window.TEPI_CLOUD.recovery = p.get("type") === "recovery";
+    if (p.get("access_token") && p.get("refresh_token")) {
+      authP = sb.auth.setSession({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token") })
+        .then(function (r) { if (r.error) throw r.error; return r.data.user; });
+      authP.catch(function () { authP = null; });
+    }
+    history.replaceState(null, "", location.pathname + location.search + "#admin");
+  })();
 
   /* ---------- cache + realtime ---------- */
   var cache = {};            // "col/id" -> data
@@ -144,10 +161,56 @@
     if (!isAdminP) isAdminP = auth().then(function () { return sb.rpc("is_admin"); }).then(function (r) { return !!(r && r.data); }).catch(function () { return false; });
     return isAdminP;
   }
+  /* Peran: 'owner' (pemilik), 'kasir', 'dapur', 'pending', atau null (pelanggan) */
+  var meP = null;
+  function staffMe(force) {
+    if (force) meP = null;
+    if (!meP) meP = auth().then(function () { return sb.rpc("staff_me"); }).then(function (r) {
+      if (r && r.error) {
+        // setup.sql lama (belum ada fungsi staff_me): pakai is_admin
+        return sb.rpc("is_admin").then(function (x) { return { role: x && x.data ? "owner" : null, name: "", email: "", anon: true }; });
+      }
+      return (r && r.data) || { role: null };
+    }).catch(function () { return { role: null }; });
+    return meP;
+  }
+  function resetAuthCache() { authP = null; meP = null; isAdminP = null; }
   var user = {
     id: async function () { try { var u = await auth(); return u.id; } catch (e) { return null; } },
-    canEdit: function () { return isAdmin(); }
+    canEdit: function () { return staffMe().then(function (m) { return ["owner", "kasir", "dapur"].indexOf(m.role) > -1; }); }
   };
+  window.TEPI_CLOUD.staffMe = staffMe;
+  window.TEPI_CLOUD.signIn = async function (email, pw) {
+    var r = await sb.auth.signInWithPassword({ email: email, password: pw });
+    if (r.error) throw r.error;
+    resetAuthCache();
+    return r.data.user;
+  };
+  window.TEPI_CLOUD.signUp = async function (email, pw) {
+    var r = await sb.auth.signUp({ email: email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
+    if (r.error) throw r.error;
+    resetAuthCache();
+    return { session: !!(r.data && r.data.session) };
+  };
+  /* Akun pemilik (anonim) → dikunci dengan email + password, ID tetap sama */
+  window.TEPI_CLOUD.linkEmail = async function (email, pw) {
+    var r = await sb.auth.updateUser({ email: email, password: pw }, { emailRedirectTo: location.origin + location.pathname });
+    if (r.error) throw r.error;
+    resetAuthCache();
+    var u = r.data.user || {};
+    return { done: (u.email || "").toLowerCase() === email.toLowerCase(), pending: !!u.new_email };
+  };
+  window.TEPI_CLOUD.resetPassword = async function (email) {
+    var r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if (r.error) throw r.error;
+  };
+  window.TEPI_CLOUD.setPassword = async function (pw) {
+    var r = await sb.auth.updateUser({ password: pw });
+    if (r.error) throw r.error;
+  };
+  sb.auth.onAuthStateChange(function (ev) {
+    if (ev === "PASSWORD_RECOVERY") { window.TEPI_CLOUD.recovery = true; try { dispatchEvent(new Event("tepi-recovery")); } catch (e) {} }
+  });
 
   var assets = {
     upload: async function (blob) {
@@ -167,10 +230,10 @@
     await auth();
     var r = await sb.rpc("claim_admin");
     if (r.error) throw r.error;
-    isAdminP = null;
+    resetAuthCache();
     return !!r.data;
   };
-  window.TEPI_CLOUD.signOutDevice = async function () { await sb.auth.signOut(); };
+  window.TEPI_CLOUD.signOutDevice = async function () { await sb.auth.signOut(); resetAuthCache(); };
   /* Payment gateway: panggil fungsi server "tepi-pay" (Supabase Edge Function) */
   window.TEPI_CLOUD.fnUrl = C.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/tepi-pay";
   window.TEPI_CLOUD.call = async function (body) {

@@ -3776,6 +3776,7 @@ async function claimHash(){if(location.hash!=="#jadi-admin"&&!claimNow)return;cl
   if(!CLOUD){toast("Hubungkan Supabase dulu (isi config.js)");return}
   try{const ok=await window.TEPI_CLOUD.claimAdmin();if(ok){toast("Kamu sekarang admin ✓ Membuka backoffice…");setTimeout(()=>{location.hash="#admin";location.reload()},1200)}else toast("Admin sudah ada. Minta admin menambahkanmu lewat Supabase.")}catch(e){toast("Gagal: "+(e.message||"cek setup.sql"))}}
 addEventListener("hashchange",claimHash,true);if(claimNow)setTimeout(claimHash,0);
+
 if(window.TEPI_CLOUD&&window.TEPI_CLOUD.ready)setTimeout(()=>{if(window.TEPI_CLOUD.error)toast(window.TEPI_CLOUD.error)},2500);
 
 /* ---- database baru masih kosong: isi menu contoh ---- */
@@ -3786,6 +3787,142 @@ $("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-
 /* ---- ID perangkat (buat menambah admin kedua lewat Supabase) ---- */
 {const _ra3=renderAkun;renderAkun=()=>{_ra3();if(!CLOUD||!S.uid||S.uid==="local")return;const h=$('[data-view="akun"] .infoline');h&&h.insertAdjacentHTML("beforebegin",`<p class="infoline dev-id">ID perangkat: <button class="lnk" data-devid>${esc(S.uid.slice(0,8))}… salin</button></p>`)}}
 document.addEventListener("click",async e=>{if(!e.target.closest("[data-devid]"))return;try{await navigator.clipboard.writeText(S.uid);toast("ID perangkat disalin")}catch(x){toast(S.uid)}});
+
+/* =====================================================================
+   Akun staf online: email + password, peran Pemilik / Kasir / Dapur.
+   Pelanggan tidak melihat menu admin; staf membuka situs/#admin lalu masuk.
+   ===================================================================== */
+if(CLOUD){
+  const TC=window.TEPI_CLOUD,root=document.documentElement;
+  const RMAP={owner:"manajer",kasir:"kasir",dapur:"dapur"};
+  ROLE_L.manajer="Pemilik";ROLE_L.kasir="Kasir";ROLE_L.dapur="Dapur";delete ROLE_L.barista;ROLE_TABS.dapur=["dapur"];
+  S.cMe={role:null};S.stView="masuk";S.stList=null;S.pwRecovery=!!TC.recovery;S.stMsg="";
+  root.classList.add("tp-noadmin");
+  const stCss=document.createElement("style");stCss.textContent=`.tp-noadmin a[href^="#admin"]{display:none!important}
+.st-wrap{max-width:440px;margin:8px auto 40px}.st-wrap .panel{padding:22px 20px}.st-wrap h2{margin:0 0 4px}.st-wrap p.mini{margin:0 0 14px}
+.st-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:14px;background:rgba(15,43,45,.06);margin:0 0 16px}
+.st-seg button{border:0;background:none;border-radius:10px;padding:10px;font:inherit;font-weight:600;color:inherit;cursor:pointer}.st-seg button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.st-f .field{margin:0 0 12px}.st-f .btn{width:100%;margin-top:4px}.st-link{background:none;border:0;padding:8px 0;color:var(--teal,#1f5c5a);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.st-msg{padding:10px 12px;border-radius:12px;background:rgba(31,92,90,.08);margin:0 0 14px;font-size:14px}.st-msg.bad{background:rgba(180,60,40,.1)}
+.st-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid rgba(0,0,0,.07);flex-wrap:wrap}.st-row:first-child{border-top:0}
+.st-row .who{flex:1 1 160px;min-width:0}.st-row .who b{display:block}.st-row .who small{opacity:.65;word-break:break-all}
+.st-row select{padding:8px 10px;border-radius:10px;border:1px solid rgba(0,0,0,.15);font:inherit;background:#fff}
+.st-acts{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;width:100%;align-items:center}.st-acts .btn{width:100%;padding:10px 8px;min-height:44px}
+.st-b{border:1px solid rgba(15,43,45,.2)!important;background:#fff!important;color:inherit!important;border-radius:12px;font-weight:700;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.st-portal #boScanBtn,.st-portal #boSrchBtn,.st-portal #boSearch,.st-portal #boLive,.st-portal #boSnd,.st-portal #boBell,.st-portal #boMenuBtn{display:none!important}
+.st-tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(15,43,45,.08)}.st-tag.p{background:rgba(214,140,50,.16)}
+.st-url{display:flex;gap:8px;align-items:center}.st-url code{flex:1;min-width:0;overflow-wrap:anywhere;padding:10px;border-radius:10px;background:rgba(0,0,0,.05);font-size:13px}`;
+  document.head.appendChild(stCss);
+  const siteUrl=()=>location.origin+location.pathname;
+  const staffUrl=()=>siteUrl()+"#admin";
+  const cloudStaff=()=>{const m=S.cMe||{},r=RMAP[m.role];return r?{id:"cloud-"+S.uid,name:m.role==="owner"?(m.name||"Pemilik"):(m.name||m.email||"Staf"),role:r,cloud:1}:null};
+  const applyMe=()=>{const sm=cloudStaff();S.staffMe=sm;S.canAdmin=!!sm;root.classList.toggle("tp-noadmin",!sm)};
+  const refreshMe=async(force)=>{try{S.cMe=await TC.staffMe(force)}catch(_){S.cMe={role:null}}applyMe()};
+  {const _c=connect;connect=async()=>{await _c();await refreshMe();rerender();if(location.hash.startsWith("#admin"))renderAdmin()}}
+  {const _sr=staffRestore;staffRestore=()=>{_sr();const sm=cloudStaff();if(sm)S.staffMe=sm}}
+  boLocked=()=>false;
+  const errTxt=e=>{const m=String((e&&e.message)||e||"");
+    if(/Invalid login/i.test(m))return"Email atau password salah.";
+    if(/already registered|already been registered/i.test(m))return"Email ini sudah terdaftar. Pilih Masuk.";
+    if(/Password should be|at least/i.test(m))return"Password minimal 8 karakter.";
+    if(/Email not confirmed/i.test(m))return"Email belum dikonfirmasi. Buka email dari Supabase lalu ketuk tautannya.";
+    if(/rate limit|too many/i.test(m))return"Terlalu sering mencoba. Tunggu beberapa menit.";
+    if(/Signups not allowed/i.test(m))return"Pendaftaran akun email dimatikan di Supabase.";
+    return m||"Gagal. Coba lagi."};
+  const msg=()=>S.stMsg?`<div class="st-msg${S.stMsgBad?" bad":""}" role="status">${esc(S.stMsg)}</div>`:"";
+  const say=(t,bad,re)=>{S.stMsg=t;S.stMsgBad=!!bad;const f=!re&&document.querySelector("#adBody [data-stf]");
+    if(f){let m=f.parentElement.querySelector(".st-msg");if(!m){m=document.createElement("div");f.before(m)}m.className="st-msg"+(bad?" bad":"");m.setAttribute("role","status");m.textContent=t;return}renderAdmin()};
+
+  function portal(){
+    const m=S.cMe||{};let h="";
+    if(S.pwRecovery){h=`<div class="panel"><h2 class="serif">Buat password baru</h2><p class="mini">Masukkan password baru untuk akun staf kamu.</p>${msg()}
+      <form class="st-f" data-stf="setpw"><div class="field"><label for="stNp">Password baru</label><input id="stNp" type="password" autocomplete="new-password" minlength="8" required></div>
+      <button class="btn btn-terra" type="submit">Simpan password</button></form></div>`}
+    else if(m.role==="pending"){h=`<div class="panel"><h2 class="serif">Menunggu persetujuan</h2><p class="mini">Akun <b>${esc(m.email||"")}</b> sudah terdaftar sebagai staf. Minta pemilik membuka Backoffice → Staf & akses, lalu memilih peranmu (Kasir atau Dapur).</p>${msg()}
+      <button class="st-b" data-sta="recheck" style="width:100%">Cek lagi</button><p style="text-align:center;margin:10px 0 0"><button class="st-link" data-sta="out">Keluar</button></p></div>`}
+    else if(m.email&&!m.role){h=`<div class="panel"><h2 class="serif">Daftar sebagai staf?</h2><p class="mini">Kamu masuk sebagai <b>${esc(m.email)}</b>, tapi belum terdaftar sebagai staf.</p>${msg()}
+      <form class="st-f" data-stf="req"><div class="field"><label for="stNm2">Nama kamu</label><input id="stNm2" autocomplete="name" required></div><button class="btn btn-terra" type="submit">Ajukan jadi staf</button></form>
+      <p style="text-align:center;margin:10px 0 0"><button class="st-link" data-sta="out">Keluar</button></p></div>`}
+    else{const v=S.stView;
+      const seg=`<div class="st-seg" role="group" aria-label="Pilih"><button type="button" data-stv="masuk" aria-pressed="${v==="masuk"}">Masuk</button><button type="button" data-stv="daftar" aria-pressed="${v==="daftar"}">Daftar staf</button></div>`;
+      const body=v==="lupa"?`<form class="st-f" data-stf="lupa"><p class="mini">Kami kirim tautan untuk membuat password baru ke email kamu.</p><div class="field"><label for="stEm">Email</label><input id="stEm" type="email" autocomplete="email" required></div><button class="btn btn-terra" type="submit">Kirim tautan</button><p style="text-align:center;margin:10px 0 0"><button type="button" class="st-link" data-stv="masuk">Kembali ke Masuk</button></p></form>`
+        :v==="daftar"?`<form class="st-f" data-stf="daftar"><div class="field"><label for="stNm">Nama</label><input id="stNm" autocomplete="name" required></div><div class="field"><label for="stEm">Email</label><input id="stEm" type="email" autocomplete="email" required></div><div class="field"><label for="stPw">Password</label><input id="stPw" type="password" autocomplete="new-password" minlength="8" required placeholder="Minimal 8 karakter"></div><button class="btn btn-terra" type="submit">Daftar</button><p class="mini" style="margin:10px 0 0">Setelah daftar, pemilik perlu menyetujui dan memilih peranmu.</p></form>`
+        :`<form class="st-f" data-stf="masuk"><div class="field"><label for="stEm">Email</label><input id="stEm" type="email" autocomplete="username" required></div><div class="field"><label for="stPw">Password</label><input id="stPw" type="password" autocomplete="current-password" required></div><button class="btn btn-terra" type="submit">Masuk</button><p style="text-align:center;margin:10px 0 0"><button type="button" class="st-link" data-stv="lupa">Lupa password?</button></p></form>`;
+      h=`<div class="panel"><h2 class="serif">Masuk staf</h2><p class="mini">Khusus pemilik dan staf Tepi. Pelanggan tidak perlu masuk di sini.</p>${v==="lupa"?"":seg}${msg()}${body}</div>
+      <p class="mini" style="text-align:center;margin:14px 8px 0">Pakai HP khusus kasir/dapur bila bisa. Kalau HP ini dipakai sebagai akun pelanggan, akun pelanggannya akan keluar saat staf masuk.</p>`}
+    $("#adTabs").innerHTML="";$("#boTitle").textContent="Backoffice";$("#boSub").textContent="Tepi Pangandaran";
+    $("#adBody").innerHTML=`<div class="st-wrap">${h}</div>`;
+  }
+
+  {const _ra=renderAdmin;renderAdmin=()=>{
+    const pt=S.pwRecovery||!S.staffMe;document.body.classList.toggle("st-portal",pt);
+    if(pt){portal();return}
+    _ra();
+    const lk=$("#adTabs [data-lock] small");if(lk)lk.textContent="Keluar dari akun staf";
+    const own=S.cMe&&S.cMe.role==="owner";
+    if(own&&S.cMe.anon&&S.adTab==="ringkasan"&&!$("#stSecure")){const b=$("#adBody");b&&b.insertAdjacentHTML("afterbegin",`<div class="panel" id="stSecure" style="border:1px solid rgba(214,140,50,.4)"><h2>Amankan akun pemilik</h2><p class="mini" style="margin:0 0 10px">Akun pemilik saat ini hanya tersimpan di HP ini. Tambahkan email + password supaya bisa masuk dari HP lain dan tidak hilang kalau data browser terhapus.</p><button class="btn btn-terra" data-ad="staf">Atur sekarang</button></div>`)}
+  }}
+
+  /* Kelola staf (pemilik) */
+  const RL={owner:"Pemilik",kasir:"Kasir",dapur:"Dapur",pending:"Menunggu"};
+  async function loadStaff(){try{S.stList=await TC.rpc("staff_list")||[]}catch(e){S.stList=[];S.stErr=errTxt(e)}if(S.adTab==="staf")renderAdmin()}
+  boStaff=()=>{
+    const own=S.cMe&&S.cMe.role==="owner";
+    if(!own){$("#adBody").innerHTML=`<div class="panel empty"><p class="serif">Khusus pemilik</p><p>Pengaturan staf hanya bisa dibuka oleh pemilik.</p></div>`;return}
+    if(S.stList===null){loadStaff();$("#adBody").innerHTML=`<div class="panel"><p class="mini">Memuat daftar staf…</p></div>`;return}
+    const L=S.stList,pend=L.filter(x=>x.role==="pending"),act=L.filter(x=>x.role!=="pending");
+    const me=S.cMe;
+    const sec=me.anon?`<div class="panel"><h2>Akun pemilik</h2><p class="mini">Tambahkan email + password supaya akun pemilik bisa dibuka dari HP lain.</p>${msg()}<form class="st-f" data-stf="link"><div class="field"><label for="stEm">Email pemilik</label><input id="stEm" type="email" autocomplete="email" required></div><div class="field"><label for="stPw">Password</label><input id="stPw" type="password" autocomplete="new-password" minlength="8" required placeholder="Minimal 8 karakter"></div><button class="btn btn-terra" type="submit">Simpan email & password</button></form></div>`
+      :`<div class="panel"><h2>Akun pemilik</h2><p class="mini" style="margin:0">Masuk sebagai <b>${esc(me.email)}</b>. Di HP lain, buka tautan staf lalu masuk dengan email ini.</p>${msg()}</div>`;
+    const inv=`<div class="panel"><h2>Undang staf</h2><p class="mini">Kirim tautan ini ke staf. Mereka pilih <b>Daftar staf</b>, lalu kamu setujui di bawah.</p><div class="st-url"><code>${esc(staffUrl())}</code><button class="st-b" data-sta="copy">Salin</button></div></div>`;
+    const row=x=>`<div class="st-row"><div class="who"><b>${esc(x.name||"(tanpa nama)")}${x.me?" (kamu)":""}</b><small>${esc(x.email||"tanpa email")}</small></div>${x.me?`<span class="st-tag">${RL[x.role]}</span>`:`<select data-strole="${esc(x.id)}" aria-label="Peran ${esc(x.name||"")}">${["kasir","dapur","owner"].map(r=>`<option value="${r}" ${x.role===r?"selected":""}>${RL[r]}</option>`).join("")}</select><button class="st-link" data-sta="del" data-id="${esc(x.id)}" style="color:var(--bad)">Hapus</button>`}</div>`;
+    const prow=x=>`<div class="st-row"><div class="who"><b>${esc(x.name||"(tanpa nama)")}</b><small>${esc(x.email)}</small></div><span class="st-tag p">Menunggu</span><div class="st-acts"><button class="btn btn-terra" data-sta="ok" data-id="${esc(x.id)}" data-r="kasir">Jadi Kasir</button><button class="st-b" data-sta="ok" data-id="${esc(x.id)}" data-r="dapur">Jadi Dapur</button><button class="st-link" data-sta="del" data-id="${esc(x.id)}" style="color:var(--bad)">Tolak</button></div></div>`;
+    const acc=`<div class="panel"><h2>Hak akses</h2><div class="tscroll"><table class="t"><thead><tr><th>Bagian</th><th>Pemilik</th><th>Kasir</th><th>Dapur</th></tr></thead><tbody>${BO_NAV.flatMap(g=>g[1]).map(([k,l])=>`<tr><td>${l}</td><td>✓</td><td>${ROLE_TABS.kasir.includes(k)?"✓":"–"}</td><td>${ROLE_TABS.dapur.includes(k)?"✓":"–"}</td></tr>`).join("")}</tbody></table></div></div>`;
+    $("#adBody").innerHTML=`<div class="bo-grid">${sec}${inv}
+      ${pend.length?`<div class="panel"><h2>Menunggu persetujuan (${pend.length})</h2>${pend.map(prow).join("")}</div>`:""}
+      <div class="panel"><h2>Tim (${act.length})</h2>${S.stErr?`<p class="mini" style="color:var(--bad)">${esc(S.stErr)}. Jalankan ulang setup.sql terbaru.</p>`:""}${act.map(row).join("")||`<p class="mini">Belum ada staf.</p>`}<p style="margin:12px 0 0"><button class="st-link" data-sta="reload">Muat ulang daftar</button></p></div>
+      ${acc}</div>`;
+  };
+
+  /* aksi */
+  document.addEventListener("click",async e=>{
+    const lock=e.target.closest("#adTabs [data-lock]");
+    if(lock){e.preventDefault();e.stopImmediatePropagation();if(!confirm("Keluar dari akun staf di HP ini?"))return;try{await TC.signOutDevice()}catch(_){}location.hash="#admin";location.reload();return}
+    const v=e.target.closest("[data-stv]");if(v){S.stView=v.dataset.stv;S.stMsg="";renderAdmin();const f=$("#stEm")||$("#stNm");f&&f.focus();return}
+    const a=e.target.closest("[data-sta]");if(!a)return;const k=a.dataset.sta;
+    if(k==="copy"){try{await navigator.clipboard.writeText(staffUrl());toast("Tautan staf disalin")}catch(_){toast(staffUrl())}return}
+    if(k==="reload"){S.stList=null;S.stErr="";renderAdmin();return}
+    if(k==="out"){try{await TC.signOutDevice()}catch(_){}location.hash="#admin";location.reload();return}
+    if(k==="recheck"){await refreshMe(true);S.stMsg=S.staffMe?"":"Belum disetujui.";S.stMsgBad=false;if(S.staffMe){location.reload();return}renderAdmin();return}
+    if(k==="ok"||k==="del"){if(k==="del"&&!confirm("Hapus/tolak staf ini? Dia tidak bisa membuka backoffice lagi."))return;a.disabled=true;
+      try{await TC.rpc("staff_set",{p_user:a.dataset.id,p_role:k==="ok"?a.dataset.r:"remove"});toast(k==="ok"?"Staf disetujui":"Staf dihapus");blog(k==="ok"?"Staf disetujui":"Staf dihapus",a.dataset.id)}catch(x){toast(errTxt(x))}
+      S.stList=null;renderAdmin()}
+  },true);
+  document.addEventListener("change",async e=>{const s=e.target.closest("[data-strole]");if(!s)return;
+    if(s.value==="owner"&&!confirm("Jadikan pemilik? Pemilik bisa mengubah semua pengaturan, termasuk pembayaran dan staf.")){S.stList=null;renderAdmin();return}
+    try{await TC.rpc("staff_set",{p_user:s.dataset.strole,p_role:s.value});toast("Peran diubah")}catch(x){toast(errTxt(x))}S.stList=null;renderAdmin()});
+  document.addEventListener("submit",async e=>{const f=e.target.closest("[data-stf]");if(!f)return;e.preventDefault();e.stopImmediatePropagation();
+    const k=f.dataset.stf,B=f.querySelector('button[type="submit"]');B&&(B.disabled=true);
+    const em=(($("#stEm")||{}).value||"").trim(),pw=($("#stPw")||{}).value||"";
+    try{
+      if(k==="masuk"){await TC.signIn(em,pw);location.hash="#admin";location.reload();return}
+      if(k==="daftar"){const nm=$("#stNm").value.trim();if(pw.length<8){say("Password minimal 8 karakter.",1);return}
+        const r=await TC.signUp(em,pw);
+        if(!r.session){S.stView="masuk";say("Akun dibuat. Buka email konfirmasi dari Supabase, ketuk tautannya, lalu masuk di sini.",0,1);return}
+        await TC.rpc("staff_request",{p_name:nm});await refreshMe(true);S.stMsg="";renderAdmin();return}
+      if(k==="req"){await TC.rpc("staff_request",{p_name:$("#stNm2").value.trim()});await refreshMe(true);renderAdmin();return}
+      if(k==="lupa"){await TC.resetPassword(em);S.stView="masuk";say("Tautan reset password sudah dikirim ke "+em+". Buka di HP ini.",0,1);return}
+      if(k==="setpw"){const np=$("#stNp").value;if(np.length<8){say("Password minimal 8 karakter.",1);return}await TC.setPassword(np);S.pwRecovery=false;toast("Password baru tersimpan");history.replaceState(null,"",siteUrl()+"#admin");location.reload();return}
+      if(k==="link"){if(pw.length<8){say("Password minimal 8 karakter.",1);return}const r=await TC.linkEmail(em,pw);
+        if(r.done){await refreshMe(true);say("Tersimpan. Sekarang kamu bisa masuk dari HP lain dengan "+em+".",0,1);return}
+        say("Cek email "+em+" lalu ketuk tautan konfirmasi dari Supabase untuk menyelesaikan.");return}
+    }catch(x){say(errTxt(x),1)}finally{B&&(B.disabled=false)}
+  },true);
+  addEventListener("tepi-recovery",()=>{S.pwRecovery=true;location.hash="#admin";renderAdmin()});
+  if(S.pwRecovery)setTimeout(()=>{location.hash="#admin"},0);
+  if(TC.linkError)setTimeout(()=>toast("Tautan email tidak berlaku: "+TC.linkError),800);
+  else if(TC.linkType==="signup")setTimeout(()=>toast("Email terkonfirmasi ✓"),800);
+}
 
 route();
 connect();
