@@ -1192,6 +1192,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 
 /* cegah iPhone zoom otomatis saat isi form */
 @media (max-width:1024px){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}}
+/* OTP 6 digit muat di layar HP */
+.otp.otp6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;width:100%}
+.otp.otp6 input{width:100%;min-width:0;height:56px;padding:0;font-size:1.4rem!important}
 
 </style>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#13343A"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"></head>
@@ -3785,13 +3788,91 @@ let pgDocs=[];
 (function pgWatch(){if(!CLOUD)return;if(S.mode!=="db"||!db){setTimeout(pgWatch,800);return}
   db.collection("pay").onSnapshot(s=>{pgDocs=s.docs.map(d=>({...d.data(),id:d.id})).filter(p=>p.uid===S.uid);pgReconcile(pgDocs)},()=>{})})();
 
-/* ---- versi gratis: tanpa OTP WhatsApp (berbayar) ---- */
-const noOtp=()=>CLOUD&&!(S.perks.pay&&S.perks.pay.otp);
-{const _so=startOtp;startOtp=mode=>{_so(mode);if(!noOtp())return;const a=S.auth;$$("[data-otp]").forEach((x,i)=>x.value=a.code[i]);const f=$("#otpForm");f&&f.requestSubmit()}}
-{const _au2=renderAuth;renderAuth=()=>{_au2();if(!noOtp())return;const h=$('[data-view="masuk"]');
-  $$("#auForm button[type=submit]",h).forEach(b=>b.textContent=$("#auForm",h).dataset.mode==="daftar"?"Buat akun":"Masuk");
-  $$(".au-sub,.au-note",h).forEach(p=>{p.innerHTML=p.innerHTML.replace("Gratis! Kode verifikasinya kami kirim ke WhatsApp.","Gratis, cuma butuh semenit.").replace("Gratis! Kode verifikasinya kami kirim ke WhatsApp.","Gratis, cuma butuh semenit.").replace("Tanpa password. Cukup kode dari WhatsApp.","Tanpa password. Akunmu tersimpan di HP ini.")});
-  const st=$(".au-steps",h);st&&st.remove()}}
+/* ---- login pelanggan: OTP WhatsApp sungguhan (bila diaktifkan pemilik), selain itu tanpa OTP ---- */
+const realOtp=()=>CLOUD&&!!(S.perks.pay&&S.perks.pay.otp==="wa");
+const noOtp=()=>CLOUD&&!realOtp();
+const e164=w=>"+62"+normWa(w).replace(/^0/,"");
+const otpErr=x=>{const m=String((x&&x.message)||x||"");
+  if(/rate|too many|security purposes|after \d+ seconds/i.test(m))return"Terlalu sering. Tunggu sebentar lalu coba lagi.";
+  if(/not found|signups not allowed|user not found/i.test(m))return"Nomor ini belum terdaftar. Silakan daftar dulu.";
+  if(/expired|invalid|token/i.test(m))return"Kode salah atau sudah kedaluwarsa.";
+  if(/phone.*(disabled|provider)|unsupported phone/i.test(m))return"Login WhatsApp belum aktif di server. Hubungi Tepi.";
+  if(/hook|fonnte|500/i.test(m))return"Gagal mengirim WhatsApp. Coba lagi sebentar.";
+  return m||"Gagal. Coba lagi."};
+async function otpFinish(r){const a=S.auth,f=a.f;clearInterval(otpTimer);
+  if(r&&r.switched){S.loggedOut=false;saveLocal();toast("Berhasil masuk");location.hash="#home";setTimeout(()=>location.reload(),400);return}
+  if(a.mode==="daftar"&&!(S.member&&normWa(S.member.wa)===normWa(f.wa))){
+    S.member={memberNo:"TP"+String(Date.now()).slice(-8),name:f.name.trim(),wa:normWa(f.wa),bday:f.bday||"",email:(f.email||"").trim(),joinedAt:Date.now(),claimed:[],used:[]};
+    try{await saveMember()}catch(x){const er=$("#auErr");if(er)er.textContent="Ups, akunnya gagal dibuat. Coba lagi, ya.";return}}
+  S.loggedOut=false;saveLocal();a.step="intro";
+  toast(a.mode==="daftar"?"Selamat datang, member "+tierOf().n+"!":"Berhasil masuk");
+  location.hash="#"+(S.after&&!["masuk"].includes(S.after)?S.after:"home")}
+{const _so=startOtp;startOtp=async mode=>{
+  if(noOtp()){_so(mode);const a=S.auth;$$("[data-otp]").forEach((x,i)=>x.value=a.code[i]);const f=$("#otpForm");f&&f.requestSubmit();return}
+  if(!realOtp()){_so(mode);return}
+  const a=S.auth;a.mode=mode;a.code="";a.step="otp";a.cd=60;a.sending=true;renderAuth();
+  try{const r=await window.TEPI_CLOUD.phoneSend(e164(a.f.wa),mode);a.sending=false;
+    if(r.type==="none"){await otpFinish({});return}
+    a.otpType=r.type;renderAuth()}
+  catch(x){a.sending=false;a.step=mode;renderAuth();const er=$("#auErr");if(er)er.textContent=otpErr(x);return}
+  clearInterval(otpTimer);otpTimer=setInterval(()=>{a.cd--;const rs=$("#resend");if(!rs||a.step!=="otp"){clearInterval(otpTimer);return}if(a.cd<=0){clearInterval(otpTimer);rs.innerHTML='<button class="linkbtn" data-au="resend">Kirim ulang kode</button>'}else rs.textContent="Kirim ulang dalam "+a.cd+" detik"},1000)}}
+{const _au2=renderAuth;renderAuth=()=>{_au2();const h=$('[data-view="masuk"]');
+  if(noOtp()){
+    $$("#auForm button[type=submit]",h).forEach(b=>b.textContent=$("#auForm",h).dataset.mode==="daftar"?"Buat akun":"Masuk");
+    $$(".au-sub,.au-note",h).forEach(p=>{p.innerHTML=p.innerHTML.replace("Gratis! Kode verifikasinya kami kirim ke WhatsApp.","Gratis, cuma butuh semenit.").replace("Gratis! Kode verifikasinya kami kirim ke WhatsApp.","Gratis, cuma butuh semenit.").replace("Tanpa password. Akunmu tersimpan di HP ini.","Tanpa password. Akunmu tersimpan di HP ini.").replace("Tanpa password. Cukup kode dari WhatsApp.","Tanpa password. Akunmu tersimpan di HP ini.")});
+    const st=$(".au-steps",h);st&&st.remove();return}
+  if(!realOtp()||S.auth.step!=="otp")return;
+  const a=S.auth,g=$(".otp",h);if(!g)return;
+  g.innerHTML=[0,1,2,3,4,5].map(i=>`<input inputmode="numeric" maxlength="6" aria-label="Digit ${i+1}" data-otp="${i}" autocomplete="${i===0?"one-time-code":"off"}">`).join("");g.classList.add("otp6");
+  const sb=$(".au-sb",h);if(sb)sb.remove();
+  const sub=$(".au-sub",h);if(sub)sub.innerHTML=sub.innerHTML.replace("Kode 4 digit","Kode 6 digit");
+  if(a.sending){const b=$("#otpForm button[type=submit]",h);if(b){b.disabled=true;b.textContent="Mengirim kode…"}}
+  const f0=$('[data-otp="0"]',h);f0&&!a.sending&&f0.focus()}}
+/* masuk dari HP mana pun (bukan hanya HP yang dipakai daftar) */
+auHost.addEventListener("submit",e=>{if(!realOtp()||e.target.id!=="auForm"||e.target.dataset.mode!=="masuk")return;e.preventDefault();e.stopImmediatePropagation();
+  const er=$("#auErr");if(!/^08\d{7,12}$/.test(normWa(S.auth.f.wa))){er.textContent="Nomor WhatsApp-nya belum pas.";$("#auWa").focus();return}startOtp("masuk")},true);
+/* kode 6 digit: tempel / isi otomatis iPhone */
+auHost.addEventListener("input",e=>{const t=e.target;if(!realOtp()||t.dataset.otp===undefined)return;const d=t.value.replace(/\D/g,"");
+  if(d.length>1){e.stopImmediatePropagation();const start=+t.dataset.otp;const box=$$("[data-otp]");d.slice(0,6-start).split("").forEach((c,i)=>{if(box[start+i])box[start+i].value=c});
+    const n=box.find(x=>!x.value);if(n)n.focus();else $("#otpForm").requestSubmit()}},true);
+auHost.addEventListener("paste",e=>{const t=e.target;if(!realOtp()||t.dataset.otp===undefined)return;const d=(e.clipboardData.getData("text")||"").replace(/\D/g,"").slice(0,6);if(d.length!==6)return;e.preventDefault();e.stopImmediatePropagation();$$("[data-otp]").forEach((x,i)=>x.value=d[i]);$("#otpForm").requestSubmit()},true);
+auHost.addEventListener("submit",async e=>{if(!realOtp()||e.target.id!=="otpForm")return;e.preventDefault();e.stopImmediatePropagation();
+  const a=S.auth,er=$("#auErr"),btn=e.target.querySelector("button[type=submit]");if(a.sending||(btn&&btn.disabled&&btn.dataset.busy))return;
+  const code=$$("[data-otp]").map(x=>x.value).join("");if(code.length<6){er.textContent="Masukkan 6 digit kode dari WhatsApp.";return}
+  if(btn){btn.disabled=true;btn.dataset.busy="1";btn.textContent="Memeriksa…"}
+  try{const r=await window.TEPI_CLOUD.phoneVerify(e164(a.f.wa),code,a.otpType||"sms");await otpFinish(r)}
+  catch(x){er.textContent=otpErr(x);$$("[data-otp]").forEach(y=>y.value="");const f0=$('[data-otp="0"]');f0&&f0.focus()}
+  finally{if(btn&&btn.isConnected){btn.disabled=false;delete btn.dataset.busy;btn.textContent="Verifikasi"}}},true);
+/* keluar: akun WhatsApp benar-benar keluar dari HP ini */
+document.addEventListener("click",async e=>{if(!realOtp()||!e.target.closest("#logout"))return;e.preventDefault();e.stopImmediatePropagation();
+  try{await window.TEPI_CLOUD.signOutDevice()}catch(_){}S.loggedOut=false;S.cart=[];saveLocal();location.hash="#masuk";location.reload()},true);
+
+/* ---- Backoffice → Pembayaran: pengaturan login WhatsApp ---- */
+let waStat=null;
+async function waLoad(){try{waStat=await window.TEPI_CLOUD.rpc("wa_status")}catch(x){waStat={err:x.message||"?"}}const el=$("#waStat");if(el)el.innerHTML=waStatHtml()}
+const waStatHtml=()=>!waStat?"Memeriksa…":waStat.err?`<span class="pg-bad">Belum bisa dicek: ${esc(waStat.err)}. Jalankan SQL login WhatsApp dulu.</span>`:`<span class="${waStat.token?"pg-ok":"pg-bad"}">Token Fonnte ${waStat.token?"tersimpan ✓":"belum diisi"}</span> · <span class="${waStat.secret?"pg-ok":"pg-bad"}">Hook secret ${waStat.secret?"tersimpan ✓":"belum diisi"}</span>`;
+{const _bp2=boPay;boPay=()=>{_bp2();if(!CLOUD)return;const on=realOtp();const sec='type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"';
+  $("#adBody").insertAdjacentHTML("beforeend",`<form class="panel" id="waForm"><h2>Login pelanggan via WhatsApp</h2>
+   <p class="mini">Pelanggan daftar & masuk dengan kode 6 digit yang dikirim ke WhatsApp mereka, jadi akunnya bisa dibuka dari HP mana pun.</p>
+   <p class="mini" id="waStat">${waStatHtml()}</p>
+   <div class="field"><label for="waTok">Token Fonnte</label><input id="waTok" ${sec} placeholder="${waStat&&waStat.token?"Biarkan kosong kalau tidak diganti":"Tempel token dari fonnte.com → Device"}"></div>
+   <div class="field"><label for="waSec">Send SMS hook secret (dari Supabase)</label><input id="waSec" ${sec} placeholder="${waStat&&waStat.secret?"Biarkan kosong kalau tidak diganti":"v1,whsec_…"}"></div>
+   <div class="field"><label>URL hook (tempel di Supabase → Authentication → Auth Hooks → Send SMS)</label><div class="pg-url"><code>${esc(window.TEPI_CLOUD.fnUrl)}</code><button type="button" class="btn btn-ghost btn-sm" data-pgcopy>Salin</button></div></div>
+   <div class="field"><label for="waTest">Kirim WA tes ke nomor</label><div class="pg-url"><input id="waTest" inputmode="tel" placeholder="0812…" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" data-watest>Kirim tes</button></div><span class="mini" id="waTestOut"></span></div>
+   <label class="chk" style="margin:6px 0 12px"><input type="checkbox" id="waOn" ${on?"checked":""}><span><b>Wajibkan kode WhatsApp</b> saat pelanggan daftar & masuk. Nyalakan setelah WA tes berhasil.</span></label>
+   <button class="btn btn-ink" type="submit">Simpan login WhatsApp</button></form>`);
+  if(!waStat)waLoad()}}
+$("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-watest]");if(!b)return;const out=$("#waTestOut");const n=normWa($("#waTest").value);
+  if(!/^08\d{7,12}$/.test(n)){out.textContent="Isi nomor WhatsApp yang valid.";return}out.textContent="Mengirim…";
+  const r=await window.TEPI_CLOUD.call({action:"wa_test",phone:n}).catch(x=>({ok:false,error:x.message}));out.textContent=r&&r.ok?"✓ Terkirim. Cek WhatsApp nomor itu.":"✗ "+((r&&r.error)||"gagal")});
+$("#adBody").addEventListener("submit",async e=>{if(e.target.id!=="waForm")return;e.preventDefault();const b=e.target.querySelector("button[type=submit]");if(b.disabled)return;b.disabled=true;const t0=b.textContent;b.textContent="Menyimpan…";
+  try{const tok=$("#waTok").value.trim(),sec=$("#waSec").value.trim(),on=$("#waOn").checked;
+    if(tok||sec)await window.TEPI_CLOUD.rpc("set_wa",{p_token:tok,p_secret:sec});
+    if(on&&!(tok||(waStat&&waStat.token))){toast("Isi token Fonnte dulu");return}
+    if(on&&!(sec||(waStat&&waStat.secret))){toast("Isi hook secret dulu");return}
+    const next={...payCfg(),otp:on?"wa":false};await savePerks(p=>{p.pay=next},"Login WhatsApp "+(on?"aktif":"nonaktif"));S.perks.pay=next;waStat=null;toast("Login WhatsApp tersimpan");boPay()}
+  catch(x){toast("Gagal: "+(/set_wa|function/i.test(x.message||"")?"jalankan SQL login WhatsApp dulu":x.message))}
+  finally{if(b.isConnected){b.disabled=false;b.textContent=t0}}});
 
 /* ---- klaim admin pertama: buka situs/#jadi-admin ---- */
 let claimNow=location.hash==="#jadi-admin";

@@ -200,6 +200,29 @@
     var u = r.data.user || {};
     return { done: (u.email || "").toLowerCase() === email.toLowerCase(), pending: !!u.new_email };
   };
+  /* Login pelanggan dengan OTP WhatsApp (nomor format +62...) */
+  window.TEPI_CLOUD.authUser = async function () { var r = await sb.auth.getUser(); return (r && r.data && r.data.user) || null; };
+  window.TEPI_CLOUD.phoneSend = async function (phone, mode) {
+    var u = await auth();
+    var digits = phone.replace(/\D/g, "");
+    if (u && !u.is_anonymous && (u.phone || "") === digits) return { type: "none" };
+    if (mode === "daftar" && u && u.is_anonymous) {
+      var r = await sb.auth.updateUser({ phone: phone });
+      if (!r.error) return { type: "phone_change" };
+      if (!/already|exists|registered|taken/i.test(r.error.message || "")) throw r.error;
+    }
+    var r2 = await sb.auth.signInWithOtp({ phone: phone, options: { shouldCreateUser: mode === "daftar" } });
+    if (r2.error) throw r2.error;
+    return { type: "sms", existing: mode === "daftar" };
+  };
+  window.TEPI_CLOUD.phoneVerify = async function (phone, token, type) {
+    var before = null; try { before = (await auth()).id; } catch (e) {}
+    var r = await sb.auth.verifyOtp({ phone: phone, token: token, type: type });
+    if (r.error) throw r.error;
+    resetAuthCache();
+    var uid = r.data && r.data.user && r.data.user.id;
+    return { uid: uid, switched: !!(uid && before && uid !== before) };
+  };
   window.TEPI_CLOUD.resetPassword = async function (email) {
     var r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     if (r.error) throw r.error;

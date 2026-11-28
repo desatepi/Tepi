@@ -69,6 +69,33 @@ async function sha512(s) {
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+// ---- WhatsApp OTP ----
+function b64(buf) { let s = ""; for (const x of new Uint8Array(buf)) s += String.fromCharCode(x); return btoa(s); }
+function unb64(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+async function verifyHook(raw, headers, secret) {
+  const id = headers.get("webhook-id"), ts = headers.get("webhook-timestamp"), sigs = headers.get("webhook-signature") || "";
+  if (!id || !ts) return null;
+  if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return null;
+  const keyBytes = unb64(String(secret).trim().replace(/^v1,/, "").replace(/^whsec_/, ""));
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const want = b64(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(id + "." + ts + "." + raw)));
+  const ok = sigs.split(" ").some((x) => x.replace(/^v1,/, "") === want);
+  if (!ok) return null;
+  try { return JSON.parse(raw); } catch (_) { return null; }
+}
+async function sendWa(token, phone, message) {
+  const target = String(phone).replace(/\D/g, "").replace(/^62/, "0");
+  if (!/^08\d{7,13}$/.test(target)) throw new Error("Nomor WhatsApp tidak valid");
+  const fd = new FormData();
+  fd.append("target", target);
+  fd.append("message", message);
+  fd.append("countryCode", "62");
+  const r = await fetch("https://api.fonnte.com/send", { method: "POST", headers: { Authorization: String(token).trim() }, body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!(j.status === true || j.Status === true)) throw new Error("Fonnte: " + (j.reason || j.detail || "HTTP " + r.status));
+  return j;
+}
+
 const METHOD_NAME = { qris: "QRIS", gopay: "GoPay", shopeepay: "ShopeePay", dana: "QRIS", bca: "BCA Virtual Account", bni: "BNI Virtual Account", bri: "BRI Virtual Account", permata: "Permata Virtual Account", mandiri: "Mandiri Bill Payment" };
 
 function chargeBody(method, orderId, amount, item, callback) {
@@ -155,9 +182,26 @@ async function handleStatus(db, g, orderId, fromNotify) {
 export async function handler(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: true, name: "tepi-pay" });
-  let body = {};
-  try { body = await req.json(); } catch (_) { return json({ ok: false, error: "body" }, 400); }
+  const raw = await req.text();
   const db = sb();
+  // 0) Supabase Auth "Send SMS hook": kirim kode OTP lewat WhatsApp (Fonnte)
+  if (req.headers.get("webhook-signature")) {
+    try {
+      const w = (await db.setting("wa")) || {};
+      if (!w.hook_secret || !w.token) throw new Error("Token Fonnte / hook secret belum diisi di Backoffice");
+      const ev = await verifyHook(raw, req.headers, w.hook_secret);
+      if (!ev) return json({ error: { http_code: 401, message: "signature hook tidak cocok" } }, 401);
+      const phone = (ev.user && ev.user.phone) || (ev.sms && ev.sms.phone) || "";
+      const otp = ev.sms && ev.sms.otp;
+      if (!phone || !otp) throw new Error("data OTP kosong");
+      await sendWa(w.token, phone, "Kode verifikasi Tepi Pangandaran: *" + otp + "*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.");
+      return json({});
+    } catch (e) {
+      return json({ error: { http_code: 500, message: String((e && e.message) || e) } }, 500);
+    }
+  }
+  let body = {};
+  try { body = JSON.parse(raw || "{}"); } catch (_) { return json({ ok: false, error: "body" }, 400); }
   try {
     // 1) Notifikasi dari Midtrans
     if (body.transaction_status && body.order_id && body.signature_key) {
@@ -172,6 +216,15 @@ export async function handler(req) {
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const user = token ? await db.user(token) : null;
     if (!user || !user.id) return json({ ok: false, error: "login" }, 401);
+
+    if (body.action === "wa_test") {
+      if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
+      const w = (await db.setting("wa")) || {};
+      if (!w.token) return json({ ok: false, error: "Token Fonnte belum diisi" });
+      try { await sendWa(w.token, String(body.phone || ""), "Tes WhatsApp dari Tepi Pangandaran berhasil ✓"); }
+      catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
+      return json({ ok: true });
+    }
 
     if (body.action === "ping") {
       if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
