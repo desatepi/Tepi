@@ -1,0 +1,225 @@
+// Tepi Pangandaran · Edge Function "tepi-pay" (Supabase, paket gratis)
+// Menghubungkan aplikasi ke Midtrans: buat tagihan (QRIS / e-wallet / VA), cek status, dan terima notifikasi.
+// Tempel seluruh isi file ini di Supabase → Edge Functions → Deploy a new function → Via Editor,
+// beri nama "tepi-pay", lalu MATIKAN "Verify JWT" (Midtrans mengirim notifikasi tanpa login).
+// Tidak ada library tambahan; semua lewat fetch.
+
+const ENV = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : globalThis.process?.env?.[k]) || "";
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
+
+function sb() {
+  const url = ENV("SUPABASE_URL"), key = ENV("SUPABASE_SERVICE_ROLE_KEY");
+  const h = { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" };
+  const rest = (p, init = {}) => fetch(url + "/rest/v1/" + p, { ...init, headers: { ...h, ...(init.headers || {}) } });
+  return {
+    url,
+    async getDoc(col, id) {
+      const r = await rest(`docs?col=eq.${encodeURIComponent(col)}&id=eq.${encodeURIComponent(id)}&select=data`);
+      if (!r.ok) throw new Error("db " + r.status);
+      const a = await r.json();
+      return a[0] ? a[0].data : null;
+    },
+    async putDoc(col, id, data) {
+      const r = await rest("docs?on_conflict=col,id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ col, id, data, updated_at: new Date().toISOString() }),
+      });
+      if (!r.ok) throw new Error("db write " + r.status + " " + (await r.text()));
+    },
+    async setting(key) {
+      const r = await rest(`tepi_private?key=eq.${encodeURIComponent(key)}&select=value`);
+      if (!r.ok) throw new Error("settings " + r.status);
+      const a = await r.json();
+      return a[0] ? a[0].value : null;
+    },
+    async user(token) {
+      const r = await fetch(url + "/auth/v1/user", { headers: { apikey: key, Authorization: "Bearer " + token } });
+      if (!r.ok) return null;
+      return await r.json();
+    },
+    async isAdmin(uid) {
+      const r = await rest(`admins?user_id=eq.${uid}&select=user_id`);
+      if (!r.ok) throw new Error("Cek admin gagal (" + r.status + "). Jalankan ulang bagian izin di setup.sql");
+      return (await r.json()).length > 0;
+    },
+  };
+}
+
+async function gateway(db) {
+  const g = await db.setting("midtrans");
+  if (!g || !g.server_key) throw new Error("Server key Midtrans belum diisi di Backoffice → Pembayaran");
+  const prod = !!g.production;
+  return {
+    key: g.server_key,
+    prod,
+    base: prod ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com",
+    auth: "Basic " + btoa(g.server_key + ":"),
+  };
+}
+
+async function sha512(s) {
+  const b = await crypto.subtle.digest("SHA-512", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+const METHOD_NAME = { qris: "QRIS", gopay: "GoPay", shopeepay: "ShopeePay", dana: "QRIS", bca: "BCA Virtual Account", bni: "BNI Virtual Account", bri: "BRI Virtual Account", permata: "Permata Virtual Account", mandiri: "Mandiri Bill Payment" };
+
+function chargeBody(method, orderId, amount, item, callback) {
+  const base = {
+    transaction_details: { order_id: orderId, gross_amount: amount },
+    customer_details: { first_name: String(item.name || "Pelanggan").slice(0, 40), phone: String(item.wa || "").slice(0, 19) },
+    custom_expiry: { expiry_duration: 15, unit: "minute" },
+  };
+  if (method === "gopay") return { ...base, payment_type: "gopay", gopay: { enable_callback: !!callback, callback_url: callback || undefined } };
+  if (method === "shopeepay") return { ...base, payment_type: "shopeepay", shopeepay: { callback_url: callback || "https://midtrans.com" } };
+  if (["bca", "bni", "bri", "permata"].includes(method)) return { ...base, custom_expiry: { expiry_duration: 24, unit: "hour" }, payment_type: "bank_transfer", bank_transfer: { bank: method } };
+  if (method === "mandiri") return { ...base, custom_expiry: { expiry_duration: 24, unit: "hour" }, payment_type: "echannel", echannel: { bill_info1: "Pembayaran", bill_info2: "Tepi Pangandaran" } };
+  return { ...base, payment_type: "qris", qris: { acquirer: "gopay" } }; // qris, dana, lainnya
+}
+
+function pickResult(method, r) {
+  const act = (n) => ((r.actions || []).find((a) => a.name === n) || {}).url || "";
+  const out = { order_id: r.order_id, status: r.transaction_status, expiry: r.expiry_time || "", method, method_name: METHOD_NAME[method] || "QRIS" };
+  if (r.qr_string) out.qr_string = r.qr_string;
+  if (act("generate-qr-code")) out.qr_url = act("generate-qr-code");
+  if (act("deeplink-redirect")) out.deeplink = act("deeplink-redirect");
+  if (r.va_numbers && r.va_numbers[0]) { out.va = r.va_numbers[0].va_number; out.bank = r.va_numbers[0].bank; }
+  if (r.permata_va_number) { out.va = r.permata_va_number; out.bank = "permata"; }
+  if (r.bill_key) { out.bill_key = r.bill_key; out.biller_code = r.biller_code; }
+  return out;
+}
+
+// ---- tandai lunas di data pelanggan + kunci kuota ----
+function nights(ci, co) {
+  const out = []; if (!ci) return out;
+  const d = new Date(ci + "T00:00:00Z"), e = new Date((co || ci) + "T00:00:00Z");
+  if (!(e > d)) return [ci];
+  while (d < e) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+  return out;
+}
+async function bump(db, key, delta) {
+  const cur = (await db.getDoc("slots", key)) || {};
+  await db.putDoc("slots", key, { count: Math.max(0, (Number(cur.count) || 0) + delta) });
+}
+async function applyPaid(db, pay, tx) {
+  const list = await db.getDoc(pay.col, pay.uid);
+  if (!list || !Array.isArray(list.list)) return { applied: false, why: "doc" };
+  const x = list.list.find((y) => y.id === pay.ref);
+  if (!x) return { applied: false, why: "item" };
+  if (x.status !== "pending" && x.pg && x.pg.order_id === pay.order_id) return { applied: false, why: "already" };
+  const wasPending = x.status === "pending";
+  const amount = pay.amount; // nominal dari server, bukan dari pelanggan
+  if (wasPending) x.status = "paid";
+  x.method = pay.method_name || "QRIS";
+  x.paidAt = Date.now();
+  if (pay.col === "bookings") x.paid = amount;
+  x.pg = { order_id: pay.order_id, type: tx.payment_type || pay.method, at: Date.now() };
+  list.updatedAt = Date.now();
+  await db.putDoc(pay.col, pay.uid, list);
+  if (wasPending && pay.col === "bookings") {
+    if (x.kind === "dinner") await bump(db, x.date, 1);
+    else if (x.kind === "villa") { for (const d of nights(x.date, x.co)) await bump(db, "v_" + x.unitId + "_" + d, 1); if (x.bundle && x.bundle.dinner) await bump(db, x.date, 1); }
+    else if (x.kind === "activity") await bump(db, "a_" + x.actId + "_" + x.date, Number(x.qty) || 1);
+  }
+  return { applied: true };
+}
+
+const PAID = (tx) => tx.transaction_status === "settlement" || (tx.transaction_status === "capture" && (!tx.fraud_status || tx.fraud_status === "accept"));
+
+async function handleStatus(db, g, orderId, fromNotify) {
+  const pay = await db.getDoc("pay", orderId);
+  if (!pay) return { ok: false, error: "order tidak dikenal" };
+  pay.order_id = orderId;
+  const r = await fetch(g.base + "/v2/" + encodeURIComponent(orderId) + "/status", { headers: { Authorization: g.auth, Accept: "application/json" } });
+  const tx = await r.json();
+  if (!tx.transaction_status) return { ok: true, status: pay.status || "pending" };
+  if (PAID(tx) && Math.round(Number(tx.gross_amount)) !== Math.round(pay.amount)) { pay.status = "amount_mismatch"; await db.putDoc("pay", orderId, pay); return { ok: false, status: "amount_mismatch" }; }
+  pay.status = PAID(tx) ? "paid" : tx.transaction_status;
+  pay.updatedAt = Date.now();
+  let res = {};
+  if (pay.status === "paid" && !pay.applied) {
+    res = await applyPaid(db, pay, tx);
+    if (res.applied || res.why === "already") pay.applied = true;
+  }
+  await db.putDoc("pay", orderId, pay);
+  return { ok: true, status: pay.status, via: fromNotify ? "notify" : "check" };
+}
+
+export async function handler(req) {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ ok: true, name: "tepi-pay" });
+  let body = {};
+  try { body = await req.json(); } catch (_) { return json({ ok: false, error: "body" }, 400); }
+  const db = sb();
+  try {
+    // 1) Notifikasi dari Midtrans
+    if (body.transaction_status && body.order_id && body.signature_key) {
+      const g = await gateway(db);
+      const sig = await sha512(body.order_id + body.status_code + body.gross_amount + g.key);
+      if (sig !== body.signature_key) return json({ ok: false, error: "signature" }, 403);
+      const out = await handleStatus(db, g, body.order_id, true);
+      return json(out);
+    }
+    // 2) Permintaan dari aplikasi (wajib login)
+    const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const user = token ? await db.user(token) : null;
+    if (!user || !user.id) return json({ ok: false, error: "login" }, 401);
+
+    if (body.action === "ping") {
+      if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
+      const g = await gateway(db);
+      const r = await fetch(g.base + "/v2/tepi-ping-" + Date.now() + "/status", { headers: { Authorization: g.auth, Accept: "application/json" } });
+      const raw = await r.text();
+      let t = {}; try { t = JSON.parse(raw); } catch (_) {}
+      const code = String(t.status_code || r.status);
+      const ok = code === "404" || code === "200";
+      return json({ ok, code, env: g.prod ? "production" : "sandbox", message: ok ? "Terhubung ke Midtrans" : code === "401" ? "Server key ditolak Midtrans" : "Midtrans " + code + ": " + (t.status_message || raw.slice(0, 120)) });
+    }
+
+    if (body.action === "create") {
+      const kind = body.kind === "bookings" ? "bookings" : "orders";
+      const doc = await db.getDoc(kind, user.id);
+      const item = doc && (doc.list || []).find((y) => y.id === body.ref);
+      if (!item) return json({ ok: false, error: "Pesanan tidak ditemukan" }, 404);
+      if (item.status !== "pending") return json({ ok: false, error: "Pesanan ini sudah dibayar" }, 409);
+      const amount = Math.round(Number(kind === "bookings" ? item.due : item.total) || 0);
+      if (amount < 1000) return json({ ok: false, error: "Nominal tidak valid" }, 400);
+      const g = await gateway(db);
+      const method = String(body.method || "qris");
+      const orderId = (body.ref + "-" + Date.now().toString(36)).toUpperCase().slice(0, 50);
+      const callback = typeof body.back === "string" && /^https:\/\//.test(body.back) ? body.back : "";
+      await db.putDoc("pay", orderId, { uid: user.id, col: kind, ref: body.ref, amount, method, method_name: METHOD_NAME[method] || "QRIS", status: "pending", createdAt: Date.now() });
+      const r = await fetch(g.base + "/v2/charge", {
+        method: "POST",
+        headers: { Authorization: g.auth, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(chargeBody(method, orderId, amount, item, callback)),
+      });
+      const raw = await r.text();
+      let t = {}; try { t = JSON.parse(raw); } catch (_) {}
+      if (!/^20\d$/.test(String(t.status_code))) {
+        const why = t.status_message || (Array.isArray(t.validation_messages) ? t.validation_messages.join("; ") : "") || (Array.isArray(t.error_messages) ? t.error_messages.join("; ") : "") || raw.slice(0, 160) || "kosong";
+        return json({ ok: false, error: "Midtrans " + (t.status_code || r.status) + ": " + why, code: t.status_code || r.status }, 502);
+      }
+      return json({ ok: true, amount, ...pickResult(method, t) });
+    }
+
+    if (body.action === "status") {
+      const pay = await db.getDoc("pay", String(body.order_id || ""));
+      if (!pay || pay.uid !== user.id) return json({ ok: false, error: "order" }, 404);
+      if (pay.status === "paid" && pay.applied) return json({ ok: true, status: "paid" });
+      const g = await gateway(db);
+      return json(await handleStatus(db, g, body.order_id, false));
+    }
+    return json({ ok: false, error: "action" }, 400);
+  } catch (e) {
+    return json({ ok: false, error: String((e && e.message) || e) }, 500);
+  }
+}
+
+if (typeof Deno !== "undefined") Deno.serve(handler);
