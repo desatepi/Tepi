@@ -3690,7 +3690,7 @@ const pgStatHtml=()=>!pgStat?"Memeriksa…":pgStat.err?`<span class="pg-bad">Bel
    ${CLOUD?`<fieldset class="pg-box" data-for="gateway"><legend>Midtrans</legend>
     <p class="mini" id="pgStat">${pgStatHtml()}</p>
     <div class="pills" role="radiogroup" aria-label="Lingkungan Midtrans" style="margin:8px 0 12px"><label><input type="radio" name="pgEnv" value="sandbox" ${c.env!=="production"?"checked":""}><span>Sandbox</span></label><label><input type="radio" name="pgEnv" value="production" ${c.env==="production"?"checked":""}><span>Production</span></label></div>
-    <div class="field"><label for="pgKey">Server key</label><input id="pgKey" type="password" autocomplete="off" placeholder="${pgStat&&pgStat.configured?"Biarkan kosong kalau tidak diganti":"SB-Mid-server-… atau Mid-server-…"}"></div>
+    <div class="field"><label for="pgKey">Server key</label><input id="pgKey" type="password" autocomplete="off" placeholder="${pgStat&&pgStat.configured?"Biarkan kosong kalau tidak diganti":"Tempel Server Key dari Midtrans"}"></div>
     <p class="mini">Ambil di dashboard Midtrans → Settings → Access Keys. Disimpan rahasia di server, tidak bisa dilihat pelanggan maupun dari aplikasi.</p>
     <div class="field" style="margin-top:10px"><label>Payment Notification URL (tempel di Midtrans → Settings → Payment)</label><div class="pg-url"><code>${esc(window.TEPI_CLOUD.fnUrl)}</code><button type="button" class="btn btn-ghost btn-sm" data-pgcopy>Salin</button></div></div>
     <button type="button" class="btn btn-ghost btn-sm" data-pgping>Cek koneksi ke Midtrans</button> <span class="mini" id="pgPing"></span></fieldset>`:""}
@@ -3710,8 +3710,8 @@ $("#adBody").addEventListener("submit",async e=>{if(e.target.id!=="mqForm")retur
   const next={...c,mode,qris:mqImg||c.qris,merchant:$("#mqName").value.trim(),note:$("#mqNote").value.trim()};
   if(mode==="manual"&&!next.qris){toast("Unggah gambar QRIS dulu, ya");return}
   if(mode==="gateway"){const key=$("#pgKey").value.trim(),prod=($('input[name="pgEnv"]:checked')||{}).value==="production";
-    if(key&&!/^(SB-)?Mid-server-/.test(key)){toast("Itu bukan server key Midtrans (harus diawali Mid-server- atau SB-Mid-server-)");return}
-    if(key&&/^SB-/.test(key)===prod){toast(prod?"Mode Production butuh key tanpa awalan SB-":"Mode Sandbox butuh key berawalan SB-");return}
+    if(key&&(/\s/.test(key)||key.length<16||/^(SB-)?Mid-client-/.test(key))){toast(/Mid-client-/.test(key)?"Itu Client Key. Yang dibutuhkan Server Key":"Server key tidak valid, salin ulang dari dashboard Midtrans");return}
+    if(key&&/^(SB-)?Mid-server-/.test(key)&&/^SB-/.test(key)===prod){toast(prod?"Mode Production butuh key tanpa awalan SB-":"Mode Sandbox butuh key berawalan SB-");return}
     if(!key&&!(pgStat&&pgStat.configured)){toast("Isi server key Midtrans dulu");return}
     try{await window.TEPI_CLOUD.rpc("set_gateway",{server_key:key,production:prod})}catch(x){toast("Gagal menyimpan key: "+(x.message||"cek setup.sql"));return}
     next.env=prod?"production":"sandbox";pgStat=null}
