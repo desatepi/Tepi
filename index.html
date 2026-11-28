@@ -1173,6 +1173,23 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .pg-qr,.gw-body .mq-qr{background:#fff;border-radius:18px;padding:12px;display:grid;place-items:center;margin:4px auto 10px;max-width:240px;box-shadow:0 10px 24px -16px rgba(15,43,45,.5)}
 .gw-body .mq-dl{display:flex;justify-content:center;margin:0 auto 12px;width:max-content}
 
+/* jarak antar kotak admin */
+#adBody>*+*{margin-top:16px}
+.st-grid{display:grid;gap:16px}.st-grid>*{margin:0!important;min-width:0}
+#adBody .panel>h2:first-child{margin-top:0}
+.panel .ph:has(>.mini){flex-direction:column;align-items:flex-start;gap:4px}
+.panel .ph:has(>.mini)>h2{white-space:normal}
+.panel .mini+.st-f,.panel .mini+.st-url,.panel .mini+form{margin-top:14px}
+.st-grid .st-row{padding:12px 0}
+
+/* status buka di kartu toko */
+.storec .sline{display:flex;align-items:center;gap:6px;margin-top:2px;white-space:nowrap;overflow:hidden;min-width:0}
+.storec .sline i{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ok);box-shadow:0 0 0 3px rgba(46,140,90,.15)}
+.storec .sline i.off{background:#B5B0A8;box-shadow:0 0 0 3px rgba(0,0,0,.06)}
+.storec .sline em{font-style:normal;font-weight:600;color:var(--ink-2);flex:none}
+.storec .sline span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.storec .sline span::before{content:"·";margin:0 6px 0 0}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#13343A"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"></head>
 <body>
@@ -1752,9 +1769,8 @@ function renderHome(){
   <header class="khead" style="--skyl:${ph.skyl}">${decoSvg(ph.k)}
     <div class="chips2"><a class="tchip" href="#vip" aria-label="Level ${t.n}, poin ${Math.round(t.rate*100)} persen"><i style="background:${t.c}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M3 14q4.5-5 9 0t9 0"/><path d="M3 9q4.5-5 9 0t9 0" opacity=".6"/></svg></i>${t.n} <small>${Math.round(t.rate*100)}%</small></a>
     <a class="tchip" href="#vip" aria-label="${bal} poin"><i style="background:var(--sun);color:#2A160C;font-family:var(--display);font-style:italic;font-size:.95rem">T</i>${bal.toLocaleString("id-ID")} <small>pts</small></a></div>
-    <div class="storec"><button class="info" data-act="store" aria-label="Info kafe Tepi Pangandaran"><span style="flex:1;min-width:0"><b>Tepi Pangandaran</b><span class="ad">${esc(S.site.address)}</span></span><span class="dd" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></span></button>
+    <div class="storec"><button class="info" data-act="store" aria-label="Info kafe Tepi Pangandaran"><span style="flex:1;min-width:0"><b>Tepi Pangandaran</b><span class="ad sline"><i class="${st.open?"on":"off"}"></i><em>${esc(st.txt)}</em><span>${st.open?"Antar · Ambil · Dine-in":"Bisa pesan untuk nanti"}</span></span></span><span class="dd" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></span></button>
     <button class="qrb" data-act="mcard" aria-label="Kartu member"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg></button></div>
-    <div class="serve">${st.open?`Melayani <span><i></i>Antar</span><span><i class="b"></i>Ambil</span><span><i class="c"></i>Dine-in</span>`:`<span><i class="off"></i>${esc(st.txt)}</span> · Pesan untuk nanti tetap bisa`}</div>
   </header>
   <div class="hb"><div class="bslides" id="bslides" role="region" aria-roledescription="carousel" aria-label="Promo" tabindex="0">${bs.map(b=>`<a class="bslide" href="${b.href}" ${b.attr||""} aria-label="${esc(b.t||"Promo")}">${b.img?`<img src="${esc(b.img)}" alt="">`:b.svg}${b.t?`<span class="bt">${b.k?`<small>${esc(b.k)}</small>`:""}<b>${esc(b.t)}</b>${b.s?`<span>${esc(b.s)}</span>`:""}</span>`:""}</a>`).join("")}</div>
   <div class="bdots">${bs.map((b,i)=>`<button aria-label="Promo ${i+1}" data-bn="${i}" aria-current="${i===0}"></button>`).join("")}</div></div>
@@ -3860,7 +3876,7 @@ if(CLOUD){
     _ra();
     const lk=$("#adTabs [data-lock] small");if(lk)lk.textContent="Keluar dari akun staf";
     const own=S.cMe&&S.cMe.role==="owner";
-    if(own&&S.cMe.anon&&S.adTab==="ringkasan"&&!$("#stSecure")){const b=$("#adBody");b&&b.insertAdjacentHTML("afterbegin",`<div class="panel" id="stSecure" style="border:1px solid rgba(214,140,50,.4)"><h2>Amankan akun pemilik</h2><p class="mini" style="margin:0 0 10px">Akun pemilik saat ini hanya tersimpan di HP ini. Tambahkan email + password supaya bisa masuk dari HP lain dan tidak hilang kalau data browser terhapus.</p><button class="btn btn-terra" data-ad="staf">Atur sekarang</button></div>`)}
+    if(own&&S.cMe.anon&&S.adTab==="ringkasan"&&!$("#stSecure")){const b=$("#adBody");b&&b.insertAdjacentHTML("afterbegin",`<div class="panel" id="stSecure" style="border:1px solid rgba(214,140,50,.4)"><h2>Amankan akun pemilik</h2><p class="mini" style="margin:0 0 10px">Akun pemilik saat ini hanya tersimpan di HP ini. Tambahkan email + password supaya bisa masuk dari HP lain dan tidak hilang kalau data browser terhapus.</p><button type="button" class="btn btn-terra" data-sta="secure">Atur sekarang</button></div>`)}
   }}
 
   /* Kelola staf (pemilik) */
@@ -3878,7 +3894,7 @@ if(CLOUD){
     const row=x=>`<div class="st-row"><div class="who"><b>${esc(x.name||"(tanpa nama)")}${x.me?" (kamu)":""}</b><small>${esc(x.email||"tanpa email")}</small></div>${x.me?`<span class="st-tag">${RL[x.role]}</span>`:`<select data-strole="${esc(x.id)}" aria-label="Peran ${esc(x.name||"")}">${["kasir","dapur","owner"].map(r=>`<option value="${r}" ${x.role===r?"selected":""}>${RL[r]}</option>`).join("")}</select><button class="st-link" data-sta="del" data-id="${esc(x.id)}" style="color:var(--bad)">Hapus</button>`}</div>`;
     const prow=x=>`<div class="st-row"><div class="who"><b>${esc(x.name||"(tanpa nama)")}</b><small>${esc(x.email)}</small></div><span class="st-tag p">Menunggu</span><div class="st-acts"><button class="btn btn-terra" data-sta="ok" data-id="${esc(x.id)}" data-r="kasir">Jadi Kasir</button><button class="st-b" data-sta="ok" data-id="${esc(x.id)}" data-r="dapur">Jadi Dapur</button><button class="st-link" data-sta="del" data-id="${esc(x.id)}" style="color:var(--bad)">Tolak</button></div></div>`;
     const acc=`<div class="panel"><h2>Hak akses</h2><div class="tscroll"><table class="t"><thead><tr><th>Bagian</th><th>Pemilik</th><th>Kasir</th><th>Dapur</th></tr></thead><tbody>${BO_NAV.flatMap(g=>g[1]).map(([k,l])=>`<tr><td>${l}</td><td>✓</td><td>${ROLE_TABS.kasir.includes(k)?"✓":"–"}</td><td>${ROLE_TABS.dapur.includes(k)?"✓":"–"}</td></tr>`).join("")}</tbody></table></div></div>`;
-    $("#adBody").innerHTML=`<div class="bo-grid">${sec}${inv}
+    $("#adBody").innerHTML=`<div class="st-grid">${sec}${inv}
       ${pend.length?`<div class="panel"><h2>Menunggu persetujuan (${pend.length})</h2>${pend.map(prow).join("")}</div>`:""}
       <div class="panel"><h2>Tim (${act.length})</h2>${S.stErr?`<p class="mini" style="color:var(--bad)">${esc(S.stErr)}. Jalankan ulang setup.sql terbaru.</p>`:""}${act.map(row).join("")||`<p class="mini">Belum ada staf.</p>`}<p style="margin:12px 0 0"><button class="st-link" data-sta="reload">Muat ulang daftar</button></p></div>
       ${acc}</div>`;
@@ -3890,6 +3906,7 @@ if(CLOUD){
     if(lock){e.preventDefault();e.stopImmediatePropagation();if(!confirm("Keluar dari akun staf di HP ini?"))return;try{await TC.signOutDevice()}catch(_){}location.hash="#admin";location.reload();return}
     const v=e.target.closest("[data-stv]");if(v){S.stView=v.dataset.stv;S.stMsg="";renderAdmin();const f=$("#stEm")||$("#stNm");f&&f.focus();return}
     const a=e.target.closest("[data-sta]");if(!a)return;const k=a.dataset.sta;
+    if(k==="secure"){goTab("staf");setTimeout(()=>{const f=document.querySelector('[data-stf="link"] input');f&&(f.scrollIntoView({block:"center"}),f.focus())},60);return}
     if(k==="copy"){try{await navigator.clipboard.writeText(staffUrl());toast("Tautan staf disalin")}catch(_){toast(staffUrl())}return}
     if(k==="reload"){S.stList=null;S.stErr="";renderAdmin();return}
     if(k==="out"){try{await TC.signOutDevice()}catch(_){}location.hash="#admin";location.reload();return}
@@ -3914,7 +3931,7 @@ if(CLOUD){
       if(k==="lupa"){await TC.resetPassword(em);S.stView="masuk";say("Tautan reset password sudah dikirim ke "+em+". Buka di HP ini.",0,1);return}
       if(k==="setpw"){const np=$("#stNp").value;if(np.length<8){say("Password minimal 8 karakter.",1);return}await TC.setPassword(np);S.pwRecovery=false;toast("Password baru tersimpan");history.replaceState(null,"",siteUrl()+"#admin");location.reload();return}
       if(k==="link"){if(pw.length<8){say("Password minimal 8 karakter.",1);return}const r=await TC.linkEmail(em,pw);
-        if(r.done){await refreshMe(true);say("Tersimpan. Sekarang kamu bisa masuk dari HP lain dengan "+em+".",0,1);return}
+        if(r.done){await refreshMe(true);S.stList=null;say("Tersimpan. Sekarang kamu bisa masuk dari HP lain dengan "+em+".",0,1);return}
         say("Cek email "+em+" lalu ketuk tautan konfirmasi dari Supabase untuk menyelesaikan.");return}
     }catch(x){say(errTxt(x),1)}finally{B&&(B.disabled=false)}
   },true);
