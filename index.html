@@ -4288,11 +4288,11 @@ function boInvoice(){const h=$("#adBody");if(!CLOUD){h.innerHTML=`<div class="pa
   if(!mlStat){h.innerHTML=`<div class="panel"><p class="mini">Memuat…</p></div>`;window.TEPI_CLOUD.call({action:"mail_info",preview:1}).then(r=>{mlStat=r&&r.ok?r.info:{err:(r&&r.error)||"gagal"};mlPrev=(r&&r.html)||"";if(S.adTab==="invoice")boInvoice()});return}
   if(mlStat.err){h.innerHTML=`<div class="panel"><p class="pg-bad">✗ ${esc(mlStat.err)}</p></div>`;mlStat=null;return}
   const m=mlStat,z=m.biz||{};const sec='autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true"';
-  const fld=(id,l,v,ph,ty)=>`<div class="field"><label for="${id}">${l}</label><input id="${id}" ${ty?`type="${ty}"`:""} value="${esc(v||"")}" placeholder="${esc(ph||"")}"></div>`;
-  h.innerHTML=`<form class="panel" id="mlForm"><h2>Kirim invoice otomatis</h2>
+  const fld=(id,l,v,ph,ty)=>`<div class="field"><label for="${id}">${l}</label><input id="${id}" ${sec} ${ty?`type="${ty}" inputmode="email"`:""} value="${esc(v||"")}" placeholder="${esc(ph||"")}"></div>`;
+  h.innerHTML=`<form class="panel" id="mlForm" autocomplete="off"><h2>Kirim invoice otomatis</h2>
    <p class="mini">Tamu vila dapat invoice di email saat pembayaran masuk (DP maupun lunas). Pengiriman lewat <b>Brevo</b>, gratis 300 email per hari.</p>
    <p class="mini" style="margin:6px 0 10px">Status: ${m.key&&m.from?'<b style="color:var(--ok)">✓ Siap kirim</b>':'<b class="pg-bad">Belum diatur</b>'}</p>
-   <div class="field"><label for="mlKey">API key Brevo</label><input id="mlKey" type="text" ${sec} placeholder="${m.key?"•••••• tersimpan (isi untuk mengganti)":"xkeysib-…"}" style="-webkit-text-security:disc"></div>
+   <div class="field"><label for="mlKey">API key Brevo</label><div class="pg-url" style="gap:8px"><textarea id="mlKey" rows="2" ${sec} placeholder="${m.key?"✓ tersimpan (tempel key baru untuk mengganti)":"ketuk Tempel →"}" style="flex:1;min-width:0;resize:none;font-family:monospace;font-size:13px"></textarea><button type="button" class="btn btn-ghost" data-mlpaste>Tempel</button></div><small class="mini">Key tidak ditampilkan lagi setelah disimpan.</small></div>
    ${fld("mlFrom","Email pengirim (sudah diverifikasi di Brevo)",m.from,"tepipangandaran@gmail.com","email")}
    ${fld("mlName","Nama pengirim",m.from_name,"Tepi Pangandaran")}
    ${fld("mlReply","Balasan tamu dikirim ke (opsional)",m.reply,"email kamu","email")}
@@ -4303,7 +4303,7 @@ function boInvoice(){const h=$("#adBody");if(!CLOUD){h.innerHTML=`<div class="pa
    ${fld("mlBank","Info transfer (opsional)",z.bank,"BCA 123… a.n. …")}
    <div class="field"><label for="mlTerms">Ketentuan</label><textarea id="mlTerms" rows="3" placeholder="Tunjukkan kode booking saat check-in. Pembatalan paling lambat H-3 agar DP dikembalikan.">${esc(z.terms||"")}</textarea></div>
    <div class="pg-url" style="gap:8px"><button class="btn btn-ink" type="submit">Simpan</button></div>
-   <h3 style="margin-top:14px">Kirim contoh</h3><div class="pg-url" style="gap:8px"><input id="mlTo" type="email" placeholder="email kamu" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost" data-mltest>Kirim</button></div><span class="mini" id="mlOut"></span></form>
+   <h3 style="margin-top:14px">Kirim contoh</h3><div class="pg-url" style="gap:8px"><input id="mlTo" type="email" ${sec} placeholder="email kamu" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost" data-mltest>Kirim</button></div><span class="mini" id="mlOut"></span></form>
    <div class="panel"><div class="ph"><h2>Pengiriman terakhir</h2><button type="button" class="btn btn-ghost btn-sm" data-mlre>Muat ulang</button></div>
    ${(m.log||[]).length?(m.log||[]).map(l=>`<div class="pg-url" style="justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line-2)"><span style="min-width:0"><b>${esc(l.id)}</b> → ${esc(l.to||"(tanpa email)")}<br><small class="mini">${new Date(l.at).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</small></span><span class="mini ${l.ok?"":"pg-bad"}" style="text-align:right;max-width:55%">${l.ok?"✓ Terkirim":"✗ "+esc({"email belum diatur":"API key / email pengirim belum diisi","tamu tanpa email":"Tamu tidak mengisi email","mati":"Kirim otomatis dimatikan"}[l.why]||l.why)}</span></div>`).join(""):`<p class="mini">Belum ada invoice yang dikirim.</p>`}</div>
    ${mlPrev?`<div class="panel"><div class="ph"><h2>Pratinjau</h2><span class="mini">contoh booking</span></div><iframe id="mlIf" title="Pratinjau invoice" style="width:100%;height:1050px;border:0;border-radius:12px;background:#EFE7DA"></iframe></div>`:""}`;
@@ -4334,6 +4334,9 @@ document.addEventListener("click",async e=>{const t=e.target;
   if(b&&act&&!$("[data-invsend]",r))act.insertAdjacentHTML("beforeend",`<button class="btn btn-ghost btn-sm" data-invsee="${esc(b.id)}" data-o="${esc(b._owner)}">Lihat invoice</button><button class="btn btn-ghost btn-sm" data-invsend="${esc(b.id)}">✉︎ Invoice</button>`)})}}
 {const _rm2=renderMine;renderMine=()=>{_rm2();if(!CLOUD)return;$$('[data-view="pesanan"] .vl-oc').forEach(a=>{const id=($("code",a)||{}).textContent||"";const b=S.myBookings.find(x=>x.id===id);
   if(b&&!$("[data-invsee]",a))a.insertAdjacentHTML("beforeend",`<button class="btn btn-ghost btn-sm" data-invsee="${esc(b.id)}" style="width:100%;margin-top:8px;justify-content:center">🧾 Lihat invoice</button>`)})}}
+$("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-mlpaste]");if(!b)return;const k=$("#mlKey");
+  try{const t=(await navigator.clipboard.readText()||"").trim();if(t){k.value=t;b.textContent="✓";setTimeout(()=>b.textContent="Tempel",1500);return}}catch(_){}
+  k.focus();toast&&toast("Tahan kolom lalu pilih Tempel")});
 
 route();
 connect();
