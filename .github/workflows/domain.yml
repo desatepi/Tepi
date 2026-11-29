@@ -1,0 +1,30 @@
+name: Pasang domain sendiri (Supabase Auth + HTTPS)
+on:
+  workflow_dispatch:
+permissions:
+  pages: write
+  contents: read
+jobs:
+  domain:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: rekrsxxfvlbbhmslnwjg
+      SITE: https://tepipangandaran.web.id/
+    steps:
+      - name: Supabase Auth pakai domain baru
+        run: |
+          OLD=$(curl -s "https://api.supabase.com/v1/projects/$REF/config/auth" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" | jq -r '.uri_allow_list // ""')
+          echo "lama: $OLD"
+          LIST=$(printf '%s\n' "$OLD" | tr ',' '\n' | cat - <(printf '%s\n' "https://tepipangandaran.web.id/**" "https://www.tepipangandaran.web.id/**" "https://desatepi.github.io/Tepi/**") | sed '/^$/d' | sort -u | paste -sd, -)
+          BODY=$(jq -n --arg s "$SITE" --arg l "$LIST" '{site_url:$s, uri_allow_list:$l}')
+          code=$(curl -s -o out.json -w "%{http_code}" -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" -d "$BODY")
+          echo "HTTP $code"; jq '{site_url, uri_allow_list}' out.json 2>/dev/null || cat out.json; rm -f out.json
+          test "$code" -lt 300
+      - name: Paksa HTTPS di GitHub Pages
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/pages --jq '{cname, https_enforced, cert: .https_certificate.state}'
+          gh api -X PUT repos/${{ github.repository }}/pages -F https_enforced=true && echo "HTTPS dipaksa ✓"
