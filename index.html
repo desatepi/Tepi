@@ -3849,28 +3849,42 @@ document.addEventListener("click",async e=>{if(!realOtp()||!e.target.closest("#l
 
 /* ---- Backoffice → Pembayaran: pengaturan login WhatsApp ---- */
 let waStat=null;
-async function waLoad(){try{waStat=await window.TEPI_CLOUD.rpc("wa_status")}catch(x){waStat={err:x.message||"?"}}const el=$("#waStat");if(el)el.innerHTML=waStatHtml()}
-const waStatHtml=()=>!waStat?"Memeriksa…":waStat.err?`<span class="pg-bad">Belum bisa dicek: ${esc(waStat.err)}. Jalankan SQL login WhatsApp dulu.</span>`:`<span class="${waStat.token?"pg-ok":"pg-bad"}">Token Fonnte ${waStat.token?"tersimpan ✓":"belum diisi"}</span> · <span class="pg-ok">Hook WhatsApp ${waStat.secret?"tersimpan ✓":"terpasang otomatis ✓"}</span>`;
+async function waLoad(){try{const r=await window.TEPI_CLOUD.call({action:"wa_info"});if(!r||!r.ok)throw new Error((r&&r.error)||"?");waStat=r}catch(x){waStat={err:x.message||"?"}}if($("#waForm"))boPay()}
+const waMeta=()=>(waStat&&waStat.provider)==="meta";
+const waStatHtml=()=>!waStat?"Memeriksa…":waStat.err?`<span class="pg-bad">Belum bisa dicek: ${esc(waStat.err)}</span>`:waMeta()
+  ?`<span class="${waStat.meta_token?"pg-ok":"pg-bad"}">Token Meta ${waStat.meta_token?"tersimpan ✓":"belum diisi"}</span> · <span class="${waStat.phone_id&&waStat.tpl?"pg-ok":"pg-bad"}">Nomor & template ${waStat.phone_id&&waStat.tpl?"terisi ✓":"belum lengkap"}</span>`
+  :`<span class="${waStat.fonnte?"pg-ok":"pg-bad"}">Token Fonnte ${waStat.fonnte?"tersimpan ✓":"belum diisi"}</span> · <span class="pg-ok">Hook WhatsApp terpasang ✓</span>`;
+let waProv=null;
 {const _bp2=boPay;boPay=()=>{_bp2();if(!CLOUD)return;const on=realOtp();const sec='type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"';
+  const pv=waProv||(waMeta()?"meta":"fonnte"),w=waStat&&!waStat.err?waStat:{};
   $("#adBody").insertAdjacentHTML("beforeend",`<form class="panel" id="waForm"><h2>Login pelanggan via WhatsApp</h2>
    <p class="mini">Pelanggan daftar & masuk dengan kode 6 digit yang dikirim ke WhatsApp mereka, jadi akunnya bisa dibuka dari HP mana pun.</p>
    <p class="mini" id="waStat">${waStatHtml()}</p>
-   <div class="field"><label for="waTok">Token Fonnte</label><input id="waTok" ${sec} placeholder="${waStat&&waStat.token?"Biarkan kosong kalau tidak diganti":"Tempel token dari fonnte.com → Device"}"></div>
-   <div class="field"><label for="waSec">Send SMS hook secret (opsional, sudah diatur otomatis)</label><input id="waSec" ${sec} placeholder="${waStat&&waStat.secret?"Biarkan kosong kalau tidak diganti":"v1,whsec_…"}"></div>
-   <div class="field"><label>URL hook (tempel di Supabase → Authentication → Auth Hooks → Send SMS)</label><div class="pg-url"><code>${esc(window.TEPI_CLOUD.fnUrl)}</code><button type="button" class="btn btn-ghost btn-sm" data-pgcopy>Salin</button></div></div>
+   <div class="field"><label for="waProv">Pengirim kode</label><select id="waProv"><option value="fonnte" ${pv==="fonnte"?"selected":""}>Fonnte (scan QR nomor sendiri)</option><option value="meta" ${pv==="meta"?"selected":""}>WhatsApp resmi (Meta Cloud API)</option></select></div>
+   ${pv==="meta"?`
+   <div class="field"><label for="waMTok">Token akses Meta (System User)</label><input id="waMTok" ${sec} placeholder="${w.meta_token?"Biarkan kosong kalau tidak diganti":"EAA…"}"></div>
+   <div class="field"><label for="waPid">ID nomor telepon (Phone number ID)</label><input id="waPid" inputmode="numeric" value="${esc(w.phone_id||"")}" placeholder="1515…"></div>
+   <div class="field"><label for="waTpl">Nama template autentikasi</label><input id="waTpl" autocapitalize="off" autocorrect="off" value="${esc(w.tpl||"")}" placeholder="tepi_otp"></div>
+   <div class="field"><label for="waLang">Kode bahasa template</label><input id="waLang" autocapitalize="off" value="${esc(w.lang||"id")}" placeholder="id"></div>`:`
+   <div class="field"><label for="waTok">Token Fonnte</label><input id="waTok" ${sec} placeholder="${w.fonnte?"Biarkan kosong kalau tidak diganti":"Tempel token dari fonnte.com → Device"}"></div>`}
    <div class="field"><label for="waTest">Kirim WA tes ke nomor</label><div class="pg-url"><input id="waTest" inputmode="tel" placeholder="0812…" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" data-watest>Kirim tes</button></div><span class="mini" id="waTestOut"></span></div>
    <label class="chk" style="margin:6px 0 12px"><input type="checkbox" id="waOn" ${on?"checked":""}><span><b>Wajibkan kode WhatsApp</b> saat pelanggan daftar & masuk. Nyalakan setelah WA tes berhasil.</span></label>
    <button class="btn btn-ink" type="submit">Simpan login WhatsApp</button></form>`);
   if(!waStat)waLoad()}}
+$("#adBody").addEventListener("change",e=>{if(e.target.id!=="waProv")return;waProv=e.target.value;boPay()});
+async function waSave(){const pv=$("#waProv").value,v=id=>{const el=$(id);return el?el.value.trim():""};
+  const body={action:"wa_cfg",provider:pv};
+  if(pv==="meta"){body.meta_token=v("#waMTok");body.phone_id=v("#waPid").replace(/\D/g,"");body.tpl=v("#waTpl");body.lang=v("#waLang")||"id"}else body.token=v("#waTok");
+  const r=await window.TEPI_CLOUD.call(body);if(!r||!r.ok)throw new Error((r&&r.error)||"gagal menyimpan");waStat=r.info||waStat;return waStat}
 $("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-watest]");if(!b)return;const out=$("#waTestOut");const n=normWa($("#waTest").value);
   if(!/^08\d{7,12}$/.test(n)){out.textContent="Isi nomor WhatsApp yang valid.";return}out.textContent="Mengirim…";
-  const r=await window.TEPI_CLOUD.call({action:"wa_test",phone:n}).catch(x=>({ok:false,error:x.message}));out.textContent=r&&r.ok?"✓ Terkirim. Cek WhatsApp nomor itu.":"✗ "+((r&&r.error)||"gagal")});
+  const r=await waSave().then(()=>window.TEPI_CLOUD.call({action:"wa_test",phone:n})).catch(x=>({ok:false,error:x.message}));out.textContent=r&&r.ok?"✓ Terkirim. Cek WhatsApp nomor itu.":"✗ "+((r&&r.error)||"gagal");const st=$("#waStat");if(st)st.innerHTML=waStatHtml()});
 $("#adBody").addEventListener("submit",async e=>{if(e.target.id!=="waForm")return;e.preventDefault();const b=e.target.querySelector("button[type=submit]");if(b.disabled)return;b.disabled=true;const t0=b.textContent;b.textContent="Menyimpan…";
-  try{const tok=$("#waTok").value.trim(),sec=$("#waSec").value.trim(),on=$("#waOn").checked;
-    if(tok||sec)await window.TEPI_CLOUD.rpc("set_wa",{p_token:tok,p_secret:sec});
-    if(on&&!(tok||(waStat&&waStat.token))){toast("Isi token Fonnte dulu");return}
-    const next={...payCfg(),otp:on?"wa":false};await savePerks(p=>{p.pay=next},"Login WhatsApp "+(on?"aktif":"nonaktif"));S.perks.pay=next;waStat=null;toast("Login WhatsApp tersimpan");boPay()}
-  catch(x){toast("Gagal: "+(/set_wa|function/i.test(x.message||"")?"jalankan SQL login WhatsApp dulu":x.message))}
+  try{const on=$("#waOn").checked;const w=await waSave();
+    const ready=w.provider==="meta"?(w.meta_token&&w.phone_id&&w.tpl):w.fonnte;
+    if(on&&!ready){toast(w.provider==="meta"?"Lengkapi token, ID nomor, dan template dulu":"Isi token Fonnte dulu");return}
+    const next={...payCfg(),otp:on?"wa":false};await savePerks(p=>{p.pay=next},"Login WhatsApp "+(on?"aktif":"nonaktif"));S.perks.pay=next;waProv=null;toast("Login WhatsApp tersimpan");boPay()}
+  catch(x){toast("Gagal: "+x.message)}
   finally{if(b.isConnected){b.disabled=false;b.textContent=t0}}});
 
 /* ---- klaim admin pertama: buka situs/#jadi-admin ---- */

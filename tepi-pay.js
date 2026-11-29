@@ -38,6 +38,17 @@ function sb() {
       const a = await r.json();
       return a[0] ? a[0].value : null;
     },
+    async saveSetting(key, patch) {
+      const cur = (await this.setting(key)) || {};
+      const value = { ...cur, ...patch };
+      const r = await rest("tepi_private?on_conflict=key", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key, value }),
+      });
+      if (!r.ok) throw new Error("simpan setelan " + r.status + " " + (await r.text()));
+      return value;
+    },
     async user(token) {
       const r = await fetch(url + "/auth/v1/user", { headers: { apikey: key, Authorization: "Bearer " + token } });
       if (!r.ok) return null;
@@ -94,6 +105,32 @@ async function sendWa(token, phone, message) {
   const j = await r.json().catch(() => ({}));
   if (!(j.status === true || j.Status === true)) throw new Error("Fonnte: " + (j.reason || j.detail || "HTTP " + r.status));
   return j;
+}
+
+// WhatsApp resmi (Meta Cloud API): kirim template autentikasi berisi kode OTP
+async function sendMeta(w, phone, otp) {
+  const to = String(phone).replace(/\D/g, "").replace(/^0/, "62");
+  if (!/^62\d{8,14}$/.test(to)) throw new Error("Nomor WhatsApp tidak valid");
+  const tpl = otp
+    ? { name: w.tpl, language: { code: w.lang || "id" }, components: [
+        { type: "body", parameters: [{ type: "text", text: otp }] },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: otp }] },
+      ] }
+    : { name: "hello_world", language: { code: "en_US" } };
+  const r = await fetch("https://graph.facebook.com/v25.0/" + encodeURIComponent(w.phone_id) + "/messages", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + String(w.meta_token).trim(), "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "template", template: tpl }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error("Meta: " + ((j.error && (j.error.error_data && j.error.error_data.details || j.error.message)) || "HTTP " + r.status));
+  return j;
+}
+const waReady = (w) => (w.provider === "meta" ? !!(w.meta_token && w.phone_id && w.tpl) : !!w.token);
+const waInfo = (w) => ({ provider: w.provider === "meta" ? "meta" : "fonnte", fonnte: !!w.token, meta_token: !!w.meta_token, phone_id: w.phone_id || "", tpl: w.tpl || "", lang: w.lang || "id" });
+async function sendOtp(w, phone, otp) {
+  if (w.provider === "meta") return sendMeta(w, phone, otp);
+  return sendWa(w.token, phone, "Kode verifikasi Tepi Pangandaran: *" + otp + "*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.");
 }
 
 const METHOD_NAME = { qris: "QRIS", gopay: "GoPay", shopeepay: "ShopeePay", dana: "QRIS", bca: "BCA Virtual Account", bni: "BNI Virtual Account", bri: "BRI Virtual Account", permata: "Permata Virtual Account", mandiri: "Mandiri Bill Payment" };
@@ -189,13 +226,13 @@ export async function handler(req) {
     try {
       const w = (await db.setting("wa")) || {};
       const hs = w.hook_secret || ENV("SEND_SMS_HOOK_SECRET");
-      if (!hs || !w.token) throw new Error("Token Fonnte / hook secret belum diisi di Backoffice");
+      if (!hs || !waReady(w)) throw new Error("Pengirim WhatsApp belum diatur di Backoffice");
       const ev = await verifyHook(raw, req.headers, hs);
       if (!ev) return json({ error: { http_code: 401, message: "signature hook tidak cocok" } }, 401);
       const phone = (ev.user && ev.user.phone) || (ev.sms && ev.sms.phone) || "";
       const otp = ev.sms && ev.sms.otp;
       if (!phone || !otp) throw new Error("data OTP kosong");
-      await sendWa(w.token, phone, "Kode verifikasi Tepi Pangandaran: *" + otp + "*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.");
+      await sendOtp(w, phone, otp);
       return json({});
     } catch (e) {
       return json({ error: { http_code: 500, message: String((e && e.message) || e) } }, 500);
@@ -218,15 +255,26 @@ export async function handler(req) {
     const user = token ? await db.user(token) : null;
     if (!user || !user.id) return json({ ok: false, error: "login" }, 401);
 
-    if (body.action === "wa_test") {
+    if (body.action === "wa_info" || body.action === "wa_cfg" || body.action === "wa_test") {
       if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
-      const w = (await db.setting("wa")) || {};
-      if (!w.token) return json({ ok: false, error: "Token Fonnte belum diisi" });
-      try { await sendWa(w.token, String(body.phone || ""), "Tes WhatsApp dari Tepi Pangandaran berhasil ✓"); }
-      catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
-      return json({ ok: true });
+      let w = (await db.setting("wa")) || {};
+      if (body.action === "wa_cfg") {
+        const p = { provider: body.provider === "meta" ? "meta" : "fonnte" };
+        const t = (k) => String(body[k] == null ? "" : body[k]).trim();
+        if (t("token")) p.token = t("token");
+        if (t("meta_token")) p.meta_token = t("meta_token");
+        if (p.provider === "meta") { p.phone_id = t("phone_id").replace(/\D/g, ""); p.tpl = t("tpl"); p.lang = t("lang") || "id"; }
+        w = await db.saveSetting("wa", p);
+      }
+      if (body.action === "wa_test") {
+        if (!waReady(w) && !(w.provider === "meta" && w.meta_token && w.phone_id)) return json({ ok: false, error: w.provider === "meta" ? "Token & ID nomor Meta belum diisi" : "Token Fonnte belum diisi" });
+        try {
+          if (w.provider === "meta") await sendMeta(w, String(body.phone || ""), w.tpl ? "123456" : "");
+          else await sendWa(w.token, String(body.phone || ""), "Tes WhatsApp dari Tepi Pangandaran berhasil ✓");
+        } catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
+      }
+      return json({ ok: true, info: waInfo(w), ...waInfo(w) });
     }
-
     if (body.action === "ping") {
       if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
       const g = await gateway(db);
