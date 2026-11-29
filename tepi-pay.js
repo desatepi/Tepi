@@ -188,8 +188,9 @@ export async function handler(req) {
   if (req.headers.get("webhook-signature")) {
     try {
       const w = (await db.setting("wa")) || {};
-      if (!w.hook_secret || !w.token) throw new Error("Token Fonnte / hook secret belum diisi di Backoffice");
-      const ev = await verifyHook(raw, req.headers, w.hook_secret);
+      const hs = w.hook_secret || ENV("SEND_SMS_HOOK_SECRET");
+      if (!hs || !w.token) throw new Error("Token Fonnte / hook secret belum diisi di Backoffice");
+      const ev = await verifyHook(raw, req.headers, hs);
       if (!ev) return json({ error: { http_code: 401, message: "signature hook tidak cocok" } }, 401);
       const phone = (ev.user && ev.user.phone) || (ev.sms && ev.sms.phone) || "";
       const otp = ev.sms && ev.sms.otp;

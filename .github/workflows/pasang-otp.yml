@@ -1,0 +1,30 @@
+name: Pasang login OTP WhatsApp di Supabase
+on:
+  workflow_dispatch:
+jobs:
+  pasang:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: rekrsxxfvlbbhmslnwjg
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Buat secret hook
+        run: |
+          S="v1,whsec_$(openssl rand -base64 32)"
+          echo "::add-mask::$S"
+          echo "HOOK_SECRET=$S" >> "$GITHUB_ENV"
+      - name: Simpan secret ke fungsi tepi-pay
+        run: supabase secrets set "SEND_SMS_HOOK_SECRET=$HOOK_SECRET" --project-ref "$REF"
+      - name: Aktifkan login nomor HP + Send SMS hook
+        run: |
+          BODY=$(jq -n --arg s "$HOOK_SECRET" --arg u "https://$REF.supabase.co/functions/v1/tepi-pay" \
+            '{external_phone_enabled:true, sms_autoconfirm:false, hook_send_sms_enabled:true, hook_send_sms_uri:$u, hook_send_sms_secrets:$s}')
+          code=$(curl -s -o out.json -w "%{http_code}" -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" -d "$BODY")
+          echo "HTTP $code"
+          jq '{external_phone_enabled, sms_autoconfirm, hook_send_sms_enabled, hook_send_sms_uri}' out.json || cat out.json
+          rm -f out.json
+          test "$code" -lt 300

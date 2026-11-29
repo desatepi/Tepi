@@ -3850,13 +3850,13 @@ document.addEventListener("click",async e=>{if(!realOtp()||!e.target.closest("#l
 /* ---- Backoffice → Pembayaran: pengaturan login WhatsApp ---- */
 let waStat=null;
 async function waLoad(){try{waStat=await window.TEPI_CLOUD.rpc("wa_status")}catch(x){waStat={err:x.message||"?"}}const el=$("#waStat");if(el)el.innerHTML=waStatHtml()}
-const waStatHtml=()=>!waStat?"Memeriksa…":waStat.err?`<span class="pg-bad">Belum bisa dicek: ${esc(waStat.err)}. Jalankan SQL login WhatsApp dulu.</span>`:`<span class="${waStat.token?"pg-ok":"pg-bad"}">Token Fonnte ${waStat.token?"tersimpan ✓":"belum diisi"}</span> · <span class="${waStat.secret?"pg-ok":"pg-bad"}">Hook secret ${waStat.secret?"tersimpan ✓":"belum diisi"}</span>`;
+const waStatHtml=()=>!waStat?"Memeriksa…":waStat.err?`<span class="pg-bad">Belum bisa dicek: ${esc(waStat.err)}. Jalankan SQL login WhatsApp dulu.</span>`:`<span class="${waStat.token?"pg-ok":"pg-bad"}">Token Fonnte ${waStat.token?"tersimpan ✓":"belum diisi"}</span> · <span class="pg-ok">Hook WhatsApp ${waStat.secret?"tersimpan ✓":"terpasang otomatis ✓"}</span>`;
 {const _bp2=boPay;boPay=()=>{_bp2();if(!CLOUD)return;const on=realOtp();const sec='type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"';
   $("#adBody").insertAdjacentHTML("beforeend",`<form class="panel" id="waForm"><h2>Login pelanggan via WhatsApp</h2>
    <p class="mini">Pelanggan daftar & masuk dengan kode 6 digit yang dikirim ke WhatsApp mereka, jadi akunnya bisa dibuka dari HP mana pun.</p>
    <p class="mini" id="waStat">${waStatHtml()}</p>
    <div class="field"><label for="waTok">Token Fonnte</label><input id="waTok" ${sec} placeholder="${waStat&&waStat.token?"Biarkan kosong kalau tidak diganti":"Tempel token dari fonnte.com → Device"}"></div>
-   <div class="field"><label for="waSec">Send SMS hook secret (dari Supabase)</label><input id="waSec" ${sec} placeholder="${waStat&&waStat.secret?"Biarkan kosong kalau tidak diganti":"v1,whsec_…"}"></div>
+   <div class="field"><label for="waSec">Send SMS hook secret (opsional, sudah diatur otomatis)</label><input id="waSec" ${sec} placeholder="${waStat&&waStat.secret?"Biarkan kosong kalau tidak diganti":"v1,whsec_…"}"></div>
    <div class="field"><label>URL hook (tempel di Supabase → Authentication → Auth Hooks → Send SMS)</label><div class="pg-url"><code>${esc(window.TEPI_CLOUD.fnUrl)}</code><button type="button" class="btn btn-ghost btn-sm" data-pgcopy>Salin</button></div></div>
    <div class="field"><label for="waTest">Kirim WA tes ke nomor</label><div class="pg-url"><input id="waTest" inputmode="tel" placeholder="0812…" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" data-watest>Kirim tes</button></div><span class="mini" id="waTestOut"></span></div>
    <label class="chk" style="margin:6px 0 12px"><input type="checkbox" id="waOn" ${on?"checked":""}><span><b>Wajibkan kode WhatsApp</b> saat pelanggan daftar & masuk. Nyalakan setelah WA tes berhasil.</span></label>
@@ -3869,7 +3869,6 @@ $("#adBody").addEventListener("submit",async e=>{if(e.target.id!=="waForm")retur
   try{const tok=$("#waTok").value.trim(),sec=$("#waSec").value.trim(),on=$("#waOn").checked;
     if(tok||sec)await window.TEPI_CLOUD.rpc("set_wa",{p_token:tok,p_secret:sec});
     if(on&&!(tok||(waStat&&waStat.token))){toast("Isi token Fonnte dulu");return}
-    if(on&&!(sec||(waStat&&waStat.secret))){toast("Isi hook secret dulu");return}
     const next={...payCfg(),otp:on?"wa":false};await savePerks(p=>{p.pay=next},"Login WhatsApp "+(on?"aktif":"nonaktif"));S.perks.pay=next;waStat=null;toast("Login WhatsApp tersimpan");boPay()}
   catch(x){toast("Gagal: "+(/set_wa|function/i.test(x.message||"")?"jalankan SQL login WhatsApp dulu":x.message))}
   finally{if(b.isConnected){b.disabled=false;b.textContent=t0}}});
