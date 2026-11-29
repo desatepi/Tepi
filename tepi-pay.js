@@ -294,7 +294,7 @@ async function applyPaid(db, pay, tx) {
   }
   if (wasPending) {
     try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {}
-    try { await pushStaff(db, pushPayload(pay.col, x, "paid"), x.id + "_p_paid"); await alarmAdd(db, pay.col, pay.uid, x); } catch (_) {}
+    try { const pr = await pushStaff(db, pushPayload(pay.col, x, "paid"), x.id + "_p_paid"); if (pr && pr.total) await alarmAdd(db, pay.col, pay.uid, x); } catch (_) {}
     try { await notifyCust(db, pay.col, x, ""); } catch (_) {}
     if (pay.col === "bookings") { try { await sendInvoice(db, x, ""); } catch (_) {} }
   }
@@ -501,6 +501,15 @@ async function brevoSend(M, to, toName, subject, html) {
 }
 const okMail = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(e || ""));
 async function sendInvoice(db, b, site, force) {
+  let r;
+  try { r = await sendInvoice0(db, b, site, force); } catch (e) { r = { sent: false, error: String((e && e.message) || e) }; }
+  if (b && b.kind === "villa" && r.why !== "sudah") {
+    try { const L = (await db.setting("maillog")) || {}; const list = (Array.isArray(L.list) ? L.list : []).concat([{ at: Date.now(), id: b.id, to: b.email || "", ok: !!r.sent, why: r.error || r.why || "" }]).slice(-15); await db.saveSetting("maillog", { list }); } catch (_) {}
+  }
+  if (r.error && force) throw new Error(r.error);
+  return r;
+}
+async function sendInvoice0(db, b, site, force) {
   if (!b || b.kind !== "villa") return { sent: false, why: "bukan vila" };
   const M = (await db.setting("mail")) || {};
   if (!M.key || !okMail(M.from)) return { sent: false, why: "email belum diatur" };
@@ -508,12 +517,13 @@ async function sendInvoice(db, b, site, force) {
   if (!okMail(b.email)) return { sent: false, why: "tamu tanpa email" };
   const stage = b.status === "cancelled" ? "x" : (Number(b.paid) || 0) >= (Number(b.total) || 1) ? "lunas" : (Number(b.paid) || 0) > 0 ? "dp" : "baru";
   const key = b.id + "_inv_" + stage;
-  if (!force) { if (await db.getDoc("ntf", key)) return { sent: false, why: "sudah" }; await db.putDoc("ntf", key, { at: Date.now() }); }
+  if (!force && (await db.getDoc("ntf", key))) return { sent: false, why: "sudah" };
   const st = /^https:\/\//.test(site || "") ? site : (M.site || "");
   await brevoSend(M, b.email, b.name, invSubject(b, M), invoiceHtml(b, M, st));
+  await db.putDoc("ntf", key, { at: Date.now() });
   return { sent: true, to: b.email };
 }
-const mailInfo = (M) => ({ key: !!M.key, from: M.from || "", from_name: M.from_name || "", reply: M.reply || "", on: M.on !== false, biz: M.biz || {} });
+const mailInfo = (M, log) => ({ log: (log && Array.isArray(log.list) ? log.list : []).slice(-8).reverse(), key: !!M.key, from: M.from || "", from_name: M.from_name || "", reply: M.reply || "", on: M.on !== false, biz: M.biz || {} });
 const SAMPLE_BK = () => ({ id: "TV-CONTOH", kind: "villa", createdAt: Date.now(), date: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), co: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10), nights: 2, unit: "Kamar Laut", prop: "Rumah Tepi", pax: 2, name: "Tamu Contoh", wa: "081234567890", sub: 1500000, disc: 75000, total: 1425000, due: 712500, paid: 712500, method: "QRIS", paidAt: Date.now(), status: "paid", note: "Datang sekitar jam 4 sore" });
 
 // ---- Pesan bareng satu meja ----
@@ -738,14 +748,15 @@ export async function handler(req) {
         await db.saveSetting("mail", p);
       }
       const M = (await db.setting("mail")) || {};
+      const LOG = (await db.setting("maillog")) || {};
       if (body.action === "mail_test") {
         if (!M.key || !okMail(M.from)) return json({ ok: false, error: "Isi API key Brevo & email pengirim dulu" });
         if (!okMail(body.to)) return json({ ok: false, error: "Email tujuan tidak valid" });
-        try { const b = { ...SAMPLE_BK(), email: body.to }; await brevoSend(M, body.to, "Tes", "[Contoh] " + invSubject(b, M), invoiceHtml(b, M, M.site || String(body.site || ""))); return json({ ok: true, info: mailInfo(M) }); }
-        catch (e) { return json({ ok: false, error: String(e.message || e), info: mailInfo(M) }); }
+        try { const b = { ...SAMPLE_BK(), email: body.to }; await brevoSend(M, body.to, "Tes", "[Contoh] " + invSubject(b, M), invoiceHtml(b, M, M.site || String(body.site || ""))); return json({ ok: true, info: mailInfo(M, LOG) }); }
+        catch (e) { return json({ ok: false, error: String(e.message || e), info: mailInfo(M, LOG) }); }
       }
-      if (body.preview) return json({ ok: true, info: mailInfo(M), html: invoiceHtml({ ...SAMPLE_BK(), email: "tamu@email.com" }, M, M.site || "") });
-      return json({ ok: true, info: mailInfo(M) });
+      if (body.preview) return json({ ok: true, info: mailInfo(M, LOG), html: invoiceHtml({ ...SAMPLE_BK(), email: "tamu@email.com" }, M, M.site || "") });
+      return json({ ok: true, info: mailInfo(M, LOG) });
     }
     if (body.action === "invoice_view" || body.action === "invoice_send") {
       const staff = await staffOk();
