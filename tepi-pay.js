@@ -292,7 +292,12 @@ async function applyPaid(db, pay, tx) {
     else if (x.kind === "villa") { for (const d of nights(x.date, x.co)) await bump(db, "v_" + x.unitId + "_" + d, 1); if (x.bundle && x.bundle.dinner) await bump(db, x.date, 1); }
     else if (x.kind === "activity") await bump(db, "a_" + x.actId + "_" + x.date, Number(x.qty) || 1);
   }
-  if (wasPending) { try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {} try { await notifyCust(db, pay.col, x, ""); } catch (_) {} }
+  if (wasPending) {
+    try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {}
+    try { await pushStaff(db, pushPayload(pay.col, x, "paid"), x.id + "_p_paid"); } catch (_) {}
+    try { await notifyCust(db, pay.col, x, ""); } catch (_) {}
+    if (pay.col === "bookings") { try { await sendInvoice(db, x, ""); } catch (_) {} }
+  }
   return { applied: true };
 }
 
@@ -316,6 +321,157 @@ async function handleStatus(db, g, orderId, fromNotify) {
   await db.putDoc("pay", orderId, pay);
   return { ok: true, status: pay.status, via: fromNotify ? "notify" : "check" };
 }
+
+// ---- Web Push ke HP staf (VAPID + aes128gcm, tanpa library) ----
+const b64u = (b) => { let s = ""; const a = new Uint8Array(b); for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const unb64u = (t) => { t = String(t).replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
+const cat = (...xs) => { const n = xs.reduce((a, x) => a + x.length, 0); const o = new Uint8Array(n); let p = 0; for (const x of xs) { o.set(x, p); p += x.length; } return o; };
+const te = (t) => new TextEncoder().encode(t);
+async function hmac(key, data) { const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return new Uint8Array(await crypto.subtle.sign("HMAC", k, data)); }
+async function vapidKeys(db) {
+  const v = await db.setting("vapid");
+  if (v && v.pub && v.jwk) return v;
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const nv = { pub: b64u(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk: await crypto.subtle.exportKey("jwk", kp.privateKey) };
+  await db.saveSetting("vapid", nv);
+  return nv;
+}
+async function vapidAuth(v, endpoint) {
+  const aud = new URL(endpoint).origin;
+  const h = b64u(te(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const p = b64u(te(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:admin@tepi.app" })));
+  const k = await crypto.subtle.importKey("jwk", v.jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k, te(h + "." + p));
+  return "vapid t=" + h + "." + p + "." + b64u(sig) + ", k=" + v.pub;
+}
+async function pushEncrypt(sub, payload) {
+  const ua = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+  const as = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", as.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", ua, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const ecdh = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, as.privateKey, 256));
+  const prkKey = await hmac(auth, ecdh);
+  const ikm = await hmac(prkKey, cat(te("WebPush: info\0"), ua, asPub, new Uint8Array([1])));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const prk = await hmac(salt, ikm);
+  const cek = (await hmac(prk, cat(te("Content-Encoding: aes128gcm\0"), new Uint8Array([1])))).slice(0, 16);
+  const nonce = (await hmac(prk, cat(te("Content-Encoding: nonce\0"), new Uint8Array([1])))).slice(0, 12);
+  const k = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, k, cat(te(payload), new Uint8Array([2]))));
+  return cat(salt, new Uint8Array([0, 0, 16, 0, 65]), asPub, ct);
+}
+async function pushOne(v, sub, payload) {
+  const body = await pushEncrypt(sub, JSON.stringify(payload));
+  const r = await fetch(sub.endpoint, { method: "POST", headers: { Authorization: await vapidAuth(v, sub.endpoint), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "high" }, body });
+  return r.status;
+}
+async function pushStaff(db, payload, dedupe) {
+  if (dedupe) { if (await db.getDoc("ntf", dedupe)) return { sent: 0 }; await db.putDoc("ntf", dedupe, { at: Date.now() }); }
+  const P = (await db.setting("push")) || {};
+  const subs = Array.isArray(P.subs) ? P.subs : [];
+  if (!subs.length) return { sent: 0 };
+  const v = await vapidKeys(db);
+  let sent = 0; const dead = [];
+  await Promise.all(subs.map(async (s) => {
+    try { const st = await pushOne(v, s, payload); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st < 300) sent++; } catch (_) {}
+  }));
+  if (dead.length) await db.saveSetting("push", { subs: subs.filter((s) => !dead.includes(s.endpoint)) });
+  return { sent, total: subs.length };
+}
+function pushPayload(kind, x, ev) {
+  const kn = kind === "orders" ? "Pesanan" : x.kind === "villa" ? "Booking vila" : x.kind === "activity" ? "Booking aktivitas" : "Reservasi dinner";
+  const where = kind === "orders" ? (x.type === "dinein" ? "Meja " + (x.table || "-") : x.type === "antar" ? "Diantar" : x.type === "vila" ? "Ke vila" : "Ambil di kasir") : (x.unit || x.pkg || x.title || "");
+  const items = kind === "orders" ? (x.items || []).map((i) => i.qty + "× " + i.name).join(", ") : fmtTgl(x.date);
+  return { title: (ev === "paid" ? "💰 " : "🔔 ") + kn + " baru · " + rpId(kind === "bookings" ? (x.paid || x.due || x.total) : x.total), body: (x.name || "Tamu") + " · " + where + "\n" + items.slice(0, 160), tag: x.id, url: "./#admin" };
+}
+const pushWorthy = (kind, x, ev) => ev === "paid" || (kind === "orders" && ev === "new" && x.payWith === "tunai");
+
+// ---- Invoice email booking vila (Brevo) ----
+const escH = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmtLong = (d) => { try { return new Date(d + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); } catch (_) { return d || ""; } };
+const fmtStamp = (t) => { try { return new Date(t).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" }); } catch (_) { return ""; } };
+function invoiceHtml(b, M, site) {
+  const biz = (M && M.biz) || {};
+  const name = biz.name || "Tepi Pangandaran";
+  const total = Number(b.total) || 0, paid = Number(b.paid) || 0, rest = Math.max(0, total - paid);
+  const st = b.status === "cancelled" ? ["DIBATALKAN", "#9B2C2C", "#FBE9E7"] : paid >= total && total > 0 ? ["LUNAS", "#1E6B4F", "#E3F3EA"] : paid > 0 ? ["DP DITERIMA", "#1F5C5A", "#E2EFEE"] : ["MENUNGGU PEMBAYARAN", "#A4501F", "#FBEBDD"];
+  const no = "INV/" + String(b.id || "").replace(/^TV-/, "") + "/" + new Date(b.createdAt || Date.now()).toISOString().slice(0, 7).replace("-", "");
+  const row = (l, r, o = {}) => `<tr><td style="padding:${o.pad || "10px 0"};font-size:${o.fs || 14}px;color:${o.c || "#4B5551"};${o.b ? "font-weight:700;color:#17201E;" : ""}">${l}</td><td align="right" style="padding:${o.pad || "10px 0"};font-size:${o.fs || 14}px;white-space:nowrap;${o.b ? "font-weight:700;" : ""}color:${o.rc || "#17201E"}">${r}</td></tr>`;
+  const line = `<tr><td colspan="2" style="border-top:1px solid #EADFCC;height:1px;line-height:1px;font-size:0">&nbsp;</td></tr>`;
+  const nights = Number(b.nights) || 0;
+  const item = b.bundle ? `Paket ${escH(b.bundle.name)}<br><span style="font-size:12px;color:#7A827E">${escH(b.bundle.incl || "")}</span>` : `${escH(b.unit)} · ${nights} malam<br><span style="font-size:12px;color:#7A827E">${escH(b.prop)} · ${escH(fmtTgl(b.date))} – ${escH(fmtTgl(b.co))}</span>`;
+  const sub = Number(b.sub) || total + (Number(b.disc) || 0);
+  const box = (lbl, val) => `<td valign="top" width="50%" style="padding:12px 14px;background:#F6F1E8;border-radius:10px"><div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#7A827E;margin-bottom:4px">${lbl}</div><div style="font-size:14px;color:#17201E;font-weight:700;line-height:1.35">${val}</div></td>`;
+  const link = site ? `<tr><td align="center" style="padding:6px 32px 26px"><a href="${escH(site)}#pesanan" style="display:inline-block;background:#B9502D;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 28px;border-radius:999px">${b.status === "pending" ? "Bayar sekarang" : "Lihat booking"}</a></td></tr>` : "";
+  const contact = [biz.address, biz.phone ? "WA " + biz.phone : "", biz.email].filter(Boolean).map(escH).join(" · ");
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ${escH(b.id)}</title></head>
+<body style="margin:0;padding:0;background:#EFE7DA;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#17201E">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EFE7DA"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFDF9;border-radius:18px;overflow:hidden;box-shadow:0 2px 12px rgba(15,43,45,.08)">
+<tr><td style="background:#0F2B2D;padding:28px 32px 24px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+   <td valign="top"><div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;color:#F4ECDF;letter-spacing:.01em">${escH(name)}</div><div style="font-size:12px;color:#9FC1BE;margin-top:4px">${escH(biz.tagline || "Kopi · Dinner on the Beach · Menginap")}</div></td>
+   <td align="right" valign="top"><div style="font-size:12px;letter-spacing:.18em;color:#F0A04B;font-weight:700">INVOICE</div><div style="font-size:13px;color:#F4ECDF;margin-top:6px">${escH(no)}</div></td></tr></table>
+</td></tr>
+<tr><td style="padding:24px 32px 6px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+   <td valign="top"><div style="font-size:12px;color:#7A827E">Ditagihkan kepada</div><div style="font-size:17px;font-weight:700;margin-top:3px">${escH(b.name)}</div><div style="font-size:13px;color:#4B5551;margin-top:2px">${escH(b.wa || "")}${b.email ? "<br>" + escH(b.email) : ""}</div></td>
+   <td align="right" valign="top"><span style="display:inline-block;background:${st[2]};color:${st[1]};font-size:12px;font-weight:800;letter-spacing:.06em;padding:7px 12px;border-radius:999px">${st[0]}</span><div style="font-size:12px;color:#7A827E;margin-top:8px">Tanggal: ${escH(fmtStamp(b.createdAt || Date.now()))}<br>Kode booking: <b style="color:#17201E">${escH(b.id)}</b></div></td></tr></table>
+</td></tr>
+<tr><td style="padding:18px 32px 4px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:8px 0;margin:0 -8px"><tr>
+   ${box("Check-in", escH(fmtLong(b.date)) + "<br><span style='font-weight:400;color:#4B5551'>mulai 14.00</span>")}
+   ${box("Check-out", escH(fmtLong(b.co)) + "<br><span style='font-weight:400;color:#4B5551'>paling lambat 12.00</span>")}
+  </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:8px 0;margin:8px -8px 0"><tr>
+   ${box("Akomodasi", escH(b.prop) + "<br><span style='font-weight:400;color:#4B5551'>" + escH(b.unit) + (b.room ? " · kamar " + escH(b.room) : "") + "</span>")}
+   ${box("Tamu", escH(b.pax || 1) + " orang<br><span style='font-weight:400;color:#4B5551'>" + nights + " malam</span>")}
+  </tr></table>
+</td></tr>
+<tr><td style="padding:22px 32px 4px">
+  <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#7A827E;margin-bottom:4px">Rincian</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+   ${row(item, rpId(sub), { c: "#17201E" })}
+   ${b.disc ? row("Diskon member", "−" + rpId(b.disc), { rc: "#1E6B4F" }) : ""}
+   ${line}
+   ${row("Total", rpId(total), { b: 1, fs: 16 })}
+   ${paid ? row("Sudah dibayar" + (b.method ? " · " + escH(b.method) : "") + (b.paidAt ? "<br><span style='font-size:12px;color:#7A827E'>" + escH(fmtStamp(b.paidAt)) + "</span>" : ""), "−" + rpId(paid), { rc: "#1E6B4F" }) : ""}
+   ${line}
+   ${row(rest ? (paid ? "Sisa, dibayar saat check-in" : "Jumlah yang harus dibayar") : "Sisa tagihan", rpId(b.status === "pending" && !paid ? (Number(b.due) || total) : rest), { b: 1, fs: 18, rc: rest ? "#B9502D" : "#1E6B4F" })}
+   ${b.status === "pending" && !paid && Number(b.due) && Number(b.due) < total ? row("", "<span style='font-size:12px;color:#7A827E'>DP 50% · sisa " + rpId(total - Number(b.due)) + " saat check-in</span>", { pad: "0 0 8px" }) : ""}
+  </table>
+</td></tr>
+${b.note ? `<tr><td style="padding:14px 32px 0"><div style="background:#F6F1E8;border-radius:10px;padding:12px 14px;font-size:13px;color:#4B5551"><b style="color:#17201E">Catatan tamu:</b> ${escH(b.note)}</div></td></tr>` : ""}
+<tr><td style="padding:20px 32px 18px"><div style="font-size:13px;color:#4B5551;line-height:1.6">${escH(biz.terms || "Tunjukkan kode booking saat check-in. Pembatalan paling lambat H-3 agar DP dikembalikan. Sarapan & kopi bisa dipesan dari kamar lewat aplikasi Tepi.").replace(/\n/g, "<br>")}</div>
+${biz.bank ? `<div style="font-size:13px;color:#4B5551;line-height:1.6;margin-top:10px"><b style="color:#17201E">Transfer:</b> ${escH(biz.bank)}</div>` : ""}</td></tr>
+${link}
+<tr><td style="background:#F4ECDF;padding:18px 32px;text-align:center;font-size:12px;color:#7A827E;line-height:1.6"><b style="color:#0F2B2D">${escH(name)}</b>${contact ? "<br>" + contact : ""}<br>Terima kasih sudah memilih menginap di tepi pantai bersama kami 🌊</td></tr>
+</table></td></tr></table></body></html>`;
+}
+const invSubject = (b, M) => { const n = (M && M.biz && M.biz.name) || "Tepi Pangandaran"; const paid = Number(b.paid) || 0; return (b.status === "cancelled" ? "Pembatalan booking " : paid >= (Number(b.total) || 0) && paid > 0 ? "Invoice lunas " : paid > 0 ? "Konfirmasi booking & invoice " : "Invoice booking ") + b.id + " · " + n; };
+async function brevoSend(M, to, toName, subject, html) {
+  const r = await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": String(M.key).trim(), "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ sender: { email: M.from, name: M.from_name || (M.biz && M.biz.name) || "Tepi Pangandaran" }, to: [{ email: to, name: toName || to }], subject, htmlContent: html, ...(M.reply ? { replyTo: { email: M.reply } } : {}) }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("Brevo: " + (j.message || j.code || "HTTP " + r.status));
+  return j;
+}
+const okMail = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(e || ""));
+async function sendInvoice(db, b, site, force) {
+  if (!b || b.kind !== "villa") return { sent: false, why: "bukan vila" };
+  const M = (await db.setting("mail")) || {};
+  if (!M.key || !okMail(M.from)) return { sent: false, why: "email belum diatur" };
+  if (M.on === false && !force) return { sent: false, why: "mati" };
+  if (!okMail(b.email)) return { sent: false, why: "tamu tanpa email" };
+  const stage = b.status === "cancelled" ? "x" : (Number(b.paid) || 0) >= (Number(b.total) || 1) ? "lunas" : (Number(b.paid) || 0) > 0 ? "dp" : "baru";
+  const key = b.id + "_inv_" + stage;
+  if (!force) { if (await db.getDoc("ntf", key)) return { sent: false, why: "sudah" }; await db.putDoc("ntf", key, { at: Date.now() }); }
+  const st = /^https:\/\//.test(site || "") ? site : (M.site || "");
+  await brevoSend(M, b.email, b.name, invSubject(b, M), invoiceHtml(b, M, st));
+  return { sent: true, to: b.email };
+}
+const mailInfo = (M) => ({ key: !!M.key, from: M.from || "", from_name: M.from_name || "", reply: M.reply || "", on: M.on !== false, biz: M.biz || {} });
+const SAMPLE_BK = () => ({ id: "TV-CONTOH", kind: "villa", createdAt: Date.now(), date: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), co: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10), nights: 2, unit: "Kamar Laut", prop: "Rumah Tepi", pax: 2, name: "Tamu Contoh", wa: "081234567890", sub: 1500000, disc: 75000, total: 1425000, due: 712500, paid: 712500, method: "QRIS", paidAt: Date.now(), status: "paid", note: "Datang sekitar jam 4 sore" });
 
 // ---- Pesan bareng satu meja ----
 const GRP_TTL = 3 * 3600 * 1000;
@@ -474,7 +630,9 @@ export async function handler(req) {
       const doc = await db.getDoc(kind, String(body.owner || ""));
       const x = doc && (doc.list || []).find((y) => y.id === body.ref);
       if (!x) return json({ ok: false, error: "tidak ditemukan" }, 404);
-      try { return json({ ok: true, ...(await notifyCust(db, kind, x, String(body.site || ""))) }); }
+      let inv = null;
+      if (kind === "bookings" && x.kind === "villa") { try { inv = await sendInvoice(db, x, String(body.site || "")); } catch (e) { inv = { sent: false, why: String(e.message || e) }; } }
+      try { return json({ ok: true, inv, ...(await notifyCust(db, kind, x, String(body.site || ""))) }); }
       catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
     }
     if (String(body.action || "").startsWith("grp_")) {
@@ -487,8 +645,66 @@ export async function handler(req) {
       const x = doc && (doc.list || []).find((y) => y.id === body.ref);
       if (!x) return json({ ok: false, error: "tidak ditemukan" }, 404);
       if (Date.now() - Number(x.createdAt || 0) > 10 * 60 * 1000) return json({ ok: false, error: "lama" });
-      try { return json({ ok: true, ...(await notifyStaff(db, kind, x, "new")) }); }
-      catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
+      let push = null, inv = null;
+      if (pushWorthy(kind, x, "new")) { try { push = await pushStaff(db, pushPayload(kind, x, "new"), x.id + "_p_new"); } catch (_) {} }
+      try { return json({ ok: true, push, inv, ...(await notifyStaff(db, kind, x, "new")) }); }
+      catch (e) { return json({ ok: false, push, inv, error: String((e && e.message) || e) }); }
+    }
+    const staffOk = async () => (await db.isAdmin(user.id)) || ["kasir", "dapur"].includes(await db.staffRole(user.id));
+    if (String(body.action || "").startsWith("push_")) {
+      if (!(await staffOk())) return json({ ok: false, error: "staf" }, 403);
+      if (body.action === "push_key") return json({ ok: true, key: (await vapidKeys(db)).pub });
+      const P = (await db.setting("push")) || {};
+      let subs = Array.isArray(P.subs) ? P.subs : [];
+      const sb = body.sub || {};
+      if (body.action === "push_sub") {
+        if (!/^https:\/\//.test(String(sb.endpoint || "")) || !sb.keys || !sb.keys.p256dh || !sb.keys.auth) return json({ ok: false, error: "langganan tidak valid" }, 400);
+        subs = subs.filter((x) => x.endpoint !== sb.endpoint).concat([{ endpoint: String(sb.endpoint), keys: { p256dh: String(sb.keys.p256dh), auth: String(sb.keys.auth) }, uid: user.id, dev: String(body.dev || "").slice(0, 60), at: Date.now() }]).slice(-30);
+        await db.saveSetting("push", { subs });
+        return json({ ok: true, n: subs.length });
+      }
+      if (body.action === "push_unsub") { await db.saveSetting("push", { subs: subs.filter((x) => x.endpoint !== sb.endpoint) }); return json({ ok: true }); }
+      if (body.action === "push_test") {
+        const r = await pushStaff(db, { title: "🔔 Tes notifikasi Tepi", body: "Kalau ini muncul, notifikasi pesanan sudah aktif di HP ini.", tag: "tes-" + Date.now(), url: "./#admin" });
+        return json({ ok: true, ...r });
+      }
+      return json({ ok: false, error: "aksi" });
+    }
+    if (body.action === "mail_info" || body.action === "mail_cfg" || body.action === "mail_test") {
+      if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
+      if (body.action === "mail_cfg") {
+        const p = {};
+        if (body.key) p.key = String(body.key).trim().slice(0, 200);
+        if (body.from != null) { if (body.from && !okMail(body.from)) return json({ ok: false, error: "Email pengirim tidak valid" }); p.from = String(body.from).trim(); }
+        if (body.from_name != null) p.from_name = String(body.from_name).trim().slice(0, 60);
+        if (body.reply != null) p.reply = okMail(body.reply) ? String(body.reply).trim() : "";
+        if (body.on != null) p.on = !!body.on;
+        if (body.site && /^https:\/\//.test(String(body.site))) p.site = String(body.site).slice(0, 200);
+        if (body.biz && typeof body.biz === "object") { const z = body.biz; p.biz = {}; for (const k of ["name", "tagline", "address", "phone", "email", "bank", "terms"]) p.biz[k] = String(z[k] || "").slice(0, k === "terms" ? 600 : 160); }
+        await db.saveSetting("mail", p);
+      }
+      const M = (await db.setting("mail")) || {};
+      if (body.action === "mail_test") {
+        if (!M.key || !okMail(M.from)) return json({ ok: false, error: "Isi API key Brevo & email pengirim dulu" });
+        if (!okMail(body.to)) return json({ ok: false, error: "Email tujuan tidak valid" });
+        try { const b = { ...SAMPLE_BK(), email: body.to }; await brevoSend(M, body.to, "Tes", "[Contoh] " + invSubject(b, M), invoiceHtml(b, M, M.site || String(body.site || ""))); return json({ ok: true, info: mailInfo(M) }); }
+        catch (e) { return json({ ok: false, error: String(e.message || e), info: mailInfo(M) }); }
+      }
+      if (body.preview) return json({ ok: true, info: mailInfo(M), html: invoiceHtml({ ...SAMPLE_BK(), email: "tamu@email.com" }, M, M.site || "") });
+      return json({ ok: true, info: mailInfo(M) });
+    }
+    if (body.action === "invoice_view" || body.action === "invoice_send") {
+      const staff = await staffOk();
+      const owner = staff && body.owner ? String(body.owner) : user.id;
+      const doc = await db.getDoc("bookings", owner);
+      const b = doc && (doc.list || []).find((y) => y.id === body.ref);
+      if (!b || b.kind !== "villa") return json({ ok: false, error: "Booking tidak ditemukan" }, 404);
+      const M = (await db.setting("mail")) || {};
+      if (body.action === "invoice_view") return json({ ok: true, html: invoiceHtml(b, M, "") });
+      if (!staff) return json({ ok: false, error: "staf" }, 403);
+      if (body.email && okMail(body.email)) b.email = String(body.email).trim();
+      try { return json({ ok: true, ...(await sendInvoice(db, b, String(body.site || ""), true)) }); }
+      catch (e) { return json({ ok: false, error: String(e.message || e) }); }
     }
     if (body.action === "ping") {
       if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);

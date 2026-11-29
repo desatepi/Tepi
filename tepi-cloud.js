@@ -83,15 +83,28 @@
   function put(col, id, data) { var k = col + "/" + id; if (data === null) delete cache[k]; else cache[k] = data; fire(k); }
 
   var chan = null;
+  function refreshAll() { Object.keys(loaded).forEach(function (c) { fetchCol(c).catch(function () {}); }); }
+  window.TEPI_CLOUD.refresh = refreshAll;
+  var visHooked = false;
   function realtime() {
     if (chan) return;
-    chan = sb.channel("tepi-docs")
+    var me = chan = sb.channel("tepi-docs-" + Date.now())
       .on("postgres_changes", { event: "*", schema: "public", table: T }, function (p) {
         if (p.eventType === "DELETE") { var o = p.old || {}; if (o.col && o.id) put(o.col, o.id, null); }
         else if (p.new && p.new.col) put(p.new.col, p.new.id, p.new.data);
       })
-      .subscribe(function (st) { if (st === "CHANNEL_ERROR") console.warn("[Tepi] realtime error, mencoba lagi…"); });
+      .subscribe(function (st) {
+        if (chan !== me) return;
+        window.TEPI_CLOUD.live = st === "SUBSCRIBED";
+        if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") {
+          console.warn("[Tepi] realtime " + st + ", sambung ulang…");
+          chan = null;
+          try { sb.removeChannel(me); } catch (e) {}
+          setTimeout(function () { realtime(); refreshAll(); }, 3000);
+        }
+      });
     // Saat aplikasi dibuka lagi dari latar belakang, segarkan data supaya tidak ketinggalan.
+    if (visHooked) return; visHooked = true;
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState !== "visible") return;
       Object.keys(loaded).forEach(function (c) { fetchCol(c).catch(function () {}); });
