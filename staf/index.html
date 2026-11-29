@@ -2059,8 +2059,8 @@ async function connect(){
   db.doc("orders/"+id).onSnapshot(s=>{S.myOrders=s.exists?structuredClone(s.data().list||[]):[];rerender()},err);
   db.doc("bookings/"+id).onSnapshot(s=>{S.myBookings=s.exists?structuredClone(s.data().list||[]):[];rerender()},err);
   if(S.canAdmin){
-    db.collection("orders").onSnapshot(s=>{S.allOrders=s.docs.map(d=>({uid:d.id,list:d.data().list||[]}));rerender()},err);
-    db.collection("bookings").onSnapshot(s=>{S.allBookings=s.docs.map(d=>({uid:d.id,list:d.data().list||[]}));rerender()},err);
+    db.collection("orders").onSnapshot(s=>{S.allOrders=s.docs.map(d=>({uid:d.id,list:d.data().list||[]}));S._gotO=1;rerender()},err);
+    db.collection("bookings").onSnapshot(s=>{S.allBookings=s.docs.map(d=>({uid:d.id,list:d.data().list||[]}));S._gotB=1;rerender()},err);
     db.collection("members").onSnapshot(s=>{S.allMembers=s.docs.map(d=>({uid:d.id,...d.data()}));rerender()},err);
   }
 }
@@ -4202,8 +4202,12 @@ function alItems(){const now=Date.now(),R=[];
   for(const b of boFlat("bookings"))if(b.status==="paid")R.push({k:"bookings",x:b,t:b.paidAt||b.createdAt||0});
   return R}
 let alInit=false;
+function alSaveSeen(){try{localStorage.setItem("tepi-al-seen",JSON.stringify([...AL.seen].slice(-400)))}catch(_){}}
 function alCheck(){if(!alStaff())return;const items=alItems();const now=Date.now();
-  if(!alInit){alInit=true;items.forEach(i=>{const fresh=now-i.t<15*60*1000&&i.k==="orders";if(!fresh)AL.seen.add(i.x.id)})}
+  /* Saat aplikasi dibuka: semua pesanan yang sudah ada dianggap lama (tidak bunyi). Tunggu data pertama benar-benar termuat. */
+  if(!alInit){const L=CLOUD&&window.TEPI_CLOUD&&window.TEPI_CLOUD.loaded;if(!S._gotO||!S._gotB||(L&&!(L.orders&&L.bookings)))return;
+    alInit=true;items.forEach(i=>AL.seen.add(i.x.id));alSaveSeen();
+    const rec=items.filter(i=>now-i.t<2*3600e3).map(i=>i.x.id);if(CLOUD&&rec.length)window.TEPI_CLOUD.call({action:"push_ack",ids:rec}).catch(()=>{});return}
   const live=new Set(items.map(i=>i.x.id));
   const fresh=items.filter(i=>!AL.seen.has(i.x.id)&&!AL.list.some(l=>l.x.id===i.x.id));
   const before=AL.list.length;AL.list=AL.list.filter(l=>live.has(l.x.id)).concat(fresh);
@@ -4337,6 +4341,35 @@ document.addEventListener("click",async e=>{const t=e.target;
 $("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-mlpaste]");if(!b)return;const k=$("#mlKey");
   try{const t=(await navigator.clipboard.readText()||"").trim();if(t){k.value=t;b.textContent="✓";setTimeout(()=>b.textContent="Tempel",1500);return}}catch(_){}
   k.focus();toast&&toast("Tahan kolom lalu pilih Tempel")});
+
+/* ===== Customer: bunyi saat pesanan siap diambil / sedang diantar ===== */
+const RD={prev:null,on:false,t:0,done:new Set()};
+try{JSON.parse(localStorage.getItem("tepi-rd")||"[]").forEach(x=>RD.done.add(x))}catch(_){}
+function rdMsg(o){return o.type==="antar"?["Pesanan sedang diantar 🛵","Kurir kami sedang menuju alamatmu."]:o.type==="dinein"?["Pesanan siap 🍽️","Sebentar lagi kami antar ke meja "+(o.table||"")+"."]:o.type==="vila"?["Pesanan siap 🏡","Sedang kami antar ke vila."]:["Pesanan siap diambil ☕","Silakan ambil di kasir, sebutkan kode "+o.id+"."]}
+function rdCheck(){if(!S.ready||view==="admin")return;const os=S.myOrders||[];const now={};os.forEach(o=>now[o.id]=o.status);
+  if(RD.prev===null){if(S.member||os.length)RD.prev=now;return}
+  const hit=os.filter(o=>o.status==="done"&&RD.prev[o.id]&&RD.prev[o.id]!=="done"&&!RD.done.has(o.id));RD.prev=now;
+  if(hit.length)rdShow(hit)}
+function rdShow(list){list.forEach(o=>RD.done.add(o.id));try{localStorage.setItem("tepi-rd",JSON.stringify([...RD.done].slice(-100)))}catch(_){}
+  const o=list[list.length-1],[h,p]=rdMsg(o);let el=$("#rdAl");if(!el){document.body.insertAdjacentHTML("beforeend",`<div id="rdAl" role="alertdialog" aria-modal="true" aria-labelledby="rdT"></div>`);el=$("#rdAl")}
+  el.innerHTML=`<div class="rd-in"><div class="rd-ic">🔔</div><h2 id="rdT">${esc(h)}</h2><p>${esc(p)}</p><p class="rd-id">${esc(o.id)}${list.length>1?" + "+(list.length-1)+" lainnya":""}</p><button class="rd-ok" data-rdok>Oke</button></div>`;
+  RD.on=true;const a=alAudio();a.muted=false;a.currentTime=0;const pl=a.play();pl&&pl.catch&&pl.catch(()=>{});
+  if(navigator.vibrate)navigator.vibrate([400,150,400,150,700]);
+  clearTimeout(RD.t);RD.t=setTimeout(rdStop,30000);document.title="🔔 "+h}
+function rdStop(){if(!RD.on)return;RD.on=false;clearTimeout(RD.t);if(!AL.on){const a=alAudio();a.pause();a.currentTime=0}document.title="Tepi Pangandaran"}
+document.addEventListener("click",e=>{if(!e.target.closest("[data-rdok]"))return;rdStop();const el=$("#rdAl");el&&el.remove();if(view!=="pesanan")location.hash="#pesanan"});
+setInterval(rdCheck,1500);
+/* pantau lebih sering selama ada pesanan yang sedang diproses */
+setInterval(()=>{if(!S.ready||view==="admin"||document.hidden)return;if((S.myOrders||[]).some(o=>["pending","paid","preparing"].includes(o.status))&&window.TEPI_CLOUD&&window.TEPI_CLOUD.refresh)window.TEPI_CLOUD.refresh()},15000);
+document.head.insertAdjacentHTML("beforeend",`<style>
+#rdAl{position:fixed;inset:0;z-index:9998;display:grid;place-items:center;padding:24px;background:rgba(18,42,40,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#rdAl .rd-in{width:100%;max-width:380px;background:#FBF7F0;border-radius:24px;padding:28px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);animation:rdUp .35s ease-out}
+#rdAl .rd-ic{font-size:56px;display:inline-block;animation:alS .5s ease-in-out infinite alternate}
+#rdAl h2{margin:8px 0 6px;font-size:1.5rem;color:#163A37}#rdAl p{margin:0;color:#4A5A57}
+#rdAl .rd-id{margin-top:10px;font-weight:700;letter-spacing:.04em;color:#B9502D}
+#rdAl .rd-ok{margin-top:20px;width:100%;padding:16px;border:0;border-radius:999px;background:#163A37;color:#fff;font-size:1.1rem;font-weight:800}
+@keyframes rdUp{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+</style>`);
 
 route();
 connect();

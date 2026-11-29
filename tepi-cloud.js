@@ -83,8 +83,12 @@
   function put(col, id, data) { var k = col + "/" + id; if (data === null) delete cache[k]; else cache[k] = data; fire(k); }
 
   var chan = null;
-  function refreshAll() { Object.keys(loaded).forEach(function (c) { fetchCol(c).catch(function () {}); }); }
+  function refreshAll() {
+    Object.keys(loaded).forEach(function (c) { fetchCol(c).catch(function () {}); });
+    Object.keys(docL).forEach(function (k) { var c = k.split("/")[0]; if (!loaded[c]) fetchDoc(k).catch(function () {}); });
+  }
   window.TEPI_CLOUD.refresh = refreshAll;
+  window.TEPI_CLOUD.loaded = loaded;
   var visHooked = false;
   function realtime() {
     if (chan) return;
