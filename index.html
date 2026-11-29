@@ -3866,7 +3866,8 @@ let waProv=null;
    <div class="field"><label for="waPid">ID nomor telepon (Phone number ID)</label><input id="waPid" inputmode="numeric" value="${esc(w.phone_id||"")}" placeholder="1515…"></div>
    <div class="field"><label for="waTpl">Nama template autentikasi</label><input id="waTpl" autocapitalize="off" autocorrect="off" value="${esc(w.tpl||"")}" placeholder="tepi_otp"></div>
    <div class="field"><label for="waLang">Kode bahasa template</label><input id="waLang" autocapitalize="off" value="${esc(w.lang||"id")}" placeholder="id"></div>`:`
-   <div class="field"><label for="waTok">Token Fonnte</label><input id="waTok" ${sec} placeholder="${w.fonnte?"Biarkan kosong kalau tidak diganti":"Tempel token dari fonnte.com → Device"}"></div>`}
+   <div class="field"><label for="waTok">Token Fonnte</label><input id="waTok" ${sec} placeholder="${w.fonnte?"Biarkan kosong kalau tidak diganti":"Tempel token dari fonnte.com → Device"}"></div>
+   <div class="field"><label for="waMsg">Isi pesan kode</label><textarea id="waMsg" rows="5" maxlength="600" placeholder="${esc(w.msg_default||"")}">${esc(w.msg||w.msg_default||"")}</textarea><span class="mini">Tulis <b>{kode}</b> di tempat kode 6 digit akan muncul. *teks* = tebal di WhatsApp. Kirim tes memakai kode contoh 123456.</span></div>`}
    <div class="field"><label for="waTest">Kirim WA tes ke nomor</label><div class="pg-url"><input id="waTest" inputmode="tel" placeholder="0812…" style="flex:1;min-width:0"><button type="button" class="btn btn-ghost btn-sm" data-watest>Kirim tes</button></div><span class="mini" id="waTestOut"></span></div>
    <label class="chk" style="margin:6px 0 12px"><input type="checkbox" id="waOn" ${on?"checked":""}><span><b>Wajibkan kode WhatsApp</b> saat pelanggan daftar & masuk. Nyalakan setelah WA tes berhasil.</span></label>
    <button class="btn btn-ink" type="submit">Simpan login WhatsApp</button></form>`);
@@ -3874,7 +3875,7 @@ let waProv=null;
 $("#adBody").addEventListener("change",e=>{if(e.target.id!=="waProv")return;waProv=e.target.value;boPay()});
 async function waSave(){const pv=$("#waProv").value,v=id=>{const el=$(id);return el?el.value.trim():""};
   const body={action:"wa_cfg",provider:pv};
-  if(pv==="meta"){body.meta_token=v("#waMTok");body.phone_id=v("#waPid").replace(/\D/g,"");body.tpl=v("#waTpl");body.lang=v("#waLang")||"id"}else body.token=v("#waTok");
+  if(pv==="meta"){body.meta_token=v("#waMTok");body.phone_id=v("#waPid").replace(/\D/g,"");body.tpl=v("#waTpl");body.lang=v("#waLang")||"id"}else{body.token=v("#waTok");const m=$("#waMsg");if(m){const t=m.value.trim();if(t&&!t.includes("{kode}"))throw new Error("Isi pesan harus memuat {kode}");body.msg=t}}
   const r=await window.TEPI_CLOUD.call(body);if(!r||!r.ok)throw new Error((r&&r.error)||"gagal menyimpan");waStat=r.info||waStat;return waStat}
 $("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-watest]");if(!b)return;const out=$("#waTestOut");const n=normWa($("#waTest").value);
   if(!/^08\d{7,12}$/.test(n)){out.textContent="Isi nomor WhatsApp yang valid.";return}out.textContent="Mengirim…";

@@ -127,10 +127,15 @@ async function sendMeta(w, phone, otp) {
   return j;
 }
 const waReady = (w) => (w.provider === "meta" ? !!(w.meta_token && w.phone_id && w.tpl) : !!w.token);
-const waInfo = (w) => ({ provider: w.provider === "meta" ? "meta" : "fonnte", fonnte: !!w.token, meta_token: !!w.meta_token, phone_id: w.phone_id || "", tpl: w.tpl || "", lang: w.lang || "id" });
+const waInfo = (w) => ({ msg: w.msg || "", msg_default: "Kode verifikasi Tepi Pangandaran: *{kode}*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.", provider: w.provider === "meta" ? "meta" : "fonnte", fonnte: !!w.token, meta_token: !!w.meta_token, phone_id: w.phone_id || "", tpl: w.tpl || "", lang: w.lang || "id" });
+const WA_MSG_DEFAULT = "Kode verifikasi Tepi Pangandaran: *{kode}*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.";
+const waText = (w, otp) => {
+  const t = String(w.msg || "").trim() || WA_MSG_DEFAULT;
+  return t.includes("{kode}") ? t.split("{kode}").join(otp) : t + "\n\nKode: *" + otp + "*";
+};
 async function sendOtp(w, phone, otp) {
   if (w.provider === "meta") return sendMeta(w, phone, otp);
-  return sendWa(w.token, phone, "Kode verifikasi Tepi Pangandaran: *" + otp + "*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.");
+  return sendWa(w.token, phone, waText(w, otp));
 }
 
 const METHOD_NAME = { qris: "QRIS", gopay: "GoPay", shopeepay: "ShopeePay", dana: "QRIS", bca: "BCA Virtual Account", bni: "BNI Virtual Account", bri: "BRI Virtual Account", permata: "Permata Virtual Account", mandiri: "Mandiri Bill Payment" };
@@ -262,6 +267,7 @@ export async function handler(req) {
         const p = { provider: body.provider === "meta" ? "meta" : "fonnte" };
         const t = (k) => String(body[k] == null ? "" : body[k]).trim();
         if (t("token")) p.token = t("token");
+        if (body.msg != null) p.msg = String(body.msg).slice(0, 600);
         if (t("meta_token")) p.meta_token = t("meta_token");
         if (p.provider === "meta") { p.phone_id = t("phone_id").replace(/\D/g, ""); p.tpl = t("tpl"); p.lang = t("lang") || "id"; }
         w = await db.saveSetting("wa", p);
@@ -270,7 +276,7 @@ export async function handler(req) {
         if (!waReady(w) && !(w.provider === "meta" && w.meta_token && w.phone_id)) return json({ ok: false, error: w.provider === "meta" ? "Token & ID nomor Meta belum diisi" : "Token Fonnte belum diisi" });
         try {
           if (w.provider === "meta") await sendMeta(w, String(body.phone || ""), w.tpl ? "123456" : "");
-          else await sendWa(w.token, String(body.phone || ""), "Tes WhatsApp dari Tepi Pangandaran berhasil ✓");
+          else await sendWa(w.token, String(body.phone || ""), waText(w, "123456"));
         } catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
       }
       return json({ ok: true, info: waInfo(w), ...waInfo(w) });
