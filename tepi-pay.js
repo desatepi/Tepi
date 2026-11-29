@@ -38,6 +38,17 @@ function sb() {
       const a = await r.json();
       return a[0] ? a[0].value : null;
     },
+    async listDocs(col, like) {
+      const r = await rest(`docs?col=eq.${encodeURIComponent(col)}&id=like.${encodeURIComponent(like)}&select=id,data`);
+      if (!r.ok) throw new Error("db list " + r.status);
+      return await r.json();
+    },
+    async staffRole(uid) {
+      const r = await rest(`staff?user_id=eq.${uid}&select=role`);
+      if (!r.ok) return "";
+      const a = await r.json();
+      return a[0] ? a[0].role : "";
+    },
     async saveSetting(key, patch) {
       const cur = (await this.setting(key)) || {};
       const value = { ...cur, ...patch };
@@ -127,7 +138,7 @@ async function sendMeta(w, phone, otp) {
   return j;
 }
 const waReady = (w) => (w.provider === "meta" ? !!(w.meta_token && w.phone_id && w.tpl) : !!w.token);
-const waInfo = (w) => ({ group_id: w.group_id || "", group_name: w.group_name || "", ntf_new: w.ntf_new !== false, ntf_paid: w.ntf_paid !== false, msg: w.msg || "", msg_default: "Kode verifikasi Tepi Pangandaran: *{kode}*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.", provider: w.provider === "meta" ? "meta" : "fonnte", fonnte: !!w.token, meta_token: !!w.meta_token, phone_id: w.phone_id || "", tpl: w.tpl || "", lang: w.lang || "id" });
+const waInfo = (w) => ({ cust_on: w.cust_on !== false, cust: { ...CUST_DEF, ...(w.cust || {}) }, group_id: w.group_id || "", group_name: w.group_name || "", ntf_new: w.ntf_new !== false, ntf_paid: w.ntf_paid !== false, msg: w.msg || "", msg_default: "Kode verifikasi Tepi Pangandaran: *{kode}*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.", provider: w.provider === "meta" ? "meta" : "fonnte", fonnte: !!w.token, meta_token: !!w.meta_token, phone_id: w.phone_id || "", tpl: w.tpl || "", lang: w.lang || "id" });
 // ---- Notifikasi ke grup WA staf (lewat Fonnte) ----
 async function fonnteSend(token, target, message) {
   const fd = new FormData();
@@ -168,6 +179,38 @@ function staffMsg(kind, x, ev) {
     L.push("💰 " + rpId(x.total) + (x.due && x.due !== x.total ? " (DP " + rpId(x.due) + ")" : "") + " · menunggu pembayaran");
   }
   return L.join("\n");
+}
+// ---- Update status ke WhatsApp customer ----
+const CUST_DEF = { paid: true, preparing: true, done: true, cancelled: true };
+function custMsg(kind, x, st, site) {
+  const hi = "Halo " + (x.name || "kak") + ", ";
+  const link = site ? "\n\nLihat status: " + site + "#pesanan" : "";
+  if (kind === "bookings") {
+    if (st === "paid") return hi + "pembayaran booking *" + x.id + "* sebesar " + rpId(x.paid || x.due || x.total) + " sudah kami terima ✓\n📅 " + fmtTgl(x.date) + (x.time ? " · " + x.time : "") + "\nSampai jumpa di Tepi Pangandaran! 🌊" + link;
+    if (st === "cancelled") return hi + "booking *" + x.id + "* dibatalkan. Balas pesan ini kalau ada pertanyaan ya." + link;
+    return "";
+  }
+  if (st === "paid") return hi + "pembayaran pesanan *" + x.id + "* (" + rpId(x.total) + ") sudah kami terima ✓\nPesananmu masuk antrian dapur." + link;
+  if (st === "preparing") return "👨‍🍳 Pesanan *" + x.id + "* sedang disiapkan, " + (x.name || "kak") + ". Ditunggu sebentar ya!" + link;
+  if (st === "done") return (x.type === "antar" ? "🛵 Pesanan *" + x.id + "* sudah siap dan sedang diantar ke alamatmu." : x.type === "vila" ? "🏡 Pesanan *" + x.id + "* sudah siap dan sedang diantar ke vila." : x.type === "dinein" ? "✅ Pesanan *" + x.id + "* sudah siap, segera kami antar ke meja " + (x.table || "kamu") + "." : "✅ Pesanan *" + x.id + "* sudah siap! Silakan ambil di kasir Tepi.") + "\nSelamat menikmati ☕" + link;
+  if (st === "cancelled") return hi + "pesanan *" + x.id + "* dibatalkan. Balas pesan ini kalau ada pertanyaan ya." + link;
+  return "";
+}
+async function notifyCust(db, kind, x, site) {
+  const w = (await db.setting("wa")) || {};
+  if (!w.token || w.cust_on === false) return { sent: false, why: "mati" };
+  const st = x.status;
+  const ev = { ...CUST_DEF, ...(w.cust || {}) };
+  if (!ev[st]) return { sent: false, why: "status " + st + " tidak dikirim" };
+  const to = String(x.wa || "").replace(/\D/g, "").replace(/^62/, "0").replace(/^8/, "08");
+  if (!/^08\d{7,13}$/.test(to)) return { sent: false, why: "nomor" };
+  const msg = custMsg(kind, x, st, /^https:\/\/[\w.-]+\.[a-z]{2,}(\/[\w\/.-]*)?$/i.test(site || "") ? site : (w.site || ""));
+  if (!msg) return { sent: false, why: "tanpa pesan" };
+  const key = x.id + "_c_" + st;
+  if (await db.getDoc("ntf", key)) return { sent: false, why: "sudah" };
+  await db.putDoc("ntf", key, { at: Date.now() });
+  await sendWa(w.token, to, msg);
+  return { sent: true };
 }
 async function notifyStaff(db, kind, x, ev) {
   const w = (await db.setting("wa")) || {};
@@ -249,7 +292,7 @@ async function applyPaid(db, pay, tx) {
     else if (x.kind === "villa") { for (const d of nights(x.date, x.co)) await bump(db, "v_" + x.unitId + "_" + d, 1); if (x.bundle && x.bundle.dinner) await bump(db, x.date, 1); }
     else if (x.kind === "activity") await bump(db, "a_" + x.actId + "_" + x.date, Number(x.qty) || 1);
   }
-  if (wasPending) { try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {} }
+  if (wasPending) { try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {} try { await notifyCust(db, pay.col, x, ""); } catch (_) {} }
   return { applied: true };
 }
 
@@ -272,6 +315,79 @@ async function handleStatus(db, g, orderId, fromNotify) {
   }
   await db.putDoc("pay", orderId, pay);
   return { ok: true, status: pay.status, via: fromNotify ? "notify" : "check" };
+}
+
+// ---- Pesan bareng satu meja ----
+const GRP_TTL = 3 * 3600 * 1000;
+const cleanLines = (a) => (Array.isArray(a) ? a : []).slice(0, 40).map((l) => ({
+  key: String(l.key || "").slice(0, 200), id: String(l.id || "").slice(0, 60),
+  sel: l.sel && typeof l.sel === "object" ? JSON.parse(JSON.stringify(l.sel).slice(0, 600)) : {},
+  qty: Math.max(1, Math.min(30, Math.round(Number(l.qty) || 1))), note: String(l.note || "").slice(0, 120),
+})).filter((l) => l.id);
+async function groupAction(db, user, body) {
+  const t = String(body.table || "").replace(/\D/g, "").slice(0, 3);
+  if (!t) return { ok: false, error: "Nomor meja kosong" };
+  const mid = "meja-" + t;
+  let g = await db.getDoc("grp", mid);
+  const alive = g && g.code && Date.now() - (g.upd || 0) < GRP_TTL && !(g.status === "done" && Date.now() - (g.doneAt || 0) > 30 * 60 * 1000);
+  if (!alive) g = null;
+  const memId = (uid) => mid + "~" + g.code + "~" + uid;
+  const members = async () => g ? (await db.listDocs("grp", mid + "~" + g.code + "~%")).map((r) => ({ uid: r.id.split("~")[2], ...r.data })).filter((m) => !m.left).sort((a, b) => (a.at || 0) - (b.at || 0)) : [];
+  const touch = async () => { g.upd = Date.now(); await db.putDoc("grp", mid, g); };
+  const view = async () => {
+    if (!g) return { ok: true, group: null };
+    const ms = await members();
+    if (g.status === "done" && !ms.some((m) => m.uid === user.id)) return { ok: true, group: null };
+    return { ok: true, group: { code: g.code, table: t, status: g.status, orderId: g.orderId || "", by: g.by || "", hostIsMe: g.host === user.id,
+      members: ms.map((m) => ({ me: m.uid === user.id, host: m.uid === g.host, name: m.name, lines: m.lines || [], paid: m.paid || "" })) } };
+  };
+  const a = body.action;
+  if (a === "grp_get") return await view();
+  if (a === "grp_join") {
+    const name = String(body.name || "").trim().slice(0, 40) || "Tamu";
+    if (!g || g.status === "done") { g = { code: Math.random().toString(36).slice(2, 6).toUpperCase(), host: user.id, created: Date.now(), status: "open" }; }
+    const cur = await db.getDoc("grp", memId(user.id));
+    await db.putDoc("grp", memId(user.id), { name, lines: cleanLines(body.lines || (cur && cur.lines)), paid: (cur && cur.paid) || "", at: (cur && cur.at) || Date.now() });
+    await touch();
+    return await view();
+  }
+  if (!g) return { ok: false, error: "Pesanan bareng sudah selesai atau kedaluwarsa" };
+  const me = await db.getDoc("grp", memId(user.id));
+  if (!me || me.left) return { ok: false, error: "Kamu belum gabung di meja ini" };
+  if (a === "grp_set") {
+    if (g.status !== "open") return await view();
+    if (me.paid) return await view();
+    me.lines = cleanLines(body.lines); await db.putDoc("grp", memId(user.id), me); await touch();
+    return await view();
+  }
+  if (a === "grp_leave") {
+    me.left = true; me.lines = []; await db.putDoc("grp", memId(user.id), me);
+    const rest = (await members()).filter((m) => m.uid !== user.id);
+    if (g.host === user.id && rest.length) g.host = rest[0].uid;
+    if (!rest.length) g.status = "done", g.doneAt = Date.now();
+    await touch();
+    return { ok: true, group: null };
+  }
+  if (a === "grp_paid") {
+    me.paid = String(body.orderId || "").slice(0, 30) || "paid"; me.lines = []; await db.putDoc("grp", memId(user.id), me);
+    const ms = await members();
+    if (ms.length && ms.every((m) => m.paid)) { g.status = "done"; g.doneAt = Date.now(); }
+    await touch();
+    return await view();
+  }
+  if (a === "grp_done") {
+    const oid = String(body.orderId || "").slice(0, 30);
+    for (const m of await members()) {
+      if (m.paid) continue;
+      const d = await db.getDoc("grp", memId(m.uid));
+      d.paid = oid; d.paidBy = me.name; d.lines = [];
+      await db.putDoc("grp", memId(m.uid), d);
+    }
+    g.status = "done"; g.doneAt = Date.now(); g.orderId = oid; g.by = me.name;
+    await touch();
+    return await view();
+  }
+  return { ok: false, error: "aksi" };
 }
 
 export async function handler(req) {
@@ -324,6 +440,9 @@ export async function handler(req) {
         if (t("meta_token")) p.meta_token = t("meta_token");
         if (body.group_id != null) { p.group_id = t("group_id"); p.group_name = t("group_name"); }
         if (body.ntf_new != null) p.ntf_new = !!body.ntf_new;
+        if (body.cust_on != null) p.cust_on = !!body.cust_on;
+        if (body.cust && typeof body.cust === "object") p.cust = { paid: !!body.cust.paid, preparing: !!body.cust.preparing, done: !!body.cust.done, cancelled: !!body.cust.cancelled };
+        if (body.site && /^https:\/\//.test(String(body.site))) p.site = String(body.site).slice(0, 200);
         if (body.ntf_paid != null) p.ntf_paid = !!body.ntf_paid;
         if (p.provider === "meta") { p.phone_id = t("phone_id").replace(/\D/g, ""); p.tpl = t("tpl"); p.lang = t("lang") || "id"; }
         w = await db.saveSetting("wa", p);
@@ -347,6 +466,20 @@ export async function handler(req) {
         await fonnteSend(w.token, w.group_id, "🔔 Tes notifikasi dari Tepi Pangandaran ✓\nPesanan & booking baru akan dikirim ke grup ini.");
         return json({ ok: true });
       } catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
+    }
+    if (body.action === "cust_status") {
+      const role = (await db.isAdmin(user.id)) ? "owner" : await db.staffRole(user.id);
+      if (!["owner", "kasir", "dapur"].includes(role)) return json({ ok: false, error: "staf" }, 403);
+      const kind = body.kind === "bookings" ? "bookings" : "orders";
+      const doc = await db.getDoc(kind, String(body.owner || ""));
+      const x = doc && (doc.list || []).find((y) => y.id === body.ref);
+      if (!x) return json({ ok: false, error: "tidak ditemukan" }, 404);
+      try { return json({ ok: true, ...(await notifyCust(db, kind, x, String(body.site || ""))) }); }
+      catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
+    }
+    if (String(body.action || "").startsWith("grp_")) {
+      try { return json(await groupAction(db, user, body)); }
+      catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
     }
     if (body.action === "notify") {
       const kind = body.kind === "bookings" ? "bookings" : "orders";

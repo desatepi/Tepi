@@ -4080,6 +4080,98 @@ if(CLOUD){
   else if(TC.linkType==="signup")setTimeout(()=>toast("Email terkonfirmasi ✓"),800);
 }
 
+
+/* ===== Update status pesanan via WA ke customer ===== */
+const custSite=()=>location.origin+location.pathname.replace(/staf\/(index\.html)?$/,"");
+{const _ap2=adminPatch;adminPatch=async(kind,owner,id,patch)=>{const r=await _ap2(kind,owner,id,patch);
+  try{if(CLOUD&&(kind==="orders"||kind==="bookings")&&patch&&["paid","preparing","done","cancelled"].includes(patch.status))
+    window.TEPI_CLOUD.call({action:"cust_status",kind,owner,ref:id,site:custSite()}).catch(()=>{})}catch(_){}
+  return r}}
+function custPanel(){if(!waStat||waStat.err)return;const w=waStat;const c=w.cust||{};
+  $("#adBody").insertAdjacentHTML("beforeend",`<form class="panel" id="custForm"><h2>Update status ke customer</h2>
+   <p class="mini">Customer dapat WA otomatis saat status pesanannya berubah. Dikirim lewat Fonnte ke nomor yang diisi saat pesan.</p>
+   ${!w.fonnte?`<p class="mini pg-bad">Isi token Fonnte dulu di bagian atas.</p>`:`
+   <label class="chk"><input type="checkbox" id="cuOn" ${w.cust_on!==false?"checked":""}><span><b>Aktifkan</b></span></label>
+   <div style="margin:8px 0 12px 4px;display:grid;gap:6px">
+   ${[["paid","Pembayaran masuk! 🎉"],["preparing","Sedang disiapkan"],["done","Siap / sedang diantar"],["cancelled","Dibatalkan"]].map(([k,l])=>`<label class="chk"><input type="checkbox" data-cu="${k}" ${c[k]!==false?"checked":""}><span>${l}</span></label>`).join("")}</div>
+   <button class="btn btn-ink" type="submit">Simpan</button>`}</form>`)}
+{const _bw=boWa;boWa=function(){_bw();try{custPanel()}catch(_){}}}
+$("#adBody").addEventListener("submit",async e=>{if(e.target.id!=="custForm")return;e.preventDefault();const b=e.target.querySelector("button[type=submit]");if(b.disabled)return;b.disabled=true;
+  const cust={};$$("[data-cu]",e.target).forEach(x=>cust[x.dataset.cu]=x.checked);
+  try{const r=await window.TEPI_CLOUD.call({action:"wa_cfg",cust_on:$("#cuOn").checked,cust,site:custSite()});if(!r||!r.ok)throw new Error((r&&r.error)||"gagal");waStat=r.info||waStat;toast("Update status customer tersimpan")}
+  catch(x){toast("Gagal: "+x.message)}finally{b.disabled=false}});
+
+/* ===== Pesan bareng satu meja ===== */
+S.grp=null;let grpAll=null,grpTimer=0,grpSent="",grpBusy=false,grpErr="";
+const grpTable=()=>S.co.type==="dinein"&&S.co.table?String(S.co.table):"";
+const lineKey=l=>l.id+"|"+JSON.stringify(l.sel||{})+"|"+(l.note||"");
+const myLines=()=>S.cart.map(l=>({key:l.key,id:l.id,sel:l.sel,qty:l.qty,note:l.note}));
+async function grpCall(action,extra){if(!CLOUD)throw new Error("Belum terhubung ke server");const t=grpTable()||(S.grp&&S.grp.table);
+  const r=await window.TEPI_CLOUD.call({action,table:t,...(extra||{})});if(!r||!r.ok)throw new Error((r&&r.error)||"gagal");grpApply(r.group);return r.group}
+function grpApply(g){const prev=S.grp;S.grp=g&&g.members.some(m=>m.me)?g:g&&!g.members.some(m=>m.me)?{...g,guest:true}:null;
+  const me=S.grp&&!S.grp.guest&&S.grp.members.find(m=>m.me);
+  if(me&&me.paid&&prev&&!prev.guest){const pm=prev.members.find(m=>m.me);if(pm&&!pm.paid){
+    if(!grpAll&&S.grp.by){S.cart=[];saveLocal();updateCartUI();toast("Pesananmu sudah dipesankan "+S.grp.by+" ✓")}}}
+  if(view==="bareng")renderGrp();grpBanner()}
+function grpSync(){if(!S.grp||S.grp.guest||grpAll||S.grp.status!=="open")return;const me=S.grp.members.find(m=>m.me);if(!me||me.paid)return;
+  const j=JSON.stringify(myLines());if(j===grpSent)return;grpSent=j;clearTimeout(grpSync.t);grpSync.t=setTimeout(()=>grpCall("grp_set",{lines:myLines()}).catch(()=>{}),600)}
+{const _uc=updateCartUI;updateCartUI=function(){_uc();try{grpSync()}catch(_){}}}
+const gUnit=l=>{const m=menuById(l.id);return m?unitPrice(m,l.sel||{}):0};
+const gSub=ls=>ls.reduce((a,l)=>a+gUnit(l)*l.qty,0);
+function renderGrp(){const host=$('[data-view="bareng"]');const t=grpTable();const g=S.grp;
+  const head=topbar("Pesan bareng"+(t?" · Meja "+t:""),"#menu");
+  if(!t){host.innerHTML=head+`<div class="empty"><p class="serif">Scan QR di meja dulu</p><p style="margin-bottom:1.2rem">Pesan bareng hanya untuk makan di tempat. Scan QR yang ada di mejamu, lalu buka halaman ini lagi.</p><a class="btn btn-main" href="#menu" style="flex:none">Ke menu</a></div>`;return}
+  if(!g||g.guest){const n=g?g.members.length:0;
+    host.innerHTML=head+`<div class="card" style="margin:12px 16px"><h3>Satu meja, satu daftar pesanan</h3>
+    <p class="mini" style="margin:6px 0 12px">Semua orang di meja ${esc(t)} scan QR yang sama, pilih menu masing-masing, lalu bayar sekaligus oleh satu orang atau sendiri-sendiri.</p>
+    ${n?`<p style="margin-bottom:12px"><b>${n} orang</b> sudah bergabung: ${g.members.map(m=>esc(m.name)).join(", ")}</p>`:""}
+    <div class="field"><label for="gName">Namamu</label><input id="gName" maxlength="40" autocomplete="given-name" value="${esc((S.profile.name||"").split(" ")[0])}"></div>
+    <button class="btn btn-main" data-grp="join" style="width:100%;margin-top:10px" ${grpBusy?"disabled":""}>${n?"Gabung ke meja "+esc(t):"Mulai pesan bareng"}</button>
+    ${S.cart.length?`<p class="mini" style="margin-top:8px">${cartCount()} item di keranjangmu akan ikut masuk.</p>`:""}
+    ${grpErr?`<p class="mini pg-bad" style="margin-top:8px">${esc(grpErr)}</p>`:""}</div>`;return}
+  const done=g.status!=="open";const unpaid=g.members.filter(m=>!m.paid);const allLines=unpaid.flatMap(m=>m.lines);const tot=gSub(allLines);const me=g.members.find(m=>m.me);
+  host.innerHTML=head+`<p class="mini" style="margin:4px 16px 8px">Kode grup <b>${esc(g.code)}</b> · teman cukup scan QR meja ${esc(t)}. Daftar ini diperbarui otomatis.</p>
+   ${g.members.map(m=>`<div class="card" style="margin:10px 16px"><h3>${esc(m.name)}${m.me?" (kamu)":""}
+     ${m.paid?`<small class="mini" style="color:var(--ok)">✓ Sudah dipesan</small>`:m.me&&!done?`<a href="#menu">+ Tambah</a>`:""}</h3>
+     ${m.lines.length?m.lines.map(l=>{const mm=menuById(l.id);return mm?`<div class="pg-url" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line-2)"><span style="min-width:0">${l.qty}× ${esc(mm.name)}<br><small class="mini">${esc(selText(mm,l.sel||{})+(l.note?" · "+l.note:""))}</small></span><b>${rp(gUnit(l)*l.qty)}</b></div>`:""}).join("")
+       :`<p class="mini">${m.paid?"Sudah dipesan"+(g.by&&m.paid===g.orderId?" oleh "+esc(g.by):""):m.me?"Belum pilih menu. Ketuk + Tambah.":"Masih memilih…"}</p>`}
+     ${m.lines.length?`<p style="text-align:right;margin-top:6px"><b>${rp(gSub(m.lines))}</b></p>`:""}</div>`).join("")}
+   ${done?`<div class="card" style="margin:10px 16px"><p><b>Selesai ✓</b> ${g.by?"Pesanan semua orang dikirim oleh "+esc(g.by)+".":"Semua orang sudah memesan."} Pantau statusnya di halaman Pesanan.</p><a class="btn btn-ghost" href="#pesanan" style="margin-top:10px">Lihat status</a></div>`
+   :`<div class="card" style="margin:10px 16px 90px"><h3>Total meja <b>${rp(tot)}</b></h3><p class="mini" style="margin:4px 0 12px">Belum termasuk pajak. ${unpaid.length} orang belum bayar.</p>
+     <button class="btn btn-main" data-grp="all" style="width:100%" ${allLines.length?"":"disabled"}>Aku bayarin semua (${rp(tot)})</button>
+     ${me&&!me.paid?`<button class="btn btn-ghost" data-grp="mine" style="width:100%;margin-top:8px" ${me.lines.length?"":"disabled"}>Bayar punyaku saja (${rp(gSub(me.lines))})</button>`:""}
+     <button class="btn btn-ghost" data-grp="leave" style="width:100%;margin-top:8px">Keluar dari grup</button></div>`}`}
+VIEWS.push("bareng");$("#main").insertAdjacentHTML("beforeend",'<div data-view="bareng" hidden></div>');
+{const _r3=render;render=()=>{if(view==="bareng"){renderGrp();grpPoll(true);return}_r3();setTimeout(grpBanner,0)}}
+function grpPoll(now){clearTimeout(grpTimer);if(!grpTable()&&!(S.grp&&!S.grp.guest))return;
+  const tick=async()=>{if(document.hidden||(view!=="bareng"&&!(S.grp&&!S.grp.guest))){grpTimer=setTimeout(tick,8000);return}
+    try{await grpCall("grp_get")}catch(_){}grpTimer=setTimeout(tick,view==="bareng"?4000:15000)};
+  if(now)tick();else grpTimer=setTimeout(tick,4000)}
+function grpBanner(){const old=$("#grpBan");if(old)old.remove();const t=grpTable();if(!t||!["menu","home","checkout"].includes(view)||grpAll)return;
+  const host=$(`[data-view="${view}"]`);if(!host)return;const g=S.grp&&!S.grp.guest?S.grp:null;
+  const tb=$(".topbar",host);const html=`<a id="grpBan" href="#bareng" class="card" style="display:flex;gap:10px;align-items:center;margin:8px 16px;padding:10px 14px;text-decoration:none;color:inherit;border:1px dashed var(--sea)"><span style="font-size:1.3rem">👥</span><span style="flex:1;min-width:0"><b>${g?"Pesan bareng · "+g.members.length+" orang":"Pesan bareng teman semeja?"}</b><br><small class="mini">${g?"Lihat pesanan meja "+esc(t):"Satu daftar untuk meja "+esc(t)+", bayar sekaligus atau sendiri"}</small></span><span>›</span></a>`;
+  if(tb)tb.insertAdjacentHTML("afterend",html);else host.insertAdjacentHTML("afterbegin",html)}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-grp]");if(!b)return;const a=b.dataset.grp;
+  if(a==="join"){const nm=($("#gName").value||"").trim();if(!nm){toast("Isi namamu dulu");return}grpBusy=true;grpErr="";renderGrp();
+    try{await grpCall("grp_join",{name:nm,lines:myLines()});grpSent=JSON.stringify(myLines());toast("Kamu bergabung ke meja "+grpTable())}catch(x){grpErr=x.message}grpBusy=false;renderGrp();return}
+  if(a==="leave"){b.disabled=true;try{await window.TEPI_CLOUD.call({action:"grp_leave",table:grpTable()})}catch(_){}S.grp=null;grpSent="";toast("Kamu keluar dari pesan bareng");renderGrp();return}
+  if(a==="mine"){grpAll=null;location.hash="#checkout";return}
+  if(a==="all"){const g=S.grp;if(!g)return;grpAll={saved:S.cart.map(l=>({...l}))};
+    const lines=[];g.members.filter(m=>!m.paid).forEach(m=>m.lines.forEach(l=>{const note=(m.me?"":"untuk "+m.name)+(l.note?(m.me?"":" · ")+l.note:"");lines.push({key:l.id+"|"+JSON.stringify(l.sel||{})+"|"+note,id:l.id,sel:l.sel||{},qty:l.qty,note})}));
+    S.cart=[];lines.forEach(l=>{const ex=S.cart.find(x=>x.key===l.key);if(ex)ex.qty=Math.min(ex.qty+l.qty,30);else S.cart.push(l)});
+    S.co.type="dinein";saveLocal();updateCartUI();location.hash="#checkout";setTimeout(()=>toast("Checkout untuk semua orang di meja "+grpTable()),300)}});
+/* batal bayar semua: kembalikan keranjang sendiri */
+addEventListener("hashchange",()=>{if(grpAll&&location.hash!=="#checkout"&&!grpAll.paying){S.cart=grpAll.saved;grpAll=null;saveLocal();updateCartUI()}});
+/* pesanan dibuat dalam mode grup → tandai & laporkan ke server */
+{const _pm7=persistMine;persistMine=async k=>{let x=null;
+  if(k==="orders"&&S.grp&&!S.grp.guest&&S.grp.status==="open"){x=S.myOrders[0];if(x&&x.status==="pending"&&!x.grp&&Date.now()-(x.createdAt||0)<15000){
+    x.grp={code:S.grp.code,table:S.grp.table,all:!!grpAll,n:S.grp.members.length};x.note="[Pesan bareng meja "+S.grp.table+(grpAll?" · dibayar 1 orang":"")+"]"+(x.note?" "+x.note:"");if(grpAll)grpAll.paying=true}else x=null}
+  const r=await _pm7(k);
+  if(x){const all=!!(x.grp&&x.grp.all);grpAll=null;grpCall(all?"grp_done":"grp_paid",{orderId:x.id}).catch(()=>{})}
+  return r}}
+if(grpTable())setTimeout(()=>grpPoll(true),1500);
+addEventListener("hashchange",()=>{if(/^#meja/i.test(location.hash))setTimeout(()=>grpPoll(true),300)},true);
+
 route();
 connect();
 })();
