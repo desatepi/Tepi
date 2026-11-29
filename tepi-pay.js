@@ -127,7 +127,59 @@ async function sendMeta(w, phone, otp) {
   return j;
 }
 const waReady = (w) => (w.provider === "meta" ? !!(w.meta_token && w.phone_id && w.tpl) : !!w.token);
-const waInfo = (w) => ({ msg: w.msg || "", msg_default: "Kode verifikasi Tepi Pangandaran: *{kode}*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.", provider: w.provider === "meta" ? "meta" : "fonnte", fonnte: !!w.token, meta_token: !!w.meta_token, phone_id: w.phone_id || "", tpl: w.tpl || "", lang: w.lang || "id" });
+const waInfo = (w) => ({ group_id: w.group_id || "", group_name: w.group_name || "", ntf_new: w.ntf_new !== false, ntf_paid: w.ntf_paid !== false, msg: w.msg || "", msg_default: "Kode verifikasi Tepi Pangandaran: *{kode}*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.", provider: w.provider === "meta" ? "meta" : "fonnte", fonnte: !!w.token, meta_token: !!w.meta_token, phone_id: w.phone_id || "", tpl: w.tpl || "", lang: w.lang || "id" });
+// ---- Notifikasi ke grup WA staf (lewat Fonnte) ----
+async function fonnteSend(token, target, message) {
+  const fd = new FormData();
+  fd.append("target", target);
+  fd.append("message", message);
+  const r = await fetch("https://api.fonnte.com/send", { method: "POST", headers: { Authorization: String(token).trim() }, body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!(j.status === true || j.Status === true)) throw new Error("Fonnte: " + (j.reason || j.detail || "HTTP " + r.status));
+  return j;
+}
+async function fonnteGroups(token, refresh) {
+  const H = { Authorization: String(token).trim() };
+  if (refresh) await fetch("https://api.fonnte.com/fetch-group", { method: "POST", headers: H }).catch(() => {});
+  const r = await fetch("https://api.fonnte.com/get-whatsapp-group", { method: "POST", headers: H });
+  const j = await r.json().catch(() => ({}));
+  if (!(j.status === true || j.Status === true)) throw new Error("Fonnte: " + (j.reason || j.detail || "belum ada grup, ketuk Muat ulang"));
+  return (j.data || []).map((g) => ({ id: String(g.id || ""), name: String(g.name || g.subject || g.id || "") })).filter((g) => g.id);
+}
+const rpId = (n) => "Rp" + Math.round(Number(n) || 0).toLocaleString("id-ID");
+const fmtTgl = (d) => { try { return new Date(d + "T00:00:00").toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" }); } catch (_) { return d || ""; } };
+function staffMsg(kind, x, ev) {
+  const who = "👤 " + (x.name || "-") + (x.wa ? " · " + x.wa : "");
+  const amt = kind === "bookings" ? (x.paid || x.due || x.total) : x.total;
+  if (ev === "paid") return "✅ *LUNAS* · " + x.id + "\n" + who + "\n💰 " + rpId(amt) + (x.method ? " via " + x.method : "");
+  const L = [];
+  if (kind === "orders") {
+    const tp = x.type === "antar" ? "🛵 Antar" + (x.address ? ": " + x.address : "") : x.type === "dinein" ? "🍽️ Dine-in" + (x.table ? " · meja " + x.table : "") : x.type === "vila" ? "🏡 Antar ke vila" + (x.address ? ": " + x.address : "") : "🥡 Ambil sendiri";
+    L.push("🛎️ *PESANAN BARU* · " + x.id, who, tp);
+    if (x.schedTxt) L.push("⏰ Untuk " + x.schedTxt);
+    for (const it of x.items || []) L.push("• " + (it.qty || 1) + "× " + it.name + (it.opts ? " (" + it.opts + ")" : ""));
+    if (x.note) L.push("📝 " + x.note);
+    L.push("💰 *" + rpId(x.total) + "* · " + (x.payWith === "tunai" ? "bayar tunai di kasir" : "menunggu pembayaran"));
+  } else {
+    if (x.kind === "villa") L.push("🏡 *BOOKING VILA* · " + x.id, who, "🛏️ " + (x.unit || "") + (x.prop ? " · " + x.prop : ""), "📅 " + fmtTgl(x.date) + " → " + fmtTgl(x.co) + " (" + (x.nights || "?") + " malam)" + (x.pax ? " · " + x.pax + " tamu" : ""));
+    else if (x.kind === "activity") L.push("🎟️ *BOOKING AKTIVITAS* · " + x.id, who, "🏄 " + (x.act || "") + " · " + (x.qty || 1) + " orang", "📅 " + fmtTgl(x.date) + (x.time ? " · " + x.time : ""));
+    else L.push("🕯️ *BOOKING DINNER* · " + x.id, who, "🍽️ " + (x.pkg || "") + " · " + (x.pax || "?") + " orang", "📅 " + fmtTgl(x.date) + (x.time ? " · " + x.time : ""));
+    if (x.note) L.push("📝 " + x.note);
+    L.push("💰 " + rpId(x.total) + (x.due && x.due !== x.total ? " (DP " + rpId(x.due) + ")" : "") + " · menunggu pembayaran");
+  }
+  return L.join("\n");
+}
+async function notifyStaff(db, kind, x, ev) {
+  const w = (await db.setting("wa")) || {};
+  if (!w.token || !w.group_id) return { sent: false, why: "belum diatur" };
+  if ((ev === "new" && w.ntf_new === false) || (ev === "paid" && w.ntf_paid === false)) return { sent: false, why: "dimatikan" };
+  const key = x.id + "_" + ev;
+  if (await db.getDoc("ntf", key)) return { sent: false, why: "sudah" };
+  await db.putDoc("ntf", key, { at: Date.now() });
+  await fonnteSend(w.token, w.group_id, staffMsg(kind, x, ev));
+  return { sent: true };
+}
+
 const WA_MSG_DEFAULT = "Kode verifikasi Tepi Pangandaran: *{kode}*\n\nBerlaku 5 menit. Jangan berikan kode ini ke siapa pun, termasuk staf Tepi.";
 const waText = (w, otp) => {
   const t = String(w.msg || "").trim() || WA_MSG_DEFAULT;
@@ -197,6 +249,7 @@ async function applyPaid(db, pay, tx) {
     else if (x.kind === "villa") { for (const d of nights(x.date, x.co)) await bump(db, "v_" + x.unitId + "_" + d, 1); if (x.bundle && x.bundle.dinner) await bump(db, x.date, 1); }
     else if (x.kind === "activity") await bump(db, "a_" + x.actId + "_" + x.date, Number(x.qty) || 1);
   }
+  if (wasPending) { try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {} }
   return { applied: true };
 }
 
@@ -264,11 +317,14 @@ export async function handler(req) {
       if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
       let w = (await db.setting("wa")) || {};
       if (body.action === "wa_cfg") {
-        const p = { provider: body.provider === "meta" ? "meta" : "fonnte" };
+        const p = body.provider ? { provider: body.provider === "meta" ? "meta" : "fonnte" } : {};
         const t = (k) => String(body[k] == null ? "" : body[k]).trim();
         if (t("token")) p.token = t("token");
         if (body.msg != null) p.msg = String(body.msg).slice(0, 600);
         if (t("meta_token")) p.meta_token = t("meta_token");
+        if (body.group_id != null) { p.group_id = t("group_id"); p.group_name = t("group_name"); }
+        if (body.ntf_new != null) p.ntf_new = !!body.ntf_new;
+        if (body.ntf_paid != null) p.ntf_paid = !!body.ntf_paid;
         if (p.provider === "meta") { p.phone_id = t("phone_id").replace(/\D/g, ""); p.tpl = t("tpl"); p.lang = t("lang") || "id"; }
         w = await db.saveSetting("wa", p);
       }
@@ -280,6 +336,26 @@ export async function handler(req) {
         } catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
       }
       return json({ ok: true, info: waInfo(w), ...waInfo(w) });
+    }
+    if (body.action === "wa_groups" || body.action === "staff_test") {
+      if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);
+      const w = (await db.setting("wa")) || {};
+      if (!w.token) return json({ ok: false, error: "Isi token Fonnte dulu" });
+      try {
+        if (body.action === "wa_groups") return json({ ok: true, groups: await fonnteGroups(w.token, !!body.refresh) });
+        if (!w.group_id) return json({ ok: false, error: "Pilih grup dulu" });
+        await fonnteSend(w.token, w.group_id, "🔔 Tes notifikasi dari Tepi Pangandaran ✓\nPesanan & booking baru akan dikirim ke grup ini.");
+        return json({ ok: true });
+      } catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
+    }
+    if (body.action === "notify") {
+      const kind = body.kind === "bookings" ? "bookings" : "orders";
+      const doc = await db.getDoc(kind, user.id);
+      const x = doc && (doc.list || []).find((y) => y.id === body.ref);
+      if (!x) return json({ ok: false, error: "tidak ditemukan" }, 404);
+      if (Date.now() - Number(x.createdAt || 0) > 10 * 60 * 1000) return json({ ok: false, error: "lama" });
+      try { return json({ ok: true, ...(await notifyStaff(db, kind, x, "new")) }); }
+      catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
     }
     if (body.action === "ping") {
       if (!(await db.isAdmin(user.id))) return json({ ok: false, error: "admin" }, 403);

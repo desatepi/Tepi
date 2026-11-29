@@ -3888,6 +3888,34 @@ $("#adBody").addEventListener("submit",async e=>{if(e.target.id!=="waForm")retur
   catch(x){toast("Gagal: "+x.message)}
   finally{if(b.isConnected){b.disabled=false;b.textContent=t0}}});
 
+/* ---- Notifikasi pesanan/booking baru ke grup WA staf ---- */
+const ntfSent=new Set();
+{const _pm6=persistMine;persistMine=async k=>{const r=await _pm6(k);try{if(CLOUD&&(k==="orders"||k==="bookings")){const x=(k==="orders"?S.myOrders:S.myBookings)[0];if(x&&x.id&&x.status==="pending"&&Date.now()-(x.createdAt||0)<15000&&!ntfSent.has(x.id)){ntfSent.add(x.id);window.TEPI_CLOUD.call({action:"notify",kind:k,ref:x.id}).catch(()=>{})}}}catch(_){}return r}}
+let waGroups=null,waGrpBusy=false;
+async function waGrpLoad(refresh){if(waGrpBusy)return;waGrpBusy=true;const o=$("#grpOut");if(o)o.textContent=refresh?"Memuat ulang grup dari WhatsApp…":"Memuat grup…";
+  const r=await window.TEPI_CLOUD.call({action:"wa_groups",refresh:!!refresh}).catch(x=>({ok:false,error:x.message}));waGrpBusy=false;
+  if(r&&r.ok){waGroups=r.groups||[];if(!waGroups.length&&!refresh)return waGrpLoad(true)}else waGroups={err:(r&&r.error)||"gagal"};if($("#grpForm"))boPay()}
+{const _bp3=boPay;boPay=()=>{_bp3();if(!CLOUD||!waStat||waStat.err)return;const w=waStat;
+  const fon=w.fonnte;const G=Array.isArray(waGroups)?waGroups:[];const cur=w.group_id||"";
+  const opts=(cur&&!G.find(g=>g.id===cur)?[{id:cur,name:w.group_name||cur}]:[]).concat(G);
+  $("#adBody").insertAdjacentHTML("beforeend",`<form class="panel" id="grpForm"><h2>Notifikasi pesanan ke grup WA staf</h2>
+   <p class="mini">Setiap ada pesanan atau booking baru, dan saat pembayaran online lunas, ringkasannya dikirim ke grup WhatsApp staf lewat Fonnte. Nomor WhatsApp yang tersambung di Fonnte harus jadi anggota grup itu.</p>
+   ${!fon?`<p class="mini pg-bad">Isi token Fonnte dulu di bagian Login pelanggan via WhatsApp di atas.</p>`:`
+   <div class="field"><label for="grpSel">Grup WhatsApp</label><div class="pg-url"><select id="grpSel" style="flex:1;min-width:0"><option value="">${waGroups===null?"Memuat…":"— Pilih grup —"}</option>${opts.map(g=>`<option value="${esc(g.id)}" ${g.id===cur?"selected":""}>${esc(g.name)}</option>`).join("")}</select><button type="button" class="btn btn-ghost btn-sm" data-grpre>Muat ulang</button></div>
+   <span class="mini" id="grpOut">${waGroups&&waGroups.err?"✗ "+esc(waGroups.err):Array.isArray(waGroups)&&!G.length?"Belum ada grup. Masukkan nomor Fonnte ke grup staf, lalu ketuk Muat ulang.":""}</span></div>
+   <label class="chk"><input type="checkbox" id="grpNew" ${w.ntf_new!==false?"checked":""}><span>Kirim saat <b>pesanan / booking baru</b> masuk</span></label>
+   <label class="chk" style="margin:6px 0 12px"><input type="checkbox" id="grpPaid" ${w.ntf_paid!==false?"checked":""}><span>Kirim saat <b>pembayaran online lunas</b></span></label>
+   <div class="pg-url" style="gap:8px"><button class="btn btn-ink" type="submit">Simpan</button><button type="button" class="btn btn-ghost" data-grptest>Kirim tes ke grup</button></div><span class="mini" id="grpTestOut"></span>`}</form>`);
+  if(fon&&waGroups===null)waGrpLoad(false)}}
+$("#adBody").addEventListener("click",async e=>{if(e.target.closest("[data-grpre]")){waGrpLoad(true);return}
+  const t=e.target.closest("[data-grptest]");if(!t)return;const out=$("#grpTestOut");out.textContent="Mengirim…";
+  const r=await grpSave().then(()=>window.TEPI_CLOUD.call({action:"staff_test"})).catch(x=>({ok:false,error:x.message}));out.textContent=r&&r.ok?"✓ Terkirim. Cek grup WhatsApp staf.":"✗ "+((r&&r.error)||"gagal")});
+async function grpSave(){const sel=$("#grpSel");const id=sel.value;if(!id)throw new Error("Pilih grup dulu");
+  const r=await window.TEPI_CLOUD.call({action:"wa_cfg",group_id:id,group_name:sel.options[sel.selectedIndex].text,ntf_new:$("#grpNew").checked,ntf_paid:$("#grpPaid").checked});
+  if(!r||!r.ok)throw new Error((r&&r.error)||"gagal menyimpan");waStat=r.info||waStat;return waStat}
+$("#adBody").addEventListener("submit",async e=>{if(e.target.id!=="grpForm")return;e.preventDefault();const b=e.target.querySelector("button[type=submit]");if(b.disabled)return;b.disabled=true;const t0=b.textContent;b.textContent="Menyimpan…";
+  try{await grpSave();toast("Notifikasi grup staf tersimpan");boPay()}catch(x){toast("Gagal: "+x.message)}finally{if(b.isConnected){b.disabled=false;b.textContent=t0}}});
+
 /* ---- klaim admin pertama: buka situs/#jadi-admin ---- */
 let claimNow=location.hash==="#jadi-admin";
 async function claimHash(){if(location.hash!=="#jadi-admin"&&!claimNow)return;claimNow=false;history.replaceState(null,"","#home");
