@@ -25,6 +25,6 @@ jobs:
           code=$(curl -s -o out.json -w "%{http_code}" -X PATCH "https://api.supabase.com/v1/projects/$REF/config/auth" \
             -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" -d "$BODY")
           echo "HTTP $code"
-          jq '{external_phone_enabled, sms_autoconfirm, hook_send_sms_enabled, hook_send_sms_uri}' out.json || cat out.json
+          if [ "$code" -lt 300 ]; then jq '{external_phone_enabled, sms_autoconfirm, hook_send_sms_enabled, hook_send_sms_uri}' out.json; else cat out.json; fi
           rm -f out.json
           test "$code" -lt 300
