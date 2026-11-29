@@ -4219,7 +4219,7 @@ function alShow(){let el=$("#alarm");if(!AL.list.length){if(el)el.remove();AL.on
    <button class="al-ok" data-alok>Terima${n>1?" semua ("+n+")":""}</button></div>`;
   if(!AL.on){AL.on=true;alSound(true)}document.title="🔔 ("+n+") PESANAN BARU";alPill()}
 document.addEventListener("click",e=>{if(!e.target.closest("[data-alok]"))return;const hasO=AL.list.some(i=>i.k==="orders");
-  AL.list.forEach(i=>AL.seen.add(i.x.id));try{localStorage.setItem("tepi-al-seen",JSON.stringify([...AL.seen].slice(-400)))}catch(_){}
+  const ackIds=AL.list.map(i=>i.x.id);AL.list.forEach(i=>AL.seen.add(i.x.id));if(CLOUD&&ackIds.length)window.TEPI_CLOUD.call({action:"push_ack",ids:ackIds}).catch(()=>{});try{localStorage.setItem("tepi-al-seen",JSON.stringify([...AL.seen].slice(-400)))}catch(_){}
   AL.list=[];alShow();if(view==="admin"){const tab=hasO?"dapur":"vila";if(boAllowed(tab)){S.adTab=tab;renderAdmin()}}});
 setInterval(alCheck,2000);
 setInterval(()=>{if(alStaff()&&!document.hidden&&window.TEPI_CLOUD&&window.TEPI_CLOUD.refresh)window.TEPI_CLOUD.refresh()},20000);

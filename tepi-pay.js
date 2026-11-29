@@ -294,7 +294,7 @@ async function applyPaid(db, pay, tx) {
   }
   if (wasPending) {
     try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {}
-    try { await pushStaff(db, pushPayload(pay.col, x, "paid"), x.id + "_p_paid"); } catch (_) {}
+    try { await pushStaff(db, pushPayload(pay.col, x, "paid"), x.id + "_p_paid"); await alarmAdd(db, pay.col, pay.uid, x); } catch (_) {}
     try { await notifyCust(db, pay.col, x, ""); } catch (_) {}
     if (pay.col === "bookings") { try { await sendInvoice(db, x, ""); } catch (_) {} }
   }
@@ -385,6 +385,49 @@ function pushPayload(kind, x, ev) {
   return { title: (ev === "paid" ? "💰 " : "🔔 ") + kn + " baru · " + rpId(kind === "bookings" ? (x.paid || x.due || x.total) : x.total), body: (x.name || "Tamu") + " · " + where + "\n" + items.slice(0, 160), tag: x.id, url: "./#admin" };
 }
 const pushWorthy = (kind, x, ev) => ev === "paid" || (kind === "orders" && ev === "new" && x.payWith === "tunai");
+
+// ---- Pengingat berulang: push tiap ±1 menit sampai staf menerima ----
+const REMIND_EVERY = 60 * 1000, REMIND_MAX = 30;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function bg(p) { try { if (typeof EdgeRuntime !== "undefined" && EdgeRuntime.waitUntil) { EdgeRuntime.waitUntil(p); return true; } } catch (_) {} p.catch(() => {}); return false; }
+async function alarmKey(db) { const a = (await db.setting("alarm")) || {}; if (a.key) return a.key; const key = b64u(crypto.getRandomValues(new Uint8Array(24))); await db.saveSetting("alarm", { key }); return key; }
+async function alarmAdd(db, kind, owner, x) {
+  const a = (await db.setting("alarm")) || {};
+  const list = (Array.isArray(a.list) ? a.list : []).filter((l) => l.id !== x.id);
+  list.push({ id: x.id, kind, owner, at: Date.now(), n: 0 });
+  await db.saveSetting("alarm", { list: list.slice(-40) });
+  if (Date.now() - (a.tick || 0) > REMIND_EVERY * 1.6) scheduleTick(db);
+}
+function scheduleTick(db) {
+  bg((async () => {
+    const key = await alarmKey(db);
+    await sleep(REMIND_EVERY);
+    const url = ENV("SUPABASE_URL").replace(/\/$/, "") + "/functions/v1/tepi-pay";
+    await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "alarm_tick", key }) });
+  })());
+}
+const stillNew = (kind, x) => kind === "orders" ? x.status === "paid" || (x.status === "pending" && x.payWith === "tunai") : x.status === "paid";
+async function alarmTick(db) {
+  const a = (await db.setting("alarm")) || {};
+  if (Date.now() - (a.tick || 0) < REMIND_EVERY * 0.7) return { skip: true };
+  const ack = new Set(Array.isArray(a.ack) ? a.ack : []);
+  const keep = []; let sent = 0;
+  for (const l of Array.isArray(a.list) ? a.list : []) {
+    if (ack.has(l.id) || l.n >= REMIND_MAX || Date.now() - l.at > 2 * 3600 * 1000) continue;
+    const doc = await db.getDoc(l.kind, l.owner);
+    const x = doc && (doc.list || []).find((y) => y.id === l.id);
+    if (!x || !stillNew(l.kind, x)) continue;
+    l.n++;
+    const p = pushPayload(l.kind, x, "paid");
+    p.title = "⏰ Belum diterima (" + l.n + "×) · " + p.title.replace(/^\S+\s/, "");
+    p.tag = x.id + "-" + l.n;
+    try { sent += (await pushStaff(db, p)).sent || 0; } catch (_) {}
+    keep.push(l);
+  }
+  await db.saveSetting("alarm", { list: keep, tick: Date.now() });
+  if (keep.length) scheduleTick(db);
+  return { pending: keep.length, sent };
+}
 
 // ---- Invoice email booking vila (Brevo) ----
 const escH = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -570,6 +613,11 @@ export async function handler(req) {
   }
   let body = {};
   try { body = JSON.parse(raw || "{}"); } catch (_) { return json({ ok: false, error: "body" }, 400); }
+  if (body.action === "alarm_tick") {
+    const a = (await db.setting("alarm")) || {};
+    if (!a.key || body.key !== a.key) return json({ ok: false }, 403);
+    return json({ ok: true, ...(await alarmTick(db)) });
+  }
   try {
     // 1) Notifikasi dari Midtrans
     if (body.transaction_status && body.order_id && body.signature_key) {
@@ -646,7 +694,7 @@ export async function handler(req) {
       if (!x) return json({ ok: false, error: "tidak ditemukan" }, 404);
       if (Date.now() - Number(x.createdAt || 0) > 10 * 60 * 1000) return json({ ok: false, error: "lama" });
       let push = null, inv = null;
-      if (pushWorthy(kind, x, "new")) { try { push = await pushStaff(db, pushPayload(kind, x, "new"), x.id + "_p_new"); } catch (_) {} }
+      if (pushWorthy(kind, x, "new")) { try { push = await pushStaff(db, pushPayload(kind, x, "new"), x.id + "_p_new"); if (push && push.total) await alarmAdd(db, kind, user.id, x); } catch (_) {} }
       try { return json({ ok: true, push, inv, ...(await notifyStaff(db, kind, x, "new")) }); }
       catch (e) { return json({ ok: false, push, inv, error: String((e && e.message) || e) }); }
     }
@@ -662,6 +710,12 @@ export async function handler(req) {
         subs = subs.filter((x) => x.endpoint !== sb.endpoint).concat([{ endpoint: String(sb.endpoint), keys: { p256dh: String(sb.keys.p256dh), auth: String(sb.keys.auth) }, uid: user.id, dev: String(body.dev || "").slice(0, 60), at: Date.now() }]).slice(-30);
         await db.saveSetting("push", { subs });
         return json({ ok: true, n: subs.length });
+      }
+      if (body.action === "push_ack") {
+        const a = (await db.setting("alarm")) || {};
+        const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, 50);
+        await db.saveSetting("alarm", { ack: [...new Set([...(Array.isArray(a.ack) ? a.ack : []), ...ids])].slice(-300), list: (Array.isArray(a.list) ? a.list : []).filter((l) => !ids.includes(l.id)) });
+        return json({ ok: true });
       }
       if (body.action === "push_unsub") { await db.saveSetting("push", { subs: subs.filter((x) => x.endpoint !== sb.endpoint) }); return json({ ok: true }); }
       if (body.action === "push_test") {
