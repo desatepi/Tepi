@@ -17,7 +17,7 @@ jobs:
           echo "::add-mask::$S"
           echo "HOOK_SECRET=$S" >> "$GITHUB_ENV"
       - name: Simpan secret ke fungsi tepi-pay
-        run: supabase secrets set "SEND_SMS_HOOK_SECRET=$HOOK_SECRET" --project-ref "$REF"
+        run: supabase secrets set "SEND_SMS_HOOK_SECRET=$HOOK_SECRET" --project-ref "$REF" --yes
       - name: Aktifkan login nomor HP + Send SMS hook
         run: |
           BODY=$(jq -n --arg s "$HOOK_SECRET" --arg u "https://$REF.supabase.co/functions/v1/tepi-pay" \
