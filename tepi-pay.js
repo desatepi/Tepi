@@ -383,7 +383,7 @@ function pushPayload(kind, x, ev) {
   const kn = kind === "orders" ? "Pesanan" : x.kind === "villa" ? "Booking vila" : x.kind === "activity" ? "Booking aktivitas" : "Reservasi dinner";
   const where = kind === "orders" ? (x.type === "dinein" ? "Meja " + (x.table || "-") : x.type === "antar" ? "Diantar" : x.type === "vila" ? "Ke vila" : "Ambil di kasir") : (x.unit || x.pkg || x.title || "");
   const items = kind === "orders" ? (x.items || []).map((i) => i.qty + "× " + i.name).join(", ") : fmtTgl(x.date);
-  return { title: (ev === "paid" ? "💰 " : "🔔 ") + kn + " baru · " + rpId(kind === "bookings" ? (x.paid || x.due || x.total) : x.total), body: (x.name || "Tamu") + " · " + where + "\n" + items.slice(0, 160), tag: x.id, url: "./#admin" };
+  return { title: (ev === "paid" ? "💰 " : "🔔 ") + kn + " baru · " + rpId(kind === "bookings" ? (x.paid || x.due || x.total) : x.total), body: (x.name || "Tamu") + " · " + where + "\n" + items.slice(0, 160), tag: x.id, url: "./?go=" + (kind === "orders" ? "dapur" : x.kind === "villa" ? "vila" : "dinner") + "&id=" + encodeURIComponent(x.id) + "#admin" };
 }
 // ---- Notifikasi ke HP customer (push) ----
 async function pushCust(db, uid, payload, dedupe) {
@@ -420,7 +420,7 @@ function custPushMsg(kind, x) {
 async function custPush(db, kind, uid, x) {
   const m = custPushMsg(kind, x);
   if (!m || !uid) return { sent: 0 };
-  return pushCust(db, uid, { title: m[0], body: m[1], tag: x.id, url: "./#pesanan", cust: 1 }, x.id + "_cp_" + x.status);
+  return pushCust(db, uid, { title: m[0], body: m[1], tag: x.id, url: "./?go=" + encodeURIComponent(x.id) + "#pesanan", cust: 1 }, x.id + "_cp_" + x.status);
 }
 const pushWorthy = (kind, x, ev) => ev === "paid" || (kind === "orders" && ev === "new" && x.payWith === "tunai");
 

@@ -4417,6 +4417,22 @@ setInterval(async()=>{if(!CLOUD||!S.member||view==="admin"||CP.busy)return;
     if(CP.st==="on"){try{const p=JSON.parse(localStorage.getItem("tepi-cp")||"{}");if(Date.now()-(p.at||0)>864e5){const reg=await swReg();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await window.TEPI_CLOUD.call({action:"cpush_sub",sub:sub.toJSON()});localStorage.setItem("tepi-cp",JSON.stringify({uid:S.uid,at:Date.now()}))}}}catch(_){}}}
   cpCard()},1500);
 window.TEPI_CP={get st(){return CP.st},set st(v){CP.st=v},card:()=>cpCard()};
+/* ===== Notifikasi diketuk → buka halaman yang tepat ===== */
+let GO=null;
+function goParse(url){try{const u=new URL(url,location.href);const go=u.searchParams.get("go")||"",id=u.searchParams.get("id")||"";const h=u.hash||"";
+  return h==="#admin"?{hash:h,tab:go,id}:{hash:h||"#pesanan",tab:"",id:id||go}}catch(_){return null}}
+function goFind(id){if(!id)return null;const root=$(`[data-view="${view}"]`)||document.body;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+  while((n=w.nextNode()))if(n.nodeValue.includes(id)){const el=n.parentElement;return (el&&el.closest("article,.card,.kds,.al-it,li,.panel"))||el}return null}
+function goRun(){if(!GO||!S.ready)return;const g=GO;
+  if(location.hash!==g.hash){location.hash=g.hash;return}
+  if(g.hash==="#admin"){if(view!=="admin")return;if(S.mode==="db"&&!S.canAdmin)return;
+    if(g.tab&&typeof BO_T!=="undefined"&&BO_T[g.tab]&&boAllowed(g.tab)&&S.adTab!==g.tab){S.adTab=g.tab;renderAdmin()}}
+  else if(view!==g.hash.slice(1))return;
+  GO=null;setTimeout(()=>{const el=goFind(g.id);if(!el)return;el.scrollIntoView({behavior:"smooth",block:"center"});
+    el.animate([{boxShadow:"0 0 0 4px #E8A33D"},{boxShadow:"0 0 0 4px rgba(232,163,61,0)"}],{duration:1200,iterations:3})},400)}
+(function(){const q=new URLSearchParams(location.search);if(q.has("go")){GO=goParse(location.href);q.delete("go");q.delete("id");const s=q.toString();history.replaceState(null,"",location.pathname+(s?"?"+s:"")+location.hash)}})();
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener("message",e=>{const d=e.data||{};if(d.tepiGo){GO=goParse(d.tepiGo);goRun()}});
+setInterval(goRun,400);
 
 route();
 connect();
