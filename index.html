@@ -4433,6 +4433,19 @@ function goRun(){if(!GO||!S.ready)return;const g=GO;
 (function(){const q=new URLSearchParams(location.search);if(q.has("go")){GO=goParse(location.href);q.delete("go");q.delete("id");const s=q.toString();history.replaceState(null,"",location.pathname+(s?"?"+s:"")+location.hash)}})();
 if(navigator.serviceWorker)navigator.serviceWorker.addEventListener("message",e=>{const d=e.data||{};if(d.tepiGo){GO=goParse(d.tepiGo);goRun()}});
 setInterval(goRun,400);
+/* ===== Staf: link booking/reservasi untuk dikirim ke customer lewat chat ===== */
+const SL_LINKS={vila:[["vila","Booking vila"],["aktivitas","Aktivitas"]],dinner:[["reservasi","Reservasi & Dinner"]],pesanan:[["menu","Menu & pesan"]]};
+function slBase(){return location.origin+"/"}
+function slCard(){const host=$("#adBody");if(!host||view!=="admin"||!alStaff())return;const ls=SL_LINKS[S.adTab];let el=$("#slCard");
+  if(!ls){if(el)el.remove();return}
+  if(el&&host.contains(el)&&el.dataset.tab===S.adTab)return;if(el)el.remove();
+  host.insertAdjacentHTML("afterbegin",`<div id="slCard" class="panel" data-tab="${S.adTab}" style="border:1px solid var(--line-2,#e6dccb)"><b>🔗 Kirim link ke customer</b><p class="mini" style="margin:6px 0 10px">Customer chat duluan? Kirim link ini. Mereka booking dan bayar sendiri, datanya langsung masuk ke sistem.</p>${ls.map(([h,l])=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="flex:1;min-width:140px"><b>${l}</b><br><small class="mini">${esc(slBase().replace(/^https?:\/\//,""))}#${h}</small></span><button class="btn btn-ghost btn-sm" data-slcopy="${h}">Salin</button><button class="btn btn-ink btn-sm" data-slwa="${h}" data-sll="${esc(l)}">Kirim WA</button></div>`).join("")}</div>`)}
+document.addEventListener("click",async e=>{const c=e.target.closest("[data-slcopy]"),w=e.target.closest("[data-slwa]");if(!c&&!w)return;
+  const h=(c||w).dataset.slcopy||(c||w).dataset.slwa,url=slBase()+"#"+h;
+  if(c){try{await navigator.clipboard.writeText(url);toast("Link disalin ✓")}catch(_){prompt("Salin link ini:",url)}return}
+  const txt=`Halo! Untuk ${w.dataset.sll.toLowerCase()} di Tepi Pangandaran, silakan langsung lewat link ini ya, bisa pilih tanggal dan bayar online:\n${url}`;
+  location.href="https://wa.me/?text="+encodeURIComponent(txt)});
+setInterval(slCard,1200);
 
 route();
 connect();
