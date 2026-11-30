@@ -4370,6 +4370,38 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 #rdAl .rd-ok{margin-top:20px;width:100%;padding:16px;border:0;border-radius:999px;background:#163A37;color:#fff;font-size:1.1rem;font-weight:800}
 @keyframes rdUp{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 </style>`);
+/* ===== Customer: notifikasi HP (push) walau aplikasi ditutup ===== */
+const CP={st:null,busy:false,at:0};
+async function cpState(){const s=await pushState();if(s==="on"){try{const p=JSON.parse(localStorage.getItem("tepi-cp")||"{}");if(p.uid!==(S.uid))return "off"}catch(_){}}return s}
+async function cpEnable(){if(CP.busy)return;CP.busy=true;const b=$("#cpGo");if(b){b.disabled=true;b.textContent="Mengaktifkan…"}
+  try{const st=await pushState();if(st==="install")throw new Error("Pasang Tepi di Layar Utama dulu");if(st==="unsupported")throw new Error("HP ini belum mendukung notifikasi. iPhone perlu iOS 16.4 ke atas");
+    if(st==="denied")throw new Error("Notifikasi diblokir. Buka Pengaturan HP → Notifikasi → Tepi → izinkan");if(st==="nosw")throw new Error("Tutup aplikasi lalu buka lagi");
+    const perm=await Notification.requestPermission();if(perm!=="granted")throw new Error("Izin notifikasi tidak diberikan");
+    const reg=await swReg();const k=await window.TEPI_CLOUD.call({action:"cpush_key"});if(!k||!k.ok)throw new Error((k&&k.error)||"gagal");
+    let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k.key)});
+    const r=await window.TEPI_CLOUD.call({action:"cpush_sub",sub:sub.toJSON(),hello:1});if(!r||!r.ok)throw new Error((r&&r.error)||"gagal");
+    try{localStorage.setItem("tepi-cp",JSON.stringify({uid:S.uid,at:Date.now()}))}catch(_){}
+    CP.st="on";toast("Notifikasi aktif ✓");cpCard()}
+  catch(e){toast(e.message||"Gagal mengaktifkan");if(b){b.disabled=false;b.textContent="Aktifkan"}}
+  finally{CP.busy=false}}
+function cpCard(){const host=$('[data-view="pesanan"]');if(!host)return;let el=$("#cpCard");
+  let snooze=0;try{snooze=+localStorage.getItem("tepi-cp-no")||0}catch(_){}
+  const show=CLOUD&&S.member&&view==="pesanan"&&(CP.st==="off"||CP.st==="install")&&Date.now()-snooze>3*864e5;
+  if(!show){if(el)el.remove();return}
+  const html=CP.st==="install"
+    ?`<b>🔔 Mau dapat notifikasi saat pesanan siap?</b><p class="mini" style="margin:6px 0 0">Pasang Tepi di Layar Utama: ketuk <b>Bagikan</b> <span aria-hidden="true">⬆️</span> di Safari → <b>Tambah ke Layar Utama</b>. Lalu buka Tepi dari ikon itu dan ketuk Aktifkan.</p><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" data-cpno>Nanti</button></div>`
+    :`<b>🔔 Aktifkan notifikasi</b><p class="mini" style="margin:6px 0 0">Dapat kabar di HP saat pembayaran diterima dan pesananmu siap diambil atau diantar, walau aplikasi ditutup.</p><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ink btn-sm" id="cpGo" data-cpgo>Aktifkan</button><button class="btn btn-ghost btn-sm" data-cpno>Nanti</button></div>`;
+  if(!el){host.insertAdjacentHTML("afterbegin",`<div id="cpCard" class="card" style="margin:12px 16px;padding:14px 16px;border:1px solid var(--line-2,#e6dccb)"></div>`);el=$("#cpCard")}
+  if(el.dataset.st!==CP.st){el.dataset.st=CP.st;el.innerHTML=html}
+  else if(host.firstElementChild!==el)host.prepend(el)}
+document.addEventListener("click",e=>{if(e.target.closest("[data-cpgo]")){cpEnable();return}
+  if(e.target.closest("[data-cpno]")){try{localStorage.setItem("tepi-cp-no",String(Date.now()))}catch(_){}const el=$("#cpCard");el&&el.remove()}});
+setInterval(async()=>{if(!CLOUD||!S.member||view==="admin"||CP.busy)return;
+  if(Date.now()-CP.at>15000||CP.st===null){CP.at=Date.now();try{CP.st=await cpState()}catch(_){CP.st="unsupported"}
+    /* perbarui langganan sehari sekali supaya tetap tersambung */
+    if(CP.st==="on"){try{const p=JSON.parse(localStorage.getItem("tepi-cp")||"{}");if(Date.now()-(p.at||0)>864e5){const reg=await swReg();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await window.TEPI_CLOUD.call({action:"cpush_sub",sub:sub.toJSON()});localStorage.setItem("tepi-cp",JSON.stringify({uid:S.uid,at:Date.now()}))}}}catch(_){}}}
+  cpCard()},1500);
+window.TEPI_CP={get st(){return CP.st},set st(v){CP.st=v},card:()=>cpCard()};
 
 route();
 connect();

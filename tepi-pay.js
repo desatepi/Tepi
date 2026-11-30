@@ -296,6 +296,7 @@ async function applyPaid(db, pay, tx) {
     try { await notifyStaff(db, pay.col, x, "paid"); } catch (_) {}
     try { const pr = await pushStaff(db, pushPayload(pay.col, x, "paid"), x.id + "_p_paid"); if (pr && pr.total) await alarmAdd(db, pay.col, pay.uid, x); } catch (_) {}
     try { await notifyCust(db, pay.col, x, ""); } catch (_) {}
+    try { await custPush(db, pay.col, pay.uid, x); } catch (_) {}
     if (pay.col === "bookings") { try { await sendInvoice(db, x, ""); } catch (_) {} }
   }
   return { applied: true };
@@ -383,6 +384,43 @@ function pushPayload(kind, x, ev) {
   const where = kind === "orders" ? (x.type === "dinein" ? "Meja " + (x.table || "-") : x.type === "antar" ? "Diantar" : x.type === "vila" ? "Ke vila" : "Ambil di kasir") : (x.unit || x.pkg || x.title || "");
   const items = kind === "orders" ? (x.items || []).map((i) => i.qty + "× " + i.name).join(", ") : fmtTgl(x.date);
   return { title: (ev === "paid" ? "💰 " : "🔔 ") + kn + " baru · " + rpId(kind === "bookings" ? (x.paid || x.due || x.total) : x.total), body: (x.name || "Tamu") + " · " + where + "\n" + items.slice(0, 160), tag: x.id, url: "./#admin" };
+}
+// ---- Notifikasi ke HP customer (push) ----
+async function pushCust(db, uid, payload, dedupe) {
+  const P = (await db.setting("pushc")) || {};
+  const all = Array.isArray(P.subs) ? P.subs : [];
+  const subs = all.filter((s) => s.uid === uid);
+  if (!subs.length) return { sent: 0 };
+  if (dedupe) { if (await db.getDoc("ntf", dedupe)) return { sent: 0, why: "sudah" }; await db.putDoc("ntf", dedupe, { at: Date.now() }); }
+  const v = await vapidKeys(db);
+  let sent = 0; const dead = [];
+  await Promise.all(subs.map(async (s) => {
+    try { const st = await pushOne(v, s, payload); if (st === 404 || st === 410) dead.push(s.endpoint); else if (st < 300) sent++; } catch (_) {}
+  }));
+  if (dead.length) await db.saveSetting("pushc", { subs: all.filter((s) => !dead.includes(s.endpoint)) });
+  return { sent, total: subs.length };
+}
+function custPushMsg(kind, x) {
+  const st = x.status, id = x.id;
+  if (kind === "orders") {
+    if (st === "paid") return ["✅ Pembayaran diterima", "Pesanan " + id + " sudah kami terima dan segera disiapkan."];
+    if (st === "preparing") return ["👩‍🍳 Pesanan sedang disiapkan", "Pesanan " + id + " sedang dibuat. Kami kabari begitu siap."];
+    if (st === "done") return x.type === "antar" ? ["🛵 Pesanan sedang diantar", "Pesanan " + id + " sedang menuju alamatmu."]
+      : x.type === "dinein" ? ["🍽️ Pesanan siap", "Pesanan " + id + " segera kami antar ke meja " + (x.table || "") + "."]
+      : x.type === "vila" ? ["🏡 Pesanan siap", "Pesanan " + id + " sedang kami antar ke vila."]
+      : ["☕ Pesanan siap diambil", "Silakan ambil di kasir, sebutkan kode " + id + "."];
+    if (st === "cancelled") return ["Pesanan dibatalkan", "Pesanan " + id + " dibatalkan. Hubungi kami kalau ada pertanyaan."];
+    return null;
+  }
+  const kn = x.kind === "villa" ? "Booking vila" : x.kind === "activity" ? "Booking aktivitas" : "Reservasi dinner";
+  if (st === "paid") return ["✅ " + kn + " dikonfirmasi", "Pembayaran " + id + " diterima. Sampai jumpa di Tepi Pangandaran!"];
+  if (st === "cancelled") return [kn + " dibatalkan", id + " dibatalkan. Hubungi kami kalau ada pertanyaan."];
+  return null;
+}
+async function custPush(db, kind, uid, x) {
+  const m = custPushMsg(kind, x);
+  if (!m || !uid) return { sent: 0 };
+  return pushCust(db, uid, { title: m[0], body: m[1], tag: x.id, url: "./#pesanan", cust: 1 }, x.id + "_cp_" + x.status);
 }
 const pushWorthy = (kind, x, ev) => ev === "paid" || (kind === "orders" && ev === "new" && x.payWith === "tunai");
 
@@ -690,7 +728,8 @@ export async function handler(req) {
       if (!x) return json({ ok: false, error: "tidak ditemukan" }, 404);
       let inv = null;
       if (kind === "bookings" && x.kind === "villa") { try { inv = await sendInvoice(db, x, String(body.site || "")); } catch (e) { inv = { sent: false, why: String(e.message || e) }; } }
-      try { return json({ ok: true, inv, ...(await notifyCust(db, kind, x, String(body.site || ""))) }); }
+      let cpush = null; try { cpush = await custPush(db, kind, String(body.owner || ""), x); } catch (_) {}
+      try { return json({ ok: true, inv, cpush, ...(await notifyCust(db, kind, x, String(body.site || ""))) }); }
       catch (e) { return json({ ok: false, error: String((e && e.message) || e) }); }
     }
     if (String(body.action || "").startsWith("grp_")) {
@@ -707,6 +746,22 @@ export async function handler(req) {
       if (pushWorthy(kind, x, "new")) { try { push = await pushStaff(db, pushPayload(kind, x, "new"), x.id + "_p_new"); if (push && push.total) await alarmAdd(db, kind, user.id, x); } catch (_) {} }
       try { return json({ ok: true, push, inv, ...(await notifyStaff(db, kind, x, "new")) }); }
       catch (e) { return json({ ok: false, push, inv, error: String((e && e.message) || e) }); }
+    }
+    if (String(body.action || "").startsWith("cpush_")) {
+      if (body.action === "cpush_key") return json({ ok: true, key: (await vapidKeys(db)).pub });
+      const P = (await db.setting("pushc")) || {};
+      let subs = Array.isArray(P.subs) ? P.subs : [];
+      const sb = body.sub || {};
+      if (body.action === "cpush_sub") {
+        if (!/^https:\/\//.test(String(sb.endpoint || "")) || !sb.keys || !sb.keys.p256dh || !sb.keys.auth) return json({ ok: false, error: "langganan tidak valid" }, 400);
+        const mine = subs.filter((x) => x.uid === user.id && x.endpoint !== sb.endpoint).slice(-4);
+        subs = subs.filter((x) => x.uid !== user.id && x.endpoint !== sb.endpoint).concat(mine, [{ endpoint: String(sb.endpoint), keys: { p256dh: String(sb.keys.p256dh), auth: String(sb.keys.auth) }, uid: user.id, at: Date.now() }]).slice(-1000);
+        await db.saveSetting("pushc", { subs });
+        if (body.hello) { try { await pushCust(db, user.id, { title: "Notifikasi aktif ✓", body: "Kamu akan dapat kabar saat pembayaran diterima dan pesananmu siap diambil atau diantar.", tag: "hello", url: "./#pesanan", cust: 1 }); } catch (_) {} }
+        return json({ ok: true });
+      }
+      if (body.action === "cpush_unsub") { await db.saveSetting("pushc", { subs: subs.filter((x) => !(x.uid === user.id && x.endpoint === sb.endpoint)) }); return json({ ok: true }); }
+      return json({ ok: false, error: "aksi" });
     }
     const staffOk = async () => (await db.isAdmin(user.id)) || ["kasir", "dapur"].includes(await db.staffRole(user.id));
     if (String(body.action || "").startsWith("push_")) {
