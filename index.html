@@ -4242,13 +4242,13 @@ async function swReg(){if(!("serviceWorker" in navigator))return null;const g=aw
 async function pushState(){if(!("PushManager" in window)||!("Notification" in window))return isIOS&&!standalone()?"install":"unsupported";if(Notification.permission==="denied")return "denied";
   const reg=await swReg();if(!reg)return "nosw";const s=await reg.pushManager.getSubscription();return s&&Notification.permission==="granted"?"on":"off"}
 const u8=k=>{k=k.replace(/-/g,"+").replace(/_/g,"/");while(k.length%4)k+="=";const s=atob(k);return Uint8Array.from(s,c=>c.charCodeAt(0))};
-async function pushEnable(){const st=await pushState();if(st==="install")throw new Error("Pasang dulu ke Layar Utama: Safari → Bagikan → Tambah ke Layar Utama, lalu buka dari ikon Tepi Staf");
+async function pushEnable(hello){const st=await pushState();if(st==="install")throw new Error("Pasang dulu ke Layar Utama: Safari → Bagikan → Tambah ke Layar Utama, lalu buka dari ikon Tepi Staf");
   if(st==="unsupported")throw new Error("HP/browser ini belum mendukung notifikasi. iPhone perlu iOS 16.4 ke atas");if(st==="denied")throw new Error("Notifikasi diblokir. Buka Pengaturan HP → Notifikasi → Tepi Staf → izinkan");
   if(st==="nosw")throw new Error("Aplikasi belum siap, tutup lalu buka lagi");
   const perm=await Notification.requestPermission();if(perm!=="granted")throw new Error("Izin notifikasi tidak diberikan");
   const reg=await swReg();const k=await window.TEPI_CLOUD.call({action:"push_key"});if(!k||!k.ok)throw new Error((k&&k.error)||"gagal ambil kunci");
   let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k.key)});
-  const r=await window.TEPI_CLOUD.call({action:"push_sub",sub:sub.toJSON(),dev:(isIOS?"iPhone":/Android/.test(navigator.userAgent)?"Android":"Komputer")+" · "+((S.staffMe&&S.staffMe.name)||"")});
+  const r=await window.TEPI_CLOUD.call({action:"push_sub",hello:hello?1:0,sub:sub.toJSON(),dev:(isIOS?"iPhone":/Android/.test(navigator.userAgent)?"Android":"Komputer")+" · "+((S.staffMe&&S.staffMe.name)||"")});
   if(!r||!r.ok)throw new Error((r&&r.error)||"gagal menyimpan");try{localStorage.setItem("tepi-push-at",String(Date.now()))}catch(_){}}
 /* langganan diperbarui sehari sekali biar tidak putus */
 setTimeout(async()=>{try{if(!window.TEPI_STAFF||!CLOUD)return;const last=+localStorage.getItem("tepi-push-at")||0;if(Date.now()-last<864e5)return;if(await pushState()==="on")await pushEnable()}catch(_){}},8000);
@@ -4264,7 +4264,7 @@ async function alSheet(){let el=$("#alSheet");if(el)el.remove();const ps=await p
 document.addEventListener("click",async e=>{const t=e.target;
   if(t.closest("#alPill")){alUnlock();alSheet();return}
   if(t.closest("[data-alclose]")||t.id==="alSheet"){const s=$("#alSheet");s&&s.remove();alPill();return}
-  if(t.closest("[data-alpush]")){const b=t.closest("[data-alpush]");b.disabled=true;const o=$("#alPs");o.textContent="Mengaktifkan…";try{await pushEnable();toast("Notifikasi aktif di HP ini ✓");alSheet()}catch(x){o.textContent="✗ "+x.message;b.disabled=false}return}
+  if(t.closest("[data-alpush]")){const b=t.closest("[data-alpush]");b.disabled=true;const o=$("#alPs");o.textContent="Mengaktifkan…";try{await pushEnable(1);toast("Notifikasi aktif di HP ini ✓");alSheet()}catch(x){o.textContent="✗ "+x.message;b.disabled=false}return}
   if(t.closest("[data-altest]")){const ps=await pushState();if(ps==="on"){const r=await window.TEPI_CLOUD.call({action:"push_test"}).catch(x=>({ok:false,error:x.message}));toast(r&&r.ok?"Terkirim ke "+r.sent+" HP. Tunggu sebentar…":"Gagal: "+((r&&r.error)||""))}else{beep();toast("Kalau tidak bunyi, matikan mode senyap & naikkan volume")}return}});
 document.addEventListener("change",e=>{const k=e.target.dataset&&e.target.dataset.alp;if(!k)return;const v=e.target.checked;alSet(k,v);if(k==="snd"){S.boSound=v;try{localStorage.setItem("tepi-bo-snd",v?"1":"0")}catch(_){}if(v)beep();else alSound(false)}else{S.alAwake=v;if(v)alAwake();else if(AL.wl){AL.wl.release().catch(()=>{});AL.wl=null}}alPill()});
 document.head.insertAdjacentHTML("beforeend",`<style>
@@ -4341,6 +4341,21 @@ document.addEventListener("click",async e=>{const t=e.target;
 $("#adBody").addEventListener("click",async e=>{const b=e.target.closest("[data-mlpaste]");if(!b)return;const k=$("#mlKey");
   try{const t=(await navigator.clipboard.readText()||"").trim();if(t){k.value=t;b.textContent="✓";setTimeout(()=>b.textContent="Tempel",1500);return}}catch(_){}
   k.focus();toast&&toast("Tahan kolom lalu pilih Tempel")});
+
+/* Ajakan aktifkan notifikasi di aplikasi staf */
+const SP={st:null,at:0,busy:false};
+function spCard(){const host=$("#adBody");if(!host)return;let el=$("#spCard");let sn=0;try{sn=+localStorage.getItem("tepi-sp-no")||0}catch(_){}
+  const show=CLOUD&&alStaff()&&(SP.st==="off"||SP.st==="install")&&Date.now()-sn>864e5;
+  if(!show){if(el)el.remove();return}
+  const html=SP.st==="install"
+    ?`<b>🔔 Notifikasi pesanan belum bisa aktif</b><p class="mini" style="margin:6px 0 0">Pasang aplikasi staf di Layar Utama: buka <b>tepipangandaran.web.id/staf/</b> di Safari → <b>Bagikan</b> ⬆️ → <b>Tambah ke Layar Utama</b>. Lalu buka dari ikon <b>Tepi Staf</b> dan aktifkan.</p><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" data-spno>Nanti</button></div>`
+    :`<b>🔔 Aktifkan notifikasi pesanan</b><p class="mini" style="margin:6px 0 0">Dapat kabar di HP setiap ada pesanan & booking baru, walau aplikasi ditutup atau layar mati.</p><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ink btn-sm" data-spgo>Aktifkan</button><button class="btn btn-ghost btn-sm" data-spno>Nanti</button></div>`;
+  if(!el||!host.contains(el)){if(el)el.remove();host.insertAdjacentHTML("afterbegin",`<div id="spCard" class="panel" style="border:1px solid var(--line-2,#e6dccb)"></div>`);el=$("#spCard")}
+  if(el.dataset.st!==SP.st){el.dataset.st=SP.st;el.innerHTML=html}}
+document.addEventListener("click",async e=>{const g=e.target.closest("[data-spgo]");
+  if(g){if(SP.busy)return;SP.busy=true;g.disabled=true;g.textContent="Mengaktifkan…";try{await pushEnable(1);SP.st="on";toast("Notifikasi aktif ✓");spCard()}catch(x){toast(x.message||"Gagal");g.disabled=false;g.textContent="Aktifkan"}SP.busy=false;return}
+  if(e.target.closest("[data-spno]")){try{localStorage.setItem("tepi-sp-no",String(Date.now()))}catch(_){}const el=$("#spCard");el&&el.remove()}});
+setInterval(async()=>{if(!CLOUD||!alStaff()||SP.busy)return;if(SP.st===null||Date.now()-SP.at>15000){SP.at=Date.now();try{SP.st=await pushState()}catch(_){SP.st="unsupported"}}spCard()},1500);
 
 /* ===== Customer: bunyi saat pesanan siap diambil / sedang diantar ===== */
 const RD={prev:null,on:false,t:0,done:new Set()};

@@ -774,6 +774,7 @@ export async function handler(req) {
         if (!/^https:\/\//.test(String(sb.endpoint || "")) || !sb.keys || !sb.keys.p256dh || !sb.keys.auth) return json({ ok: false, error: "langganan tidak valid" }, 400);
         subs = subs.filter((x) => x.endpoint !== sb.endpoint).concat([{ endpoint: String(sb.endpoint), keys: { p256dh: String(sb.keys.p256dh), auth: String(sb.keys.auth) }, uid: user.id, dev: String(body.dev || "").slice(0, 60), at: Date.now() }]).slice(-30);
         await db.saveSetting("push", { subs });
+        if (body.hello) { try { await pushOne(await vapidKeys(db), sb, { title: "Notifikasi aktif ✓", body: "Kamu akan dapat kabar setiap ada pesanan & booking baru, walau aplikasi ditutup.", tag: "hello", url: "./#admin" }); } catch (_) {} }
         return json({ ok: true, n: subs.length });
       }
       if (body.action === "push_ack") {
