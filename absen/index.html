@@ -544,6 +544,23 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 }
 :root{--nb:4px}
 @media (display-mode:standalone){:root{--nb:max(8px, calc(env(safe-area-inset-bottom) - 12px))}}
+
+/* belanja: katalog bahan baku vendor */
+.vsec{display:grid;gap:10px}
+.vh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.vh b{font-size:.95rem;font-weight:800}.vh small{font-size:12px;font-weight:700;color:var(--mute)}
+.vlist{display:grid;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}
+.vrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 8px 7px 14px;border-top:1px solid var(--line-2)}
+.vrow:first-child{border-top:0}
+.vrow span{font-size:14px;font-weight:700;line-height:1.25;min-width:0}
+.vrow span small{display:block;font-size:11.5px;font-weight:600;color:var(--mute)}
+.vrow.on{background:color-mix(in srgb,var(--sea) 7%,#fff)}
+.vrow.on span small{color:var(--sea-deep)}
+.qstp{display:grid;grid-template-columns:36px 52px 36px;align-items:center;gap:4px}
+.qstp button{width:36px;height:36px;border-radius:12px;border:1px solid var(--line);background:var(--paper);font:inherit;font-size:19px;font-weight:700;line-height:1;cursor:pointer;color:var(--ink)}
+.qstp button[data-vp]{background:var(--sea-deep);border-color:var(--sea-deep);color:#fff}
+.qstp input{min-height:36px;height:36px;padding:0 4px;text-align:center;font-weight:800;border-radius:10px;color:var(--ink);background:#fff}
+.vrow:not(.on) .qstp input{color:var(--mute)}
 </style>
 </head>
 <body>
@@ -640,9 +657,12 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
   <div class="cols">
     <div class="card form">
       <div class="two"><label>Untuk tanggal<input type="date" id="sbDate"></label><span></span></div>
-      <div><span class="calc">Sering dibeli · ketuk untuk menambah</span><div class="pills" id="sbSug"></div></div>
-      <div id="sbRows" class="sbrows"></div>
-      <button class="btn" id="sbAdd">+ Tambah barang</button>
+      <div class="vsec"><div class="vh"><b>Bahan baku</b><small>otomatis ke grup vendor</small></div><div class="vlist" id="sbVend"></div></div>
+      <div class="vsec"><div class="vh"><b>Barang lain</b><small>hanya ke head bar</small></div>
+        <div class="pills" id="sbSug"></div>
+        <div id="sbRows" class="sbrows"></div>
+        <button class="btn" id="sbAdd">+ Tambah barang lain</button>
+      </div>
       <label>Catatan untuk head bar / vendor<input id="sbNote" placeholder="opsional, mis. susu yang full cream"></label>
       <button class="btn pri" id="sbSend" style="min-height:52px">Kirim list belanja</button>
       <p class="calc" id="sbInfo"></p>
@@ -750,7 +770,7 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
   <div id="tPaneTim">
     <div class="card pnl" id="tPending" hidden style="margin-bottom:14px"></div>
     <div class="card mlist" id="tList"></div>
-    <p class="calc" style="margin:10px 4px 32px">Jatah cuti bertambah 1 hari tiap genap 1 bulan kerja dan menumpuk sampai dipakai. Ketuk nama untuk mengatur tanggal mulai, saldo cuti, atau menonaktifkan.</p>
+    <p class="calc" style="margin:10px 4px 32px">Jatah cuti bertambah 1 hari tiap genap 1 bulan kerja dan menumpuk sampai dipakai. Ketuk nama untuk mengatur tanggal mulai, saldo cuti, nama, WA, atau menghapus barista.</p>
   </div>
   <div id="tPaneSet" class="sets" hidden>
     <div class="sgroup"><h3>Absen</h3><div class="card">

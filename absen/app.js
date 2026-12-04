@@ -263,40 +263,77 @@ const SB_KEY = () => "tepi-sb-" + (user?.uid || "");
 let sbRows = null;
 const sbLoad = () => { if (sbRows) return; try { sbRows = JSON.parse(localStorage.getItem(SB_KEY()) || "null"); } catch {} if (!Array.isArray(sbRows) || !sbRows.length) sbRows = [{ name: "", qty: 1, unit: "pcs" }]; };
 const sbSave = () => { try { localStorage.setItem(SB_KEY(), JSON.stringify(sbRows)); } catch {} };
+// Bahan baku yang otomatis dikirim ke grup vendor (selain ini hanya ke head bar)
+const VENDOR = [
+  { name: "Pisang", unit: "ikat" }, { name: "Strawberry", unit: "pcs", alias: ["stroberi", "strawberi"] },
+  { name: "Jeruk Sitrus", unit: "kg", alias: ["jeruk citrus", "jeruk peras", "sitrus"] }, { name: "Jeruk Sunkist", unit: "pcs", alias: ["sunkist"] },
+  { name: "Lemon", unit: "kg" }, { name: "Trash Bag", unit: "pack", alias: ["trashbag"] },
+  { name: "Kresek Sampah uk 35", unit: "pack", alias: ["kresek sampah 35", "kresek 35"] }, { name: "Kresek Sampah uk 25", unit: "pack", alias: ["kresek sampah 25", "kresek 25"] },
+  { name: "Hydro Coco", unit: "pcs", alias: ["hydrococo"] }, { name: "Susu Kental Manis", unit: "kaleng", alias: ["skm"] },
+  { name: "Gula Pasir", unit: "kg", alias: ["gula"] }, { name: "Keju", unit: "pcs" },
+  { name: "Stick Ice Cream Panjang", unit: "pack", alias: ["stik ice cream panjang", "stick es krim panjang", "stik es krim panjang"] },
+  { name: "Sendok Ice Cream Pendek", unit: "pack", alias: ["sendok es krim pendek"] },
+  { name: "Sunquick Lemon", unit: "pcs" }, { name: "Sunquick Jeruk", unit: "pcs", alias: ["sunquick orange"] }, { name: "Mangga", unit: "buah" }
+];
+const vKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const vMatch = (n) => VENDOR.find((v) => [v.name, ...(v.alias || [])].some((x) => vKey(x) === vKey(n)));
+let sbV = null;
+const VKEY = () => SB_KEY() + "-v";
+const sbVLoad = () => { if (sbV) return; try { sbV = JSON.parse(localStorage.getItem(VKEY()) || "null"); } catch {} if (!sbV || typeof sbV !== "object") sbV = {}; };
+const sbVSave = () => { try { localStorage.setItem(VKEY(), JSON.stringify(sbV)); } catch {} };
+const qFmt = (q) => (+q ? String(Math.round(+q * 100) / 100).replace(".", ",") : "");
+function sbVDraw() {
+  const R = $("#sbVend"); if (editing(R)) return;
+  R.innerHTML = VENDOR.map((v, i) => { const q = +sbV[v.name] || 0; return `<div class="vrow ${q ? "on" : ""}"><span>${esc(v.name)}<small>${q ? qFmt(q) + " " : ""}${esc(v.unit)}</small></span><div class="qstp"><button type="button" data-vm="${i}" aria-label="Kurangi ${esc(v.name)}">−</button><input data-vq="${i}" inputmode="decimal" placeholder="0" value="${qFmt(q)}" aria-label="Jumlah ${esc(v.name)}"><button type="button" data-vp="${i}" aria-label="Tambah ${esc(v.name)}">+</button></div></div>`; }).join("");
+}
+const sbCount = () => VENDOR.filter((v) => +sbV[v.name] > 0).length + sbRows.filter((r) => r.name.trim()).length;
+$("#sbVend").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-vm],[data-vp]"); if (!b) return;
+  const v = VENDOR[+(b.dataset.vm ?? b.dataset.vp)], q = +sbV[v.name] || 0;
+  const n = b.dataset.vp != null ? Math.floor(q) + 1 : Math.max(0, Math.ceil(q) - 1);
+  if (n) sbV[v.name] = n; else delete sbV[v.name];
+  sbVSave(); sbVDraw(); sbDraw();
+});
+$("#sbVend").addEventListener("change", (e) => {
+  const i = e.target.dataset.vq; if (i == null) return;
+  const v = VENDOR[+i], n = Math.max(0, Math.min(999, +String(e.target.value).replace(",", ".") || 0));
+  if (n) sbV[v.name] = Math.round(n * 100) / 100; else delete sbV[v.name];
+  sbVSave(); sbVDraw(); sbDraw();
+});
 const SB_UNITS = ["pcs", "kg", "gr", "liter", "ml", "pack", "dus", "botol", "sachet", "ikat", "karung", "galon"];
 function sbDraw() {
   const R = $("#sbRows"); if (editing(R)) return;
   R.innerHTML = sbRows.map((r, i) => `<div class="sbrow" data-i="${i}"><input data-f="name" list="dlItems" placeholder="Nama barang" value="${esc(r.name)}" aria-label="Nama barang"><input data-f="qty" type="number" step="any" min="0" inputmode="decimal" value="${esc(r.qty)}" aria-label="Jumlah"><select data-f="unit" aria-label="Satuan">${[...new Set([...SB_UNITS, r.unit].filter(Boolean))].map((u) => `<option ${u === r.unit ? "selected" : ""}>${esc(u)}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus">×</button></div>`).join("");
-  const n = sbRows.filter((r) => r.name.trim()).length; $("#sbSend").textContent = n ? `Kirim ${n} barang` : "Kirim list belanja";
+  const n = sbCount(); $("#sbSend").textContent = n ? `Kirim ${n} barang` : "Kirim list belanja";
 }
 function renderBBelanja() {
-  sbLoad();
+  sbLoad(); sbVLoad();
   if (!$("#sbDate").value) $("#sbDate").value = addD(today(), 1);
   const d = $("#sbDate").value;
-  $("#sbSub").textContent = `Untuk ${longD(d)}. ` + (cfg.vendorGroup && cfg.vendorAuto !== false ? "Terkirim otomatis ke WA head bar & grup vendor." : "Terkirim otomatis ke WA head bar.");
+  $("#sbSub").textContent = `Untuk ${longD(d)}. ` + "Semua terkirim ke WA head bar; bahan baku juga otomatis ke grup vendor.";
   if (sugg === null) { sugg = []; api.fn("shop_items").then((j) => { sugg = j.items || []; $("#dlItems").innerHTML += sugg.map((s) => `<option value="${esc(s.name)}">`).join(""); render(); }).catch(() => {}); }
   const have = new Set(sbRows.map((r) => r.name.trim().toLowerCase()));
-  $("#sbSug").innerHTML = (sugg || []).filter((s) => !have.has(s.name.toLowerCase())).slice(0, 14).map((s, i) => `<button data-s="${i}">${esc(s.name)}</button>`).join("") || '<span class="calc">Muncul setelah ada riwayat belanja.</span>';
-  sbDraw();
+  $("#sbSug").innerHTML = (sugg || []).filter((s) => !have.has(s.name.toLowerCase()) && !vMatch(s.name)).slice(0, 10).map((s, i) => `<button data-s="${i}">${esc(s.name)}</button>`).join("") || "";
+  sbVDraw(); sbDraw();
   const mine = Object.values(shop).filter((s) => s.uid === user.uid).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 8);
   const st = (v) => v === "ok" ? '<span class="tag st-ok">terkirim</span>' : `<span class="tag st-wait" title="${esc(v || "")}">${esc(v === "menunggu head bar" ? "menunggu head bar" : "belum terkirim")}</span>`;
   $("#sbHist").innerHTML = mine.length ? mine.map((s) => `<li class="it"><div style="grid-column:1/-1"><b>${longD(s.date)} · ${s.items.length} barang</b><small style="display:block">${esc(s.items.map((i) => i.name + " " + qn(i.qty) + " " + i.unit).join(", "))}</small><div class="sent"><span class="calc">Head bar</span>${st(s.sent?.head)}<span class="calc">Vendor</span>${st(s.sent?.vendor)}</div></div></li>`).join("") : '<li class="empty">Belum ada kiriman.</li>';
 }
-$("#sbRows").addEventListener("input", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const x = sbRows[+r.dataset.i]; x[e.target.dataset.f] = e.target.dataset.f === "qty" ? e.target.value : e.target.value; if (e.target.dataset.f === "name") { const s = (sugg || []).find((s) => s.name.toLowerCase() === e.target.value.trim().toLowerCase()); if (s) { x.unit = s.unit || x.unit; r.querySelector("[data-f=unit]").value = x.unit; } } sbSave(); const n = sbRows.filter((r) => r.name.trim()).length; $("#sbSend").textContent = n ? `Kirim ${n} barang` : "Kirim list belanja"; });
+$("#sbRows").addEventListener("input", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const x = sbRows[+r.dataset.i]; x[e.target.dataset.f] = e.target.dataset.f === "qty" ? e.target.value : e.target.value; if (e.target.dataset.f === "name") { const s = (sugg || []).find((s) => s.name.toLowerCase() === e.target.value.trim().toLowerCase()); if (s) { x.unit = s.unit || x.unit; r.querySelector("[data-f=unit]").value = x.unit; } } sbSave(); const n = sbCount(); $("#sbSend").textContent = n ? `Kirim ${n} barang` : "Kirim list belanja"; });
 $("#sbRows").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (r) { sbRows[+r.dataset.i][e.target.dataset.f] = e.target.value; sbSave(); } });
 $("#sbRows").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; sbRows.splice(+b.dataset.rm, 1); if (!sbRows.length) sbRows.push({ name: "", qty: 1, unit: "pcs" }); sbSave(); render(); });
 $("#sbAdd").onclick = () => { sbRows.push({ name: "", qty: 1, unit: "pcs" }); sbSave(); render(); setTimeout(() => $("#sbRows").querySelector(".sbrow:last-child [data-f=name]")?.focus(), 50); };
 $("#sbSug").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; const s = (sugg || []).filter((s) => !new Set(sbRows.map((r) => r.name.trim().toLowerCase())).has(s.name.toLowerCase()))[+b.dataset.s]; if (!s) return; const empty = sbRows.findIndex((r) => !r.name.trim()); const row = { name: s.name, qty: s.qty || 1, unit: s.unit || "pcs" }; if (empty >= 0) sbRows[empty] = row; else sbRows.push(row); sbSave(); render(); };
 $("#sbDate").onchange = () => render();
 $("#sbSend").onclick = async () => {
-  const items = sbRows.filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), qty: +r.qty || 0, unit: r.unit, note: "" }));
+  const items = [...VENDOR.filter((v) => +sbV[v.name] > 0).map((v) => ({ name: v.name, qty: +sbV[v.name], unit: v.unit, note: "" })), ...sbRows.filter((r) => r.name.trim()).map((r) => { const v = vMatch(r.name); return { name: v ? v.name : r.name.trim(), qty: +r.qty || 0, unit: v ? v.unit : r.unit, note: "" }; })];
   if (!items.length) { toast("Isi minimal 1 barang"); return; }
   const b = $("#sbSend"); b.disabled = true; b.textContent = "Mengirim…"; $("#sbInfo").textContent = "";
   try {
     const j = await api.fn("shop_submit", { items, note: $("#sbNote").value.trim(), date: $("#sbDate").value });
-    sbRows = [{ name: "", qty: 1, unit: "pcs" }]; sbSave(); $("#sbNote").value = "";
+    sbRows = [{ name: "", qty: 1, unit: "pcs" }]; sbSave(); sbV = {}; sbVSave(); $("#sbNote").value = "";
     const ok = (v) => v === "ok";
-    $("#sbInfo").innerHTML = `<b style="color:var(--H)">✓ List untuk ${esc(longD(j.date))} tersimpan.</b> Head bar: ${ok(j.sent?.head) ? "terkirim" : esc(j.sent?.head || "-")} · Vendor: ${ok(j.sent?.vendor) ? "terkirim" : esc(j.sent?.vendor || "-")}`;
+    $("#sbInfo").innerHTML = `<b style="color:var(--H)">✓ List untuk ${esc(longD(j.date))} tersimpan.</b> Head bar: ${ok(j.sent?.head) ? "terkirim" : esc(j.sent?.head || "-")} · Grup vendor: ${ok(j.sent?.vendor) ? `terkirim (${j.nVendor} bahan)` : esc(j.sent?.vendor || "-")}`;
     toast("List belanja terkirim");
   } catch (e) { $("#sbInfo").textContent = e.message; fail(e); }
   b.disabled = false; render();
@@ -736,8 +773,8 @@ function openHr(id) {
   <div class="two"><label>Nama<input id="hN" value="${esc(nm(id))}" maxlength="60"></label><label>No. WhatsApp<input id="hW" inputmode="tel" value="${esc(waMap[id]?.wa ? showWa(waMap[id].wa) : "")}" placeholder="08…"></label></div>
   <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Saldo cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
   <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, saldo awal = sisa cuti sekarang.</p>
-  <div class="acts"><button class="btn" id="hAct">${h.active === false ? "Aktifkan lagi" : "Nonaktifkan"}</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
-    const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, active: h.active !== false, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
+  <div class="acts"><button class="btn danger" id="hDel">Hapus</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
+    const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, active: true, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
     $("#hOk").onclick = () => {
       const n = $("#hN").value.trim(), wv = $("#hW").value.trim(), w = wv ? normWa(wv) : "";
       if (!n) { toast("Nama tidak boleh kosong"); return; }
@@ -745,7 +782,9 @@ function openHr(id) {
       if (n !== nm(id)) { people[id] = { ...(people[id] || {}), name: n }; api.set("people/" + id, { name: n }, true).catch(fail); }
       if (w && w !== waMap[id]?.wa) { waMap[id] = { wa: w }; api.set("wa/" + id, { wa: w }).catch(fail); }
       save({ start: $("#hS").value || today(), saldo: Math.round(+$("#hQ").value || 0) }); close(); toast("Tersimpan"); };
-    $("#hAct").onclick = () => { save({ active: h.active === false }); close(); };
+    $("#hDel").onclick = () => open(`<h2>Hapus ${esc(nm(id))}?</h2><p class="sub" style="margin-top:-6px">Akun barista ini dihapus dari tim dan tidak bisa absen lagi. Kalau mendaftar ulang, harus disetujui lagi.</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="hDelOk">Hapus barista</button></div>`, () => {
+      $("#hDelOk").onclick = async () => { const b = $("#hDelOk"), n0 = nm(id); b.disabled = true; try { await api.setRole(id, "remove"); api.del("wa/" + id).catch(() => {}); api.del("hr/" + id).catch(() => {}); delete people[id]; delete waMap[id]; close(); toast(`${n0} dihapus`); render(); } catch (e) { b.disabled = false; fail(e); } };
+    });
   });
 }
 

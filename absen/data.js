@@ -130,6 +130,8 @@ function supabaseBackend(C) {
     const [col, id] = path.split("/");
     if (col === "att") { const [uid, date] = splitAtt(id); chk(await sb.from(T.att).delete().eq("user_id", uid).eq("date", date)); }
     else if (col === "wst") chk(await sb.from(T.wst).delete().eq("id", id));
+    else if (col === "wa") chk(await sb.from(T.wa).delete().eq("user_id", id));
+    else if (col === "hr") chk(await sb.from(T.hr).delete().eq("user_id", id));
     else if (col === "pics") { const parts = id.split("_"); const kind = parts.pop(), date = parts.pop(); chk(await sb.from(T.pics).delete().eq("user_id", parts.join("_")).eq("date", date).eq("kind", kind)); }
     refresh(col);
   }

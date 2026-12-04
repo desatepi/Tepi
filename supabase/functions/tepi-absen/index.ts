@@ -1,6 +1,6 @@
 // Tepi Absen · Edge Function "tepi-absen"
 // - Pengingat list belanja harian lewat WhatsApp (dipanggil penjadwal pg_cron tiap 5 menit)
-// - Barista mengirim list belanja → otomatis ke WA head bar & grup WA vendor
+// - Barista mengirim list belanja → otomatis ke WA head bar & grup WA vendor (khusus bahan baku vendor)
 // Pengiriman WhatsApp memakai token Fonnte yang sama dengan sistem Tepi (tepi_private.wa).
 // Fungsi ini terpisah dari tepi-pay supaya pembayaran tidak terganggu.
 
@@ -122,6 +122,20 @@ async function sendReminders(force = false) {
 }
 
 /* ---------- kirim list belanja ---------- */
+// Hanya bahan baku ini yang dikirim ke grup vendor; barang lain hanya ke head bar.
+const VENDOR: { name: string; unit: string; alias?: string[] }[] = [
+  { name: "Pisang", unit: "ikat" }, { name: "Strawberry", unit: "pcs", alias: ["stroberi", "strawberi"] },
+  { name: "Jeruk Sitrus", unit: "kg", alias: ["jeruk citrus", "jeruk peras", "sitrus"] }, { name: "Jeruk Sunkist", unit: "pcs", alias: ["sunkist"] },
+  { name: "Lemon", unit: "kg" }, { name: "Trash Bag", unit: "pack", alias: ["trashbag"] },
+  { name: "Kresek Sampah uk 35", unit: "pack", alias: ["kresek sampah 35", "kresek 35"] }, { name: "Kresek Sampah uk 25", unit: "pack", alias: ["kresek sampah 25", "kresek 25"] },
+  { name: "Hydro Coco", unit: "pcs", alias: ["hydrococo"] }, { name: "Susu Kental Manis", unit: "kaleng", alias: ["skm"] },
+  { name: "Gula Pasir", unit: "kg", alias: ["gula"] }, { name: "Keju", unit: "pcs" },
+  { name: "Stick Ice Cream Panjang", unit: "pack", alias: ["stik ice cream panjang", "stick es krim panjang", "stik es krim panjang"] },
+  { name: "Sendok Ice Cream Pendek", unit: "pack", alias: ["sendok es krim pendek"] },
+  { name: "Sunquick Lemon", unit: "pcs" }, { name: "Sunquick Jeruk", unit: "pcs", alias: ["sunquick orange"] }, { name: "Mangga", unit: "buah" },
+];
+const vKey = (x: string) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const vMatch = (n: string) => VENDOR.find((v) => [v.name, ...(v.alias || [])].some((a) => vKey(a) === vKey(n)));
 // deno-lint-ignore no-explicit-any
 function cleanItems(raw: any) {
   if (!Array.isArray(raw)) return [];
@@ -131,8 +145,9 @@ function cleanItems(raw: any) {
 function listText(items: any[]) { return items.map((i) => `• ${i.name} ${qn(i.qty)} ${i.unit}${i.note ? ` _(${i.note})_` : ""}`.replace(/\s+_/, " _")).join("\n"); }
 // deno-lint-ignore no-explicit-any
 async function shopSubmit(user: any, staff: any, body: any) {
-  const items = cleanItems(body.items);
+  const items = cleanItems(body.items).map((i) => { const v = vMatch(i.name); return v ? { ...i, name: v.name, unit: v.unit, vendor: true } : { ...i, vendor: false }; });
   if (!items.length) throw new Error("List belanja masih kosong");
+  const vend = items.filter((i) => i.vendor), other = items.filter((i) => !i.vendor);
   const today = iso(wib());
   let date = String(body.date || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today || date > addDays(today, 7)) date = addDays(today, 1);
@@ -140,27 +155,28 @@ async function shopSubmit(user: any, staff: any, body: any) {
   const c = await cfg(), id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), who = staff.name || (user.email || "").split("@")[0];
   // gabungkan ke daftar belanja head bar
   const cur = await q(`absen_order?date=eq.${date}&select=items`);
-  const merged = [...(cur[0]?.items || []), ...items.map((i, k) => ({ id: id + k, name: i.name, qty: i.qty, unit: i.unit, where: "", price: 0, done: false, t: Date.now(), by: who, note: i.note }))];
+  const merged = [...(cur[0]?.items || []), ...items.map((i, k) => ({ id: id + k, name: i.name, qty: i.qty, unit: i.unit, where: "", price: 0, done: false, t: Date.now(), by: who, note: i.note, vendor: i.vendor }))];
   await upsert("absen_order", { date, items: merged, updated_at: new Date().toISOString() }, "date");
   const head = `🛒 *List belanja Tepi Pangandaran*\nUntuk ${tgl(date)}\n`;
-  const body1 = `${head}Dari: ${who}\n\n${listText(items)}${note ? `\n\nCatatan: ${note}` : ""}`;
-  const body2 = `${head}\n${listText(items)}${note ? `\n\nCatatan: ${note}` : ""}\n\nTerima kasih 🙏`;
+  const body1 = `${head}Dari: ${who}\n${vend.length ? `\n*Bahan baku (ke grup vendor)*\n${listText(vend)}\n` : ""}${other.length ? `\n*Barang lain (tidak ke grup)*\n${listText(other)}\n` : ""}${note ? `\nCatatan: ${note}` : ""}`.trimEnd();
+  const body2 = `${head}\n${listText(vend)}\n\nTerima kasih 🙏`;
   const sent: Record<string, string> = {};
   if (c.hbWa) { try { await fonnte(c.hbWa, body1 + "\n\n_Terkirim otomatis dari Tepi Absen_"); sent.head = "ok"; } catch (e) { sent.head = String((e as Error).message); } } else sent.head = "Nomor WA head bar belum diatur";
-  if (c.vendorGroup && c.vendorAuto !== false) { try { await fonnte(c.vendorGroup, body2); sent.vendor = "ok"; } catch (e) { sent.vendor = String((e as Error).message); } } else sent.vendor = c.vendorGroup ? "menunggu head bar" : "Grup vendor belum diatur";
+  if (!vend.length) sent.vendor = "tidak ada bahan baku";
+  else if (c.vendorGroup && c.vendorAuto !== false) { try { await fonnte(c.vendorGroup, body2); sent.vendor = "ok"; } catch (e) { sent.vendor = String((e as Error).message); } } else sent.vendor = c.vendorGroup ? "menunggu head bar" : "Grup vendor belum diatur";
   const r = await rest("absen_shop", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ id, user_id: user.id, date, items, note, sent }) });
   if (!r.ok) throw new Error("simpan " + r.status);
-  return { ok: true, date, sent };
+  return { ok: true, date, sent, nVendor: vend.length, nOther: other.length };
 }
-// head bar meneruskan daftar belanja tanggal tertentu ke grup vendor
+// head bar meneruskan daftar belanja tanggal tertentu ke grup vendor (hanya bahan baku vendor)
 async function vendorSend(date: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Tanggal tidak valid");
   const c = await cfg();
   if (!c.vendorGroup) throw new Error("Grup vendor belum dipilih di Pengaturan");
   const cur = await q(`absen_order?date=eq.${date}&select=items`);
   // deno-lint-ignore no-explicit-any
-  const items = (cur[0]?.items || []).filter((i: any) => !i.done);
-  if (!items.length) throw new Error("Tidak ada barang yang belum dibeli untuk tanggal ini");
+  const items = (cur[0]?.items || []).filter((i: any) => !i.done && vMatch(i.name)).map((i: any) => { const v = vMatch(i.name)!; return { ...i, name: v.name, unit: v.unit }; });
+  if (!items.length) throw new Error("Tidak ada bahan baku vendor yang belum dibeli untuk tanggal ini");
   await fonnte(c.vendorGroup, `🛒 *List belanja Tepi Pangandaran*\nUntuk ${tgl(date)}\n\n${listText(items)}\n\nTerima kasih 🙏`);
   return { ok: true, count: items.length };
 }
