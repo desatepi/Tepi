@@ -40,7 +40,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
-let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, sugg = null, cfg = structuredClone(DEF_CFG);
+let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, sugg = null, cfg = structuredClone(DEF_CFG);
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
@@ -182,6 +182,7 @@ function takeSelfie(host) {
 /* ================= BARISTA ================= */
 let stampNext = "";
 function renderBAbsen() {
+  renderBPiket();
   const id = user.uid, t = today(), v = dayOf(id, t), c = $("#clock"), h = new Date().getHours(), sh = shiftOf(id, t);
   $("#greet").textContent = (h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam") + ", " + nm(id);
   const shTxt = sh === "off" ? "Jadwal: libur" : sh ? `Shift ${esc(sh.name)} · ${esc(sh.start)}–${esc(sh.end)}` : `Jam masuk ${esc(cfg.jam || "-")}`;
@@ -376,6 +377,7 @@ async function punch(kind) {
   try {
     await api.punch(kind, geo, pic);
     stampNext = kind; close(); toast(kind === "in" ? "Absen masuk tercatat " + hm(Date.now()) : "Absen pulang tercatat. Terima kasih!"); render();
+    if (kind === "in") setTimeout(openPiketPop, 700);
   } catch (e) { st.save = "bad"; st.saveMsg = esc(e.message || e.code); draw(st); }
 }
 
@@ -462,8 +464,8 @@ function renderHDash() {
     `<div class="kc"><small>Tepat waktu · bulan ini</small><b>${cur.ot ?? "-"}<sub>%</sub></b><span class="meta">${diff == null ? "dari " + cur.H + " absen" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}%</span> vs bulan lalu`}</span></div>` +
     `<div class="kc"><small>Jam kerja · bulan ini</small><b>${fmtH(cur.W)}<sub>jam</sub></b><span class="meta">rata-rata ${cur.D ? fmtH(cur.W / cur.D) : "0"} jam/shift</span></div>` +
     `<div class="kc"><small>Waste · bulan ini</small><b>${rpShort(wM)}</b><span class="meta">hari ini ${rp(wT)}</span></div>`;
-  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hWeek").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; return; }
-  $("#hNow").hidden = $("#hWeek").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
+  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; return; }
+  $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
   // Perlu tindakan
   const al = [];
   for (const r of reqsOf().filter((r) => r.status === "wait")) { const n = workDays(r.from, r.to).length, cu = cuti(r.uid);
@@ -488,7 +490,7 @@ function renderHDash() {
     (notYet.length ? `<div class="grp2"><h3>Belum datang</h3><div class="chipset">${notYet.map((id) => { const s = shiftOf(id, t); return chip(id, s ? s.start : ""); }).join("")}</div></div>` : "") +
     (done.length ? `<div class="grp2"><h3>Sudah pulang</h3><div class="chipset">${done.map((id) => chip(id, durTxt(workMin(dayOf(id, t))))).join("")}</div></div>` : "") +
     (away.length ? `<div class="grp2"><h3>Libur / cuti / izin</h3><div class="chipset">${away.map((id) => { const v = dayOf(id, t); return chip(id, v ? SL[v.s] : "libur"); }).join("")}</div></div>` : "");
-  renderHWeek();
+  renderHWeek(); renderHPiket();
   // Tren 14 hari
   const days = range(addD(t, -13), t), n = Math.max(1, tm.length);
   let cols = "", labs = "";
@@ -501,6 +503,64 @@ function renderHDash() {
   const [yy, mm] = ym.split("-").map(Number);
   $("#hRank").innerHTML = `<h2>Rapor kedisiplinan <small>${BLN[mm - 1]} ${yy}</small></h2><div class="scroll"><table class="rank"><thead><tr><th>Barista</th><th>Hadir</th><th>Telat</th><th>Tepat waktu</th><th title="Rata-rata selisih jam datang dari jam mulai shift">Rata-rata datang</th><th>Jam kerja</th><th>Lembur</th><th>Izin/sakit</th><th>Sisa cuti</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td><span class="who">${i < 3 && r.ontime != null && r.H ? `<span class="medal">${i + 1}</span>` : ""}${avatar(r.id, 1)}<b>${esc(nm(r.id))}</b></span></td><td data-l="Hadir">${r.H}</td><td data-l="Telat">${r.T}${r.tMin ? ` <small style="color:var(--mute)">(${r.tMin}m)</small>` : ""}</td><td data-l="Tepat waktu"><span class="sc" style="--w:${r.ontime ?? 0}%;--c:${(r.ontime ?? 0) >= 90 ? "var(--H)" : (r.ontime ?? 0) >= 75 ? "var(--sun)" : "var(--A)"}"><i></i>${r.ontime ?? "-"}${r.ontime != null ? "%" : ""}</span></td><td data-l="Rata-rata datang" style="${String(r.avgIn).startsWith("+") ? "color:var(--terra);font-weight:800" : ""}">${r.avgIn}</td><td data-l="Jam kerja">${fmtH(r.work)} j</td><td data-l="Lembur">${(() => { const o = otOf(r.id, ym); return o.okMin ? `${jamTxt(o.okMin)} <small style="color:var(--mute)">${rp(o.okRp)}</small>` : "-"; })()}</td><td data-l="Izin/sakit">${r.I + r.S}</td><td data-l="Sisa cuti" style="${r.sisa < 0 ? "color:var(--A);font-weight:800" : ""}">${r.sisa}</td></tr>`).join("")}</tbody></table></div>`;
 }
+/* ================= piket ================= */
+const PIKET = [
+  { id: "so", name: "Stock Opname", ic: "📋" },
+  { id: "freezer", name: "Bersihkan Freezer", ic: "🧊" },
+  { id: "chiller", name: "Bersihkan Chiller/Showcase", ic: "🥤" },
+  { id: "storage", name: "Bersihkan Storage/Property Cafe", ic: "📦" }
+];
+const pkWho = (task, d) => cfg.piket?.[task]?.[prs(d).getDay()] || "";
+const pkDone = (task, d) => piket[d + "_" + task] || null;
+const myPiket = (uid, d) => PIKET.filter((p) => pkWho(p.id, d) === uid);
+const doneTxt = (x) => `Selesai ${hm(x.t || Date.now())}${x.uid && x.uid !== user?.uid ? " · " + esc(nm(x.uid)) : ""}`;
+function pkRow(p, d, canTick) {
+  const x = pkDone(p.id, d), w = pkWho(p.id, d);
+  return `<div class="pki ${x ? "done" : ""}"><span class="ic">${p.ic}</span><span><b>${esc(p.name)}</b><small>${x ? doneTxt(x) : w ? esc(nm(w)) : "Belum ada petugas"}</small></span>${x ? (canTick && (x.uid === user?.uid || role === "hb") ? `<button class="linkbtn" data-pkundo="${p.id}|${d}">Batal</button>` : '<span class="ok">✓</span>') : canTick ? `<button class="btn sm pri" data-pkdo="${p.id}|${d}">Selesai</button>` : '<span class="ok" style="color:var(--mute)">Belum</span>'}</div>`;
+}
+async function pkMark(task, d, undo) {
+  const k = d + "_" + task;
+  try {
+    if (undo) { const old = piket[k]; delete piket[k]; render(); drawPkPop(); try { await api.del("piket/" + k); } catch (e) { piket[k] = old; render(); throw e; } }
+    else { piket[k] = { id: k, date: d, ym: ymOf(d), task, uid: user.uid, t: Date.now() }; render(); drawPkPop(); await api.set("piket/" + k, { date: d, ym: ymOf(d), task, uid: user.uid, t: Date.now() }); toast("Piket selesai ✓"); }
+  } catch (e) { delete piket[k]; render(); drawPkPop(); fail(e); }
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-pkdo],[data-pkundo]"); if (!a) return;
+  const [t, d] = (a.dataset.pkdo || a.dataset.pkundo).split("|"); pkMark(t, d, !!a.dataset.pkundo);
+});
+function drawPkPop() { const L = $("#pkPop"); if (L) L.innerHTML = myPiket(user.uid, today()).map((p) => pkRow(p, today(), true)).join(""); }
+function openPiketPop() {
+  const t = today(), mine = myPiket(user.uid, t); if (!mine.length) return;
+  open(`<div class="pkpop" style="display:grid;gap:12px"><div class="pkem">🧹</div><h2 style="text-align:center;margin:0">Jangan lupa piket hari ini</h2><p class="sub" style="text-align:center;margin:-6px 0 0">${longD(t)} · ${mine.length} tugas untukmu</p><div class="pkl" id="pkPop"></div><div class="acts"><button class="btn pri" data-close style="flex:1">Siap!</button></div></div>`, drawPkPop);
+}
+function renderBPiket() {
+  const t = today(), mine = myPiket(user.uid, t), el = $("#bPiket");
+  el.hidden = !mine.length; if (!mine.length) return;
+  const n = mine.filter((p) => pkDone(p.id, t)).length;
+  el.innerHTML = `<h2>Piket hari ini <small>${n}/${mine.length} selesai</small></h2><div class="pkl">${mine.map((p) => pkRow(p, t, true)).join("")}</div>`;
+}
+function renderHPiket() {
+  const t = today(), n = PIKET.filter((p) => pkDone(p.id, t)).length;
+  $("#hPiket").innerHTML = `<h2>Piket hari ini <small>${n}/${PIKET.length} selesai · <a href="#hjadwal" class="linkbtn" style="padding:0">Atur</a></small></h2><div class="pkl">${PIKET.map((p) => pkRow(p, t, false)).join("")}</div>`;
+}
+function renderPkTable() {
+  const days = [1, 2, 3, 4, 5, 6, 0], t = prs(today()).getDay();
+  let g = "<div></div>" + days.map((d) => `<div class="hd ${d === t ? "now" : ""}">${HARI[d].slice(0, 3)}</div>`).join("");
+  for (const p of PIKET) {
+    g += `<div class="nm" title="${esc(p.name)}"><span>${p.ic}</span><span>${esc(p.name)}</span></div>`;
+    g += days.map((d) => { const w = cfg.piket?.[p.id]?.[d] || ""; return w && people[w] ? `<button class="wkc s" style="--c:var(--sea)" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: ${esc(nm(w))}">${avatar(w, 1)}</button>` : `<button class="wkc" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: kosong">+</button>`; }).join("");
+  }
+  $("#pkTable").innerHTML = g;
+}
+$("#pkTable").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pkset]"); if (!b) return;
+  const [task, d] = b.dataset.pkset.split("|"), p = PIKET.find((x) => x.id === task), cur = cfg.piket?.[task]?.[d] || "";
+  const put = (v) => { cfg.piket = { ...(cfg.piket || {}) }; cfg.piket[task] = { ...(cfg.piket[task] || {}) }; if (v) cfg.piket[task][d] = v; else delete cfg.piket[task][d]; close(); saveCfg(); toast("Piket tersimpan"); };
+  open(`<h2>${p.ic} ${esc(p.name)}</h2><p class="sub" style="margin-top:-8px">Setiap hari ${HARI[+d]}</p><div class="shpick">${team().map((id) => `<button class="${cur === id ? "on" : ""}" data-v="${esc(id)}"><span style="--c:var(--sea)">${esc(nm(id))}</span></button>`).join("")}${cur ? '<button data-v=""><span style="--c:transparent">Kosongkan</span></button>' : ""}</div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
+    for (const x of document.querySelectorAll(".shpick [data-v]")) x.onclick = () => put(x.dataset.v);
+  });
+});
 function renderHWeek() {
   const t = today(), tm = team(), ds = range(dWeek, addD(dWeek, 6)), sh = cfg.shifts || [];
   const d0 = prs(ds[0]), d6 = prs(ds[6]);
@@ -623,6 +683,7 @@ async function openCell(d, id) {
 const weekDays = () => range(jWeek, addD(jWeek, 6));
 function shiftOpts(cur) { return `<option value="">—</option>${(cfg.shifts || []).map((s) => `<option value="${esc(s.id)}" ${cur === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}<option value="off" ${cur === "off" ? "selected" : ""}>Libur</option>`; }
 function renderJadwal() {
+  renderPkTable();
   const ds = weekDays(), t = today(), tm = team();
   $("#jTitle").textContent = `${prs(ds[0]).getDate()} ${BLN[prs(ds[0]).getMonth()].slice(0, 3)} – ${nice(ds[6])}`;
   $("#jLegend").innerHTML = (cfg.shifts || []).map((s) => `<span><span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span><b>${esc(s.name)}</b> ${esc(shiftTimesTxt(s))}</span>`).join("") + '<span><span class="sw" style="--c:var(--L)"></span>Libur</span>';
@@ -810,6 +871,7 @@ function syncSubs() {
     sub("order", k, () => api.listen("order", [["ym", "in", yms]], (a) => { order = toMap(a); render(); }, onErr));
     sub("ot", k, () => api.listen("ot", [["ym", "in", yms]], (a) => { ot = toMap(a); render(); }, onErr));
     sub("shop", k, () => api.listen("shop", [["ym", "in", yms]], (a) => { shop = toMap(a); render(); }, onErr));
+    sub("piket", k, () => api.listen("piket", [["ym", "in", yms]], (a) => { piket = toMap(a); render(); }, onErr));
   }
   if (role === "bar") {
     const u = user.uid;
@@ -833,6 +895,7 @@ function startBarista() {
   sub("wst", 1, () => api.listen("wst", [["uid", "==", u], ["date", "==", today()]], (a) => { wst = toMap(a); render(); }, onErr));
   sub("ot", 1, () => api.listen("ot", [["uid", "==", u]], (a) => { ot = toMap(a); render(); }, onErr));
   sub("shop", 1, () => api.listen("shop", [["uid", "==", u]], (a) => { shop = toMap(a); render(); }, onErr));
+  sub("piket", 1, () => api.listen("piket", [["ym", "in", [ymOf(today())]]], (a) => { piket = toMap(a); render(); }, onErr));
   sub("wa", 1, () => api.listenDoc("wa/" + u, (d) => { if (d) waMap[u] = d; else delete waMap[u]; render(); }, onErr));
   syncSubs(); render();
 }
@@ -942,7 +1005,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; sugg = null; menuHtml = "";
+    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; sugg = null; menuHtml = "";
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));

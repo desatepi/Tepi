@@ -28,7 +28,7 @@ function supabaseBackend(C) {
   const isNow = (v) => v && v.__now === true;
   const iso = () => new Date().toISOString();
   const ms = (t) => (t ? Date.parse(t) : null);
-  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg", ot: "absen_ot", shop: "absen_shop", wa: "absen_wa" };
+  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg", ot: "absen_ot", shop: "absen_shop", wa: "absen_wa", piket: "absen_piket" };
   const STAFF = ["kasir", "dapur", "barista", "pending"];
   const err = (e) => { const x = new Error(e?.message || String(e)); x.code = e?.code; return x; };
   const chk = (r) => { if (r.error) throw err(r.error); return r.data; };
@@ -41,20 +41,22 @@ function supabaseBackend(C) {
     hr: (r) => ({ id: r.user_id, start: r.start, saldo: r.saldo, active: r.active }),
     ot: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), minutes: r.minutes, note: r.note, rate: r.rate, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     shop: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), items: r.items || [], note: r.note, sent: r.sent || {}, t: ms(r.created_at) }),
-    wa: (r) => ({ id: r.user_id, wa: r.wa })
+    wa: (r) => ({ id: r.user_id, wa: r.wa }),
+    piket: (r) => ({ id: r.date + "_" + r.task, date: r.date, ym: r.date.slice(0, 7), task: r.task, uid: r.user_id, t: ms(r.done_at) })
   };
   const MAP = {
     att: { uid: "user_id", date: "date", s: "s", ts: "ts", outTs: "out_ts", in: "in_txt", out: "out_txt", n: "note", req: "req_id", edited: "edited_at", geo: "geo", outGeo: "out_geo", pic: "pic", outPic: "out_pic" },
     req: { uid: "user_id", type: "type", from: "d_from", to: "d_to", note: "note", status: "status", hnote: "hnote", at: "decided_at" },
     wst: { uid: "user_id", date: "date", name: "name", qty: "qty", unit: "unit", reason: "reason", note: "note" },
     ot: { uid: "user_id", date: "date", minutes: "minutes", note: "note", rate: "rate", status: "status", hnote: "hnote", at: "decided_at" },
-    shop: { uid: "user_id", date: "date" }
+    shop: { uid: "user_id", date: "date" },
+    piket: { uid: "user_id", date: "date", task: "task" }
   };
   const toRow = (col, data) => { const m = MAP[col], o = {}; for (const k in data) if (m[k]) o[m[k]] = isNow(data[k]) ? iso() : data[k]; return o; };
   const splitAtt = (id) => { const i = id.lastIndexOf("_"); return [id.slice(0, i), id.slice(i + 1)]; };
 
   /* ---------- listener + realtime ---------- */
-  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set(), ot: new Set(), shop: new Set(), wa: new Set() };
+  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set(), ot: new Set(), shop: new Set(), wa: new Set(), piket: new Set() };
   const timers = {};
   const refresh = (col) => { clearTimeout(timers[col]); timers[col] = setTimeout(() => L[col]?.forEach((l) => l.run()), 250); };
   let chan = null;
@@ -113,6 +115,7 @@ function supabaseBackend(C) {
     else if (col === "req") { if (merge) chk(await sb.from(T.req).update(toRow("req", data)).eq("id", id)); else chk(await sb.from(T.req).insert({ ...toRow("req", data), id })); }
     else if (col === "wst") chk(await sb.from(T.wst).insert({ ...toRow("wst", data), id }));
     else if (col === "ot") { if (merge) chk(await sb.from(T.ot).update(toRow("ot", data)).eq("id", id)); else chk(await sb.from(T.ot).insert({ ...toRow("ot", data), id })); }
+    else if (col === "piket") chk(await sb.from(T.piket).insert({ date: data.date, task: data.task, user_id: data.uid }));
     else if (col === "wa") chk(await sb.from(T.wa).upsert({ user_id: id, wa: data.wa, updated_at: iso() }));
     else if (col === "order") chk(await sb.from(T.order).upsert({ date: id, items: data.items || [], updated_at: iso() }));
     else if (col === "hr") chk(await sb.from(T.hr).upsert({ user_id: id, start: data.start || null, saldo: +data.saldo || 0, active: data.active !== false, updated_at: iso() }));
@@ -130,6 +133,7 @@ function supabaseBackend(C) {
     const [col, id] = path.split("/");
     if (col === "att") { const [uid, date] = splitAtt(id); chk(await sb.from(T.att).delete().eq("user_id", uid).eq("date", date)); }
     else if (col === "wst") chk(await sb.from(T.wst).delete().eq("id", id));
+    else if (col === "piket") { const i = id.indexOf("_"); chk(await sb.from(T.piket).delete().eq("date", id.slice(0, i)).eq("task", id.slice(i + 1))); }
     else if (col === "wa") chk(await sb.from(T.wa).delete().eq("user_id", id));
     else if (col === "hr") chk(await sb.from(T.hr).delete().eq("user_id", id));
     else if (col === "pics") { const parts = id.split("_"); const kind = parts.pop(), date = parts.pop(); chk(await sb.from(T.pics).delete().eq("user_id", parts.join("_")).eq("date", date).eq("kind", kind)); }

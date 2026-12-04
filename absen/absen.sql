@@ -245,3 +245,7 @@ drop policy if exists "absen wa ubah" on public.absen_wa;
 revoke execute on function public.absen_set_name(text) from public, anon, authenticated;
 -- + absen_admin_set_name(p_user uuid, p_name text) (khusus is_admin)
 -- + absen_staff_request: on conflict (user_id) do nothing (nama tidak tertimpa)
+
+-- absen_piket: centang piket harian (penugasan mingguan disimpan di absen_cfg.data.piket)
+-- create table absen_piket(date, task in ('so','freezer','chiller','storage'), user_id, done_at, pk(date,task)) + RLS:
+-- baca: admin/staf · isi: staf sendiri, hari ini/kemarin (WIB) · batal: milik sendiri hari ini · admin: semua

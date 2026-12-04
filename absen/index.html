@@ -562,6 +562,25 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 .qstp button[data-vp]{background:var(--sea-deep);border-color:var(--sea-deep);color:#fff}
 .qstp input{min-height:36px;height:36px;padding:0 4px;text-align:center;font-weight:800;border-radius:10px;color:var(--ink);background:#fff}
 .vrow:not(.on) .qstp input{color:var(--mute)}
+
+/* piket */
+.pkl{display:grid;gap:8px}
+.pki{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line-2);border-radius:14px;background:#fff}
+.pki .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:var(--paper)}
+.pki b{font-size:14px;font-weight:800;display:block;line-height:1.25}
+.pki small{font-size:12px;color:var(--mute);font-weight:600}
+.pki.done{background:color-mix(in srgb,var(--H) 8%,#fff);border-color:color-mix(in srgb,var(--H) 25%,#fff)}
+.pki.done small{color:var(--H)}
+.pki .ok{font-size:12.5px;font-weight:800;color:var(--H);white-space:nowrap}
+.pkcard{padding:14px 14px 12px;display:grid;gap:10px}
+.pkcard h2,.pkhd{font-size:.9rem;font-weight:800;display:flex;justify-content:space-between;align-items:center;margin:0}
+.pkcard h2 small{font-size:12px;color:var(--mute);font-weight:700}
+.pkpop .pkem{font-size:40px;line-height:1;text-align:center}
+.pkg{grid-template-columns:minmax(110px,1.6fr) repeat(7,minmax(36px,1fr))}
+.pkg .nm{font-size:12.5px;line-height:1.2;white-space:normal}
+.pkg .nm span:last-child{white-space:normal}
+.wkc .av{margin:0}
+@media(max-width:560px){.pkg{grid-template-columns:34px repeat(7,minmax(0,1fr))}.pkg .nm span:last-child{display:none}.pkg .nm{font-size:18px;justify-content:center}}
 </style>
 </head>
 <body>
@@ -647,6 +666,7 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
     <div class="bstack">
       <div class="wabar" id="bWaBar" hidden></div>
       <div class="card mstat" id="bSum"></div>
+      <div class="card pkcard" id="bPiket" hidden></div>
       <div class="card otrow" id="bOt"></div>
       <div class="card wcard"><div class="wtop"><h2>Jadwal minggu ini</h2><button class="linkbtn" id="bHistOpen">Riwayat absen</button></div><div class="wstrip" id="bWeek"></div></div>
     </div>
@@ -717,6 +737,7 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
   <div class="dgrid">
     <div class="card pnl" id="hAct"></div>
     <div class="card pnl" id="hNow"></div>
+    <div class="card pnl" id="hPiket"></div>
     <div class="card pnl wide" id="hWeek"></div>
     <div class="card pnl wide" id="hTrend"></div>
     <div class="card pnl wide" id="hRank"></div>
@@ -736,6 +757,9 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
   <div class="tools"><button class="btn" id="jCopy">Salin dari minggu lalu</button><button class="btn" id="jShare">Salin jadwal (WhatsApp)</button></div>
   <div class="legend" id="jLegend"></div>
   <div class="card scroll"><table class="sched" id="sched"></table></div>
+  <div class="sec"><h2>Piket mingguan</h2></div>
+  <div class="card pnl"><div class="wkg pkg" id="pkTable"></div><div class="wkleg"><span>📋 Stock Opname</span><span>🧊 Bersihkan Freezer</span><span>🥤 Bersihkan Chiller/Showcase</span><span>📦 Bersihkan Storage/Property Cafe</span></div></div>
+  <p class="hint">Piket berulang tiap minggu sesuai hari. Barista yang kebagian akan dapat pop-up pengingat saat absen masuk.</p>
   <p class="hint">Telat dihitung dari jam mulai shift pada hari itu (jam Sabtu & Minggu bisa berbeda). Jam shift diatur di Tim → Pengaturan.</p>
 </section>
 
