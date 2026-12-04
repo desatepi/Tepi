@@ -68,7 +68,7 @@ const kpi = (ic, c, val, lab, hot) => `<div class="kpi ${hot ? "hot" : ""}" styl
 /* ================= cuti ================= */
 function months(a, b) { const A = prs(a), B = prs(b); let m = (B.getFullYear() - A.getFullYear()) * 12 + B.getMonth() - A.getMonth(); if (B.getDate() < A.getDate()) m--; return Math.max(0, m); }
 function plusMonths(a, n) { const A = prs(a), y = A.getFullYear(), m = A.getMonth() + n, last = new Date(y, m + 1, 0).getDate(); return fmt(new Date(y, m, Math.min(A.getDate(), last))); }
-const startOf = (id) => hr[id]?.start || fmt(new Date(people[id]?.t || Date.now()));
+const startOf = (id) => hr[id]?.start || (people[id]?.t > 1e12 ? fmt(new Date(people[id].t)) : today());
 function cuti(id) {
   const start = startOf(id), t = today(), earned = start <= t ? months(start, t) : 0, saldo = +hr[id]?.saldo || 0;
   let used = 0; for (const v of Object.values(attC)) if (v.uid === id && v.s === "C" && v.date >= start) used++;
@@ -285,24 +285,88 @@ function renderBWaste() {
 
 /* ================= HEAD BAR ================= */
 const wasteOn = (pre) => Object.values(wst).filter((i) => i.date?.startsWith(pre)).sort((a, b) => (b.t || 0) - (a.t || 0));
-function renderHDash() {
-  const t = today(), tm = team(); $("#hToday").textContent = longD(t) + (isOff(t) ? " · kedai tutup" : "");
-  let hadir = 0, belum = 0, absen = 0, telat = 0;
-  for (const id of tm) { const v = dayOf(id, t); if (!v) { if (shiftOf(id, t) !== "off") belum++; } else if (v.s === "H") { hadir++; if (lateMin(v, id, t)) telat++; } else absen++; }
-  const pend = reqsOf().filter((r) => r.status === "wait"), wt = wasteOn(t);
-  $("#hKpi").innerHTML = kpi("ok", "var(--H)", hadir + "/" + tm.length, "Sudah absen masuk" + (telat ? ` · ${telat} telat` : "")) + kpi("clock", "var(--S)", belum, "Belum absen (terjadwal)") + kpi("cal", "var(--C)", absen, "Cuti / izin / sakit / libur") + kpi("bell", "var(--acc)", pend.length, "Pengajuan menunggu", pend.length) + kpi("trash", "var(--A)", rp(wt.reduce((a, i) => a + costOf(i), 0)), "Waste hari ini · " + wt.length + " catatan");
-  if (!allTeam().length) { $("#hReq").innerHTML = inviteHtml(); $("#hTeam").hidden = $("#hWaste").hidden = true; return; }
-  $("#hTeam").hidden = $("#hWaste").hidden = false;
-  const np = pendingStaff().length;
-  $("#hReq").innerHTML = (np ? `<p class="warn" style="margin:0">${np} staf baru menunggu persetujuan. <a href="#htim">Buka tab Tim</a></p>` : "") + `<h2>Perlu persetujuan <small>${pend.length ? pend.length + " pengajuan" : "semua beres"}</small></h2>` + (pend.length ? `<ul class="items" style="margin:0">${pend.map((r) => { const cu = cuti(r.uid), n = workDays(r.from, r.to).length;
-    return `<li class="it req"><div class="who">${avatar(r.uid)}<div><b>${esc(nm(r.uid))} · ${SL[r.type]} ${n} hari</b><br><small>${r.from === r.to ? longD(r.from) : nice(r.from) + " – " + nice(r.to)}${r.note ? " · " + esc(r.note) : ""}${r.type === "C" ? ` · jatah ${cu.sisa} → ${cu.sisa - n}` : ""}</small></div></div><span class="tag st-wait">Menunggu</span><div class="acts"><button class="btn danger" data-no="${esc(r.id)}">Tolak</button><button class="btn pri" data-ok="${esc(r.id)}">Setujui</button></div></li>`; }).join("")}</ul>` : '<p class="calc">Tidak ada pengajuan cuti, izin atau sakit yang menunggu.</p>');
-  $("#hTeam").innerHTML = `<h2>Absen hari ini <small>ketuk untuk detail</small></h2><ul class="team">${tm.map((id) => { const v = dayOf(id, t), s = shiftOf(id, t), lm = lateMin(v, id, t);
-    const sub = v ? SL[v.s] + (v.n ? " · " + esc(v.n) : "") : s === "off" ? "Jadwal libur" : "Belum absen";
-    return `<li data-cell="${esc(id)}|${t}" style="cursor:pointer"><div class="who">${avatar(id)}<div><b>${esc(nm(id))}</b><br><small>${s && s !== "off" ? esc(s.name) + " " + esc(s.start) + " · " : ""}${sub}${v?.geo?.dist != null ? " · " + meters(v.geo.dist) : ""}</small></div></div><span class="num">${tIn(v) ? esc(tIn(v)) + (tOut(v) ? " – " + esc(tOut(v)) : "") : ""} ${lm ? `<span class="tag" style="--c:var(--acc)">telat ${lm}m</span>` : v && v.s !== "H" ? `<span class="tag" style="--c:var(--${v.s})">${SL[v.s]}</span>` : v ? "" : '<span class="tag" style="--c:var(--L)">—</span>'}</span></li>`; }).join("")}</ul>`;
-  $("#hWaste").innerHTML = `<h2>Waste hari ini <small><a href="#hwaste">lihat bulan ini</a></small></h2>` + (wt.length ? `<ul class="team">${wt.map((i) => `<li><div class="who">${avatar(i.uid, 1)}<div><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><br><small>${esc(i.reason)} · ${esc(nm(i.uid))}${i.note ? " · " + esc(i.note) : ""}</small></div></div><span class="num">${costOf(i) ? rp(costOf(i)) : "<small>harga?</small>"}</span></li>`).join("")}</ul>` : '<p class="calc">Belum ada waste hari ini.</p>');
+const workMin = (v) => { const i = tIn(v), o = tOut(v); if (!i || !o) return 0; let m = mins(o) - mins(i); if (m < 0) m += 1440; return m; };
+const fmtH = (m) => (m / 60).toLocaleString("id-ID", { maximumFractionDigits: 1 });
+const durTxt = (m) => (m >= 60 ? Math.floor(m / 60) + " j " : "") + (m % 60) + " m";
+const rpShort = (n) => n >= 1e6 ? "Rp " + (n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " jt" : n >= 1e3 ? "Rp " + Math.round(n / 1e3) + " rb" : rp(n);
+const AL_IC = { req: ["var(--C)", "cal"], staff: ["var(--sea)", "list"], noshow: ["var(--A)", "clock"], noout: ["var(--S)", "clock"], minus: ["var(--A)", "warn"], price: ["var(--terra)", "tag"], setup: ["var(--sea)", "pin"], sched: ["var(--sea)", "cal"] };
+function monthStats(id, ym) {
+  let H = 0, T = 0, tMin = 0, work = 0, inSum = 0, inN = 0; const c = { I: 0, S: 0, C: 0, L: 0, A: 0 };
+  for (const v of Object.values(attM)) {
+    if (v.uid !== id || v.ym !== ym) continue;
+    if (v.s === "H") { H++; const lm = lateMin(v, id, v.date); if (lm) { T++; tMin += lm; } work += workMin(v); if (tIn(v)) { const st = startTime(id, v.date); if (st) { inSum += mins(tIn(v)) - mins(st); inN++; } } }
+    else if (c[v.s] !== undefined) c[v.s]++;
+  }
+  const av = inN ? Math.round(inSum / inN) : null, avgIn = av == null ? "-" : av === 0 ? "tepat" : (av > 0 ? "+" : "−") + Math.abs(av) + " m";
+  return { H, T, tMin, work, avgIn, ...c, ontime: H ? Math.round(((H - T) / H) * 100) : null };
 }
-$("#hReq").addEventListener("click", (e) => { const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]"); if (ok) decide(ok.dataset.ok, "ok"); if (no) decide(no.dataset.no, "no"); });
-$("#hTeam").addEventListener("click", (e) => { const r = e.target.closest("[data-cell]"); if (r) openCell(...r.dataset.cell.split("|").reverse()); });
+function renderHDash() {
+  const t = today(), tm = team(), ym = ymOf(t), pym = prevYm(ym), nowMin = new Date().getHours() * 60 + new Date().getMinutes(), hh = new Date().getHours();
+  $("#hGreet").textContent = (hh < 11 ? "Selamat pagi" : hh < 15 ? "Selamat siang" : hh < 18 ? "Selamat sore" : "Selamat malam") + " · " + longD(t) + (isOff(t) ? " · kedai tutup" : "");
+  // KPI
+  let hadir = 0, telat = 0, sched = 0;
+  for (const id of tm) { const v = dayOf(id, t), s = shiftOf(id, t); if (s !== "off" && !(v && v.s !== "H")) sched++; if (v?.s === "H") { hadir++; if (lateMin(v, id, t)) telat++; } }
+  const agg = (m) => { let H = 0, T = 0, W = 0, D = new Set(); for (const id of allTeam()) { const s = monthStats(id, m); H += s.H; T += s.T; W += s.work; } for (const v of Object.values(attM)) if (v.ym === m && v.s === "H" && workMin(v)) D.add(v.uid + v.date); return { H, T, W, D: D.size, ot: H ? Math.round(((H - T) / H) * 100) : null }; };
+  const cur = agg(ym), prev = agg(pym), diff = cur.ot != null && prev.ot != null ? cur.ot - prev.ot : null;
+  const wM = wasteOn(ym).reduce((a, i) => a + costOf(i), 0), wT = wasteOn(t).reduce((a, i) => a + costOf(i), 0);
+  const pct = sched ? Math.min(100, (hadir / sched) * 100) : 0;
+  $("#hKpi").innerHTML =
+    `<div class="kc"><small>Hadir hari ini</small><b>${hadir}<sub>/ ${sched || tm.length}</sub></b><div class="prog"><i style="width:${pct - (sched ? (telat / sched) * 100 : 0)}%;background:var(--H)"></i><i style="width:${sched ? (telat / sched) * 100 : 0}%;background:var(--sun)"></i></div><span class="meta">${telat ? telat + " telat" : "semua tepat waktu"}</span></div>` +
+    `<div class="kc"><small>Tepat waktu · bulan ini</small><b>${cur.ot ?? "-"}<sub>%</sub></b><span class="meta">${diff == null ? "dari " + cur.H + " absen" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}%</span> vs bulan lalu`}</span></div>` +
+    `<div class="kc"><small>Jam kerja · bulan ini</small><b>${fmtH(cur.W)}<sub>jam</sub></b><span class="meta">rata-rata ${cur.D ? fmtH(cur.W / cur.D) : "0"} jam/shift</span></div>` +
+    `<div class="kc"><small>Waste · bulan ini</small><b>${rpShort(wM)}</b><span class="meta">hari ini ${rp(wT)}</span></div>`;
+  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; return; }
+  $("#hNow").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
+  // Perlu tindakan
+  const al = [];
+  for (const r of reqsOf().filter((r) => r.status === "wait")) { const n = workDays(r.from, r.to).length, cu = cuti(r.uid);
+    al.push(["req", `${esc(nm(r.uid))} minta ${SL[r.type].toLowerCase()} ${n} hari`, `${r.from === r.to ? nice(r.from) : nice(r.from) + " – " + nice(r.to)}${r.note ? " · " + esc(r.note) : ""}${r.type === "C" ? ` · jatah ${cu.sisa} → ${cu.sisa - n}` : ""}`, `<button class="btn sm danger" data-no="${esc(r.id)}">Tolak</button><button class="btn sm pri" data-ok="${esc(r.id)}">Setujui</button>`]); }
+  for (const id of pendingStaff()) al.push(["staff", `${esc(nm(id))} mendaftar sebagai staf`, esc(people[id]?.email || ""), `<button class="btn sm danger" data-role="${esc(id)}|remove">Tolak</button><button class="btn sm pri" data-role="${esc(id)}|barista">Setujui</button>`]);
+  for (const id of tm) { const s = shiftOf(id, t), v = dayOf(id, t); if (s && s !== "off" && !v) { const late = nowMin - mins(s.start); if (late > (+cfg.tol || 0) && nowMin < mins(s.end)) al.push(["noshow", `${esc(nm(id))} belum absen`, `Shift ${esc(s.name)} mulai ${esc(s.start)} · lewat ${durTxt(late)}`, `<button class="btn sm" data-cell="${esc(id)}|${t}">Tandai</button>`]); } }
+  const y = addD(t, -1); for (const id of tm) { const v = dayOf(id, y); if (v?.s === "H" && tIn(v) && !tOut(v)) al.push(["noout", `${esc(nm(id))} lupa absen pulang`, `Kemarin, masuk ${esc(tIn(v))}`, `<button class="btn sm" data-cell="${esc(id)}|${y}">Isi jam</button>`]); }
+  const noStart = tm.filter((id) => !hr[id]?.start); if (noStart.length) al.push(["setup", `${noStart.length} barista belum diatur tanggal mulai kerja`, "Jatah cuti baru dihitung setelah tanggal mulai diisi", `<a class="btn sm" href="#htim">Atur</a>`]);
+  for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa saldo di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
+  const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
+  if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
+  if (!cfg.loc) al.push(["setup", "Lokasi kedai belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
+  const wk = range(monday(t), addD(monday(t), 6)); if (tm.length && !wk.some((d) => tm.some((id) => shiftOf(id, d)))) al.push(["sched", "Jadwal minggu ini masih kosong", "Telat dihitung dari jam masuk default", `<a class="btn sm" href="#hjadwal">Buat jadwal</a>`]);
+  $("#hAct").innerHTML = `<h2><span>Perlu tindakan${al.length ? `<span class="cnt">${al.length}</span>` : ""}</span></h2>` + (al.length ? al.map(([k, b, s, a]) => { const [c, ic] = AL_IC[k]; return `<div class="al"><span class="ic" style="--c:${c}">${svg(ic)}</span><div><b>${b}</b><small>${s}</small></div><div class="acts">${a}</div></div>`; }).join("") : `<div class="allgood"><i>${svg("ok", 22)}</i><b style="color:var(--ink)">Semua beres</b>Tidak ada yang perlu kamu putuskan sekarang.</div>`);
+  // Di kedai sekarang
+  const working = [], done = [], notYet = [], away = [];
+  for (const id of tm) { const v = dayOf(id, t), s = shiftOf(id, t); if (v?.s === "H" && tIn(v) && !tOut(v)) working.push(id); else if (v?.s === "H" && tOut(v)) done.push(id); else if (v) away.push(id); else if (s !== "off") notYet.push(id); else away.push(id); }
+  const chip = (id, sub) => `<button class="pchip" data-cell="${esc(id)}|${t}">${avatar(id, 1)}${esc(nm(id))}${sub ? ` <small>${sub}</small>` : ""}</button>`;
+  $("#hNow").innerHTML = `<h2>Di kedai sekarang <small>${working.length} bekerja</small></h2>` +
+    (working.length ? working.map((id) => { const v = dayOf(id, t), m = Math.max(0, nowMin - mins(tIn(v))), lm = lateMin(v, id, t), s = shiftOf(id, t); return `<div class="nowrow" data-cell="${esc(id)}|${t}"><div class="who"><span class="dotl">${avatar(id)}</span><div><b>${esc(nm(id))}</b><small style="display:block;color:var(--mute);font-size:12.5px">Masuk ${esc(tIn(v))}${s && s !== "off" ? " · shift " + esc(s.name) : ""}${lm ? ` · <span style="color:var(--terra)">telat ${lm}m</span>` : ""}</small></div></div><div class="dur">${durTxt(m)}<small>sudah bekerja</small></div></div>`; }).join("") : '<p class="calc">Belum ada yang sedang bekerja.</p>') +
+    (notYet.length ? `<div class="grp2"><h3>Belum datang</h3><div class="chipset">${notYet.map((id) => { const s = shiftOf(id, t); return chip(id, s ? s.start : ""); }).join("")}</div></div>` : "") +
+    (done.length ? `<div class="grp2"><h3>Sudah pulang</h3><div class="chipset">${done.map((id) => chip(id, durTxt(workMin(dayOf(id, t))))).join("")}</div></div>` : "") +
+    (away.length ? `<div class="grp2"><h3>Libur / cuti / izin</h3><div class="chipset">${away.map((id) => { const v = dayOf(id, t); return chip(id, v ? SL[v.s] : "libur"); }).join("")}</div></div>` : "");
+  // Tren 14 hari
+  const days = range(addD(t, -13), t), n = Math.max(1, tm.length);
+  let cols = "", labs = "";
+  for (const d of days) { let on = 0, lt = 0, off = 0; for (const id of tm) { const v = dayOf(id, d); if (v?.s === "H") lateMin(v, id, d) ? lt++ : on++; else if (v) off++; }
+    cols += `<div class="tcol ${d === t ? "today" : ""}" title="${short(d)}: ${on} tepat, ${lt} telat, ${off} izin/cuti/libur"><i style="height:${(on / n) * 100}%;background:var(--sea)"></i><i style="height:${(lt / n) * 100}%;background:var(--sun)"></i><i style="height:${(off / n) * 100}%;background:#CFC4B0"></i></div>`;
+    const wd = prs(d).getDay(); labs += `<span class="${wd === 0 ? "we" : ""}">${HARI[wd][0]}<br>${+d.slice(8)}</span>`; }
+  $("#hTrend").innerHTML = `<h2>Tren kehadiran <small>14 hari terakhir</small></h2><div class="trend">${cols}</div><div class="tlab">${labs}</div><div class="tleg" style="margin-top:10px"><span style="--c:var(--sea)">Tepat waktu</span><span style="--c:var(--sun)">Telat</span><span style="--c:#CFC4B0">Izin / sakit / cuti / libur</span></div>`;
+  // Rapor
+  const rows = allTeam().map((id) => ({ id, ...monthStats(id, ym), sisa: cuti(id).sisa })).sort((a, b) => (b.ontime ?? -1) - (a.ontime ?? -1) || b.H - a.H);
+  const [yy, mm] = ym.split("-").map(Number);
+  $("#hRank").innerHTML = `<h2>Rapor kedisiplinan <small>${BLN[mm - 1]} ${yy}</small></h2><div class="scroll"><table class="rank"><thead><tr><th>Barista</th><th>Hadir</th><th>Telat</th><th>Tepat waktu</th><th title="Rata-rata selisih jam datang dari jam mulai shift">Rata-rata datang</th><th>Jam kerja</th><th>Izin/sakit</th><th>Sisa cuti</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td><span class="who">${i < 3 && r.ontime != null && r.H ? `<span class="medal">${i + 1}</span>` : ""}${avatar(r.id, 1)}<b>${esc(nm(r.id))}</b></span></td><td data-l="Hadir">${r.H}</td><td data-l="Telat">${r.T}${r.tMin ? ` <small style="color:var(--mute)">(${r.tMin}m)</small>` : ""}</td><td data-l="Tepat waktu"><span class="sc" style="--w:${r.ontime ?? 0}%;--c:${(r.ontime ?? 0) >= 90 ? "var(--H)" : (r.ontime ?? 0) >= 75 ? "var(--sun)" : "var(--A)"}"><i></i>${r.ontime ?? "-"}${r.ontime != null ? "%" : ""}</span></td><td data-l="Rata-rata datang" style="${String(r.avgIn).startsWith("+") ? "color:var(--terra);font-weight:800" : ""}">${r.avgIn}</td><td data-l="Jam kerja">${fmtH(r.work)} j</td><td data-l="Izin/sakit">${r.I + r.S}</td><td data-l="Sisa cuti" style="${r.sisa < 0 ? "color:var(--A);font-weight:800" : ""}">${r.sisa}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function payrollCsv() {
+  const ym = ymOf(today()), q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const out = [["Nama", "Email", "Hadir", "Telat (kali)", "Total telat (menit)", "Tepat waktu (%)", "Rata-rata datang vs jam shift", "Jam kerja", "Izin", "Sakit", "Cuti", "Libur", "Alpa", "Sisa cuti"].join(",")];
+  for (const id of allTeam()) { const s = monthStats(id, ym); out.push([nm(id), people[id]?.email || "", s.H, s.T, s.tMin, s.ontime ?? "", s.avgIn, fmtH(s.work).replace(",", "."), s.I, s.S, s.C, s.L, s.A, cuti(id).sisa].map(q).join(",")); }
+  return out.join("\n");
+}
+$("#hExport").onclick = () => { download(`rekap-gaji-${ymOf(today())}.csv`, "﻿" + payrollCsv()); toast("Rekap bulan ini diunduh"); };
+$("#hAct").addEventListener("click", (e) => {
+  const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]"), rl = e.target.closest("[data-role]"), c = e.target.closest("[data-cell]");
+  if (ok) decide(ok.dataset.ok, "ok"); if (no) decide(no.dataset.no, "no");
+  if (rl) { const [id, r] = rl.dataset.role.split("|"); api.setRole(id, r).then(() => toast(r === "remove" ? "Pendaftaran ditolak" : nm(id) + " disetujui"), fail); }
+  if (c) openCell(...c.dataset.cell.split("|").reverse());
+});
+$("#hNow").addEventListener("click", (e) => { const r = e.target.closest("[data-cell]"); if (r) openCell(...r.dataset.cell.split("|").reverse()); });
+setInterval(() => { if (view === "hdash" && sheet.hidden) render(); }, 60000);
 function decide(rid, st) {
   const r = req[rid]; if (!r) return;
   if (st === "no") {

@@ -292,6 +292,66 @@ table.sched{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
 .chip[aria-pressed=true]{background:var(--c);color:#fff;border-color:var(--c)}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--sea-deep);color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;font-weight:700;z-index:30;max-width:90vw;box-shadow:0 12px 30px rgba(0,0,0,.25);animation:up .2s ease-out}
 @media(min-width:1024px){.toast{bottom:28px;left:calc(50% + 118px)}}
+
+/* dashboard head bar v2 */
+.dh{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;padding:22px 0 16px}
+.dh-act{display:flex;gap:8px;align-items:center}
+.btn.sm{min-height:38px;padding:0 13px;font-size:13px;border-radius:12px}
+.live{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;font-weight:800;color:var(--ink-2);background:#fff;border:1px solid var(--line);border-radius:99px;padding:.42rem .8rem;white-space:nowrap}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--H);animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(46,125,91,.5)}70%{box-shadow:0 0 0 8px rgba(46,125,91,0)}100%{box-shadow:0 0 0 0 rgba(46,125,91,0)}}
+.k4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:900px){.k4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.kc{background:var(--card);border:1px solid var(--line-2);border-radius:18px;padding:15px 16px;display:grid;gap:3px;align-content:start}
+.kc small{font-size:.76rem;font-weight:800;color:var(--ink-2)}
+.kc b{font-family:var(--display);font-weight:500;font-size:clamp(1.6rem,1.2rem + 1.2vw,2.2rem);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kc b sub{font-family:var(--body);font-size:.8rem;font-weight:700;color:var(--mute);vertical-align:baseline;margin-left:2px}
+.kc .meta{font-size:12.5px;color:var(--mute);font-weight:600}
+.kc .up{color:var(--H)}.kc .down{color:var(--A)}
+.prog{height:6px;border-radius:99px;background:var(--paper-2);overflow:hidden;margin:6px 0 2px;display:flex}
+.prog i{display:block;height:100%}
+.dgrid{display:grid;gap:14px;margin:14px 0 32px}
+@media(min-width:1000px){.dgrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.dgrid .wide{grid-column:1/-1}}
+.pnl{padding:18px;display:grid;gap:6px;align-content:start}
+.pnl h2{font-size:.95rem;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.pnl h2 small{font-size:.78rem;font-weight:700;color:var(--mute)}
+.cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;border-radius:99px;background:var(--terra);color:#fff;font-size:.72rem;font-weight:800;margin-left:6px}
+.al{display:grid;grid-template-columns:36px minmax(0,1fr);gap:4px 12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line-2)}
+.al:last-child{border:0}
+.al .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c);grid-row:1/3}
+.al .ic svg{width:18px;height:18px}
+.al b{font-size:14px;font-weight:800}.al small{color:var(--mute);font-size:12.5px;display:block}
+.al .acts{grid-column:2;justify-content:flex-start;gap:6px;margin-top:4px}
+@media(min-width:600px){.al{grid-template-columns:36px minmax(0,1fr) auto}.al .acts{grid-column:3;grid-row:1/3;margin:0}}
+.allgood{display:grid;justify-items:center;gap:6px;padding:18px 0;color:var(--mute);font-size:13.5px;text-align:center}
+.allgood i{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#E7F2EC;color:var(--H)}
+.nowrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line-2);cursor:pointer}
+.nowrow:last-child{border:0}
+.nowrow .dur{font-family:var(--display);font-weight:500;font-size:18px;font-variant-numeric:tabular-nums;text-align:right;line-height:1.1}
+.nowrow .dur small{display:block;font-family:var(--body);font-size:11.5px;color:var(--mute);font-weight:700}
+.dotl{position:relative}.dotl::after{content:"";position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--H);border:2px solid var(--card)}
+.grp2{margin-top:10px}.grp2 h3{font-size:.74rem;font-weight:800;color:var(--mute);margin:0 0 6px}
+.chipset{display:flex;flex-wrap:wrap;gap:6px}
+.pchip{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 4px;border-radius:99px;background:var(--paper);font-size:12.5px;font-weight:700;border:0;cursor:pointer}
+.pchip small{color:var(--mute);font-weight:600}
+.trend{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:clamp(4px,1vw,10px);align-items:end;height:150px;padding-top:6px}
+.tcol{display:flex;flex-direction:column-reverse;height:100%;border-radius:8px;overflow:hidden;background:var(--paper);position:relative}
+.tcol i{display:block;width:100%}
+.tcol.today{box-shadow:0 0 0 2px var(--terra)}
+.tlab{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:clamp(4px,1vw,10px);font-size:11px;color:var(--mute);font-weight:700;text-align:center;margin-top:6px}
+.tlab .we{color:var(--terra)}
+.tleg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);font-weight:700}
+.tleg span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px;vertical-align:-1px}
+table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
+.rank th{font-size:.74rem;color:var(--mute);font-weight:800;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line)}
+.rank th:first-child,.rank td:first-child{text-align:left;padding-left:0}
+.rank td{padding:10px;border-bottom:1px solid var(--line-2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank tr:last-child td{border:0}
+.rank .sc{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.rank .sc i{display:block;width:54px;height:6px;border-radius:99px;background:var(--paper-2);overflow:hidden}
+.rank .sc i::after{content:"";display:block;height:100%;width:var(--w);background:var(--c,var(--H));border-radius:99px}
+.medal{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:800;background:var(--sun);color:#2A160C;margin-right:4px}
+@media(max-width:700px){.rank thead{display:none}.rank tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;padding:12px 0;border-bottom:1px solid var(--line-2)}.rank tr:last-child{border:0}.rank td{border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:1px;font-weight:800;font-size:14px}.rank td:first-child{grid-column:1/-1;margin-bottom:2px}.rank td:not(:first-child)::before{content:attr(data-l);color:var(--mute);font-weight:700;font-size:11px}.rank td:nth-child(5),.rank td:nth-child(7),.rank td:nth-child(8){display:none}.rank .sc i{display:none}.rank .sc{display:block}.rank td small{display:none}}
 </style>
 </head>
 <body>
@@ -410,12 +470,16 @@ table.sched{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
 
 <!-- ============ HEAD BAR ============ -->
 <section id="v-hdash" hidden>
-  <div class="hello"><div><h1 class="big">Dashboard <em>head bar</em></h1><p class="sub" id="hToday"></p></div></div>
-  <div class="kpis" id="hKpi"></div>
-  <div class="dash" style="margin-top:18px">
-    <div class="card panel2 wide" id="hReq"></div>
-    <div class="card panel2" id="hTeam"></div>
-    <div class="card panel2" id="hWaste"></div>
+  <div class="dh">
+    <div><p class="sub" id="hGreet" style="margin:0 0 4px"></p><h1 class="big">Ringkasan <em>hari ini</em></h1></div>
+    <div class="dh-act"><span class="live" title="Data diperbarui otomatis"><i></i>Live</span><button class="btn sm" id="hExport"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Rekap gaji</button></div>
+  </div>
+  <div class="k4" id="hKpi"></div>
+  <div class="dgrid">
+    <div class="card pnl" id="hAct"></div>
+    <div class="card pnl" id="hNow"></div>
+    <div class="card pnl wide" id="hTrend"></div>
+    <div class="card pnl wide" id="hRank"></div>
   </div>
 </section>
 
