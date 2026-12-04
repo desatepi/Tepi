@@ -116,6 +116,7 @@ function doRender() {
   if (vs.length && !vs.includes(view)) view = vs[0];
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
   renderMenu();
+  if (role === "bar") maybeInstall();
   document.body.classList.toggle("noside", !vs.length);
   document.body.classList.toggle("islogin", role === "login");
   $("#sideFoot").hidden = !user;
@@ -1117,10 +1118,32 @@ const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("#installBtn").hidden = false; });
 if (isIOS && !isStandalone()) $("#installBtn").hidden = false;
 addEventListener("appinstalled", () => { $("#installBtn").hidden = true; toast("Aplikasi terpasang di HP"); });
-$("#installBtn").onclick = async () => {
-  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("#installBtn").hidden = true; return; }
-  open(`<h2>Pasang di iPhone</h2><ol class="steps"><li>Buka alamat ini di <b>Safari</b>.</li><li>Tekan tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li><li>Pilih <b>Tambah ke Layar Utama</b>, lalu <b>Tambah</b>.</li></ol><div class="acts"><button class="btn pri" data-close>Mengerti</button></div>`);
-};
+// Ajak pasang jadi aplikasi (layar utama) begitu barista berhasil masuk
+const isAndroid = /android/i.test(navigator.userAgent);
+const IOS_SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+function openInstall(auto) {
+  if (isStandalone()) return;
+  const head = `<div style="display:grid;justify-items:center;gap:6px;text-align:center"><img src="../icon-192.png" alt="" width="72" height="72" style="border-radius:18px;box-shadow:0 8px 20px rgba(15,43,45,.25)"><h2 style="margin:6px 0 0">Pasang Tepi Absen</h2><p class="sub" style="margin:0">Jadi aplikasi di layar utama HP: buka sekali ketuk, layar penuh, tetap masuk.</p></div>`;
+  const later = auto ? '<button class="btn" id="instLater">Nanti</button>' : '<button class="btn" data-close>Tutup</button>';
+  let body;
+  if (installEvt) body = `<div class="acts">${later}<button class="btn pri" id="instGo" style="flex:1">Pasang sekarang</button></div>`;
+  else if (isIOS) body = `<ol class="steps"><li>${/crios|fxios|edgios/i.test(navigator.userAgent) ? "Buka alamat ini di <b>Safari</b>, lalu tekan" : "Tekan"} tombol <b>Bagikan</b> ${IOS_SHARE} di bawah layar.</li><li>Gulir lalu pilih <b>Tambah ke Layar Utama</b>.</li><li>Tekan <b>Tambah</b>. Buka Tepi Absen dari ikon di layar utama.</li></ol><div class="acts">${later}<button class="btn pri" data-close style="flex:1">Mengerti</button></div>`;
+  else body = `<ol class="steps"><li>Tekan menu <b>⋮</b> di pojok kanan atas browser.</li><li>Pilih <b>Instal aplikasi</b> atau <b>Tambahkan ke layar utama</b>.</li><li>Buka Tepi Absen dari ikon di layar utama.</li></ol><div class="acts">${later}<button class="btn pri" data-close style="flex:1">Mengerti</button></div>`;
+  open(head + body, () => {
+    $("#instGo")?.addEventListener("click", async () => { const ev = installEvt; close(); if (!ev) return; ev.prompt(); const r = await ev.userChoice.catch(() => null); installEvt = null; $("#installBtn").hidden = true; if (r?.outcome !== "accepted") instSnooze(); });
+    $("#instLater")?.addEventListener("click", () => { instSnooze(); close(); });
+  });
+}
+const instSnooze = () => { try { localStorage.setItem("tepi-inst-later", String(Date.now())); } catch {} };
+let instAsked = false;
+function maybeInstall() {
+  if (instAsked || role !== "bar" || isStandalone() || !(isIOS || isAndroid)) return;
+  let t = 0; try { t = +localStorage.getItem("tepi-inst-later") || 0; } catch {}
+  if (Date.now() - t < 24 * 3600e3) return;
+  instAsked = true;
+  setTimeout(() => { if (role === "bar" && !isStandalone() && $("#sheet").hidden) openInstall(true); }, 2500);
+}
+$("#installBtn").onclick = () => openInstall(false);
 
 /* ================= mulai ================= */
 document.querySelectorAll(".kedai").forEach((e) => (e.textContent = NAMA_KEDAI));
