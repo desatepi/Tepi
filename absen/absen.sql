@@ -252,3 +252,4 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 
 -- absen_stock_opname: absen_so(id, date, user_id, kind w/m, items jsonb {nama: qty}, note, created_at)
 -- RLS: baca admin/milik sendiri · isi staf sendiri hanya tanggal hari ini (WIB) · admin semua. Katalog barang di absen/so-data.js
+-- absen_so_khusus_piket: insert absen_so hanya untuk barista yang dapat piket Stock Opname hari ini (absen_cfg.data.piket.so[dow WIB])

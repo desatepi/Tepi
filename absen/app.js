@@ -99,8 +99,11 @@ function count(id, ym) {
 const IC = { stok: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>', absen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', cuti: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', waste: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>', belanja: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', tim: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6"/>', jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 13h3M13 13h3M8 17h3"/>' };
 const MENUS = { bar: [["babsen", "Absen", "absen"], ["bso", "Stok", "stok"], ["bbelanja", "Belanja", "belanja"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
 let menuHtml = "";
+// Menu Stok hanya untuk barista yang kebagian piket Stock Opname hari ini
+const canSo = () => role === "bar" && !!user && cfg.piket?.so?.[prs(today()).getDay()] === user.uid;
+const allowed = (v) => v !== "bso" || canSo();
 function renderMenu() {
-  const m = MENUS[role] || [], pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
+  const m = (MENUS[role] || []).filter(([v]) => allowed(v)), pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
   const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg>${l}${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
   if (html !== menuHtml) { menuHtml = html; $("#menu").innerHTML = html; }
 }
@@ -109,7 +112,7 @@ let rq = 0;
 const toTop = () => { document.body.scrollTop = 0; scrollTo(0, 0); };
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
 function doRender() {
-  const vs = VIEWS[role] || [];
+  const vs = (VIEWS[role] || []).filter(allowed);
   if (vs.length && !vs.includes(view)) view = vs[0];
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
   renderMenu();
@@ -527,7 +530,7 @@ async function pkMark(task, d, undo) {
   } catch (e) { delete piket[k]; render(); drawPkPop(); fail(e); }
 }
 document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-goso]")) { close(); location.hash = "#bso"; return; }
+  if (e.target.closest("[data-goso]")) { close(); if (canSo()) location.hash = "#bso"; else toast("Stock opname hanya untuk petugas piket hari ini"); return; }
   const a = e.target.closest("[data-pkdo],[data-pkundo]"); if (!a) return;
   const [t, d] = (a.dataset.pkdo || a.dataset.pkundo).split("|"); pkMark(t, d, !!a.dataset.pkundo);
 });
