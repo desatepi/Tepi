@@ -67,6 +67,7 @@ function supabaseBackend(C) {
     if (chan) return;
     chan = sb.channel("absen-" + Date.now());
     for (const [col, table] of Object.entries(T)) if (col !== "pics" && col !== "wa") chan.on("postgres_changes", { event: "*", schema: "public", table }, () => refresh(col));
+    chan.on("postgres_changes", { event: "*", schema: "public", table: "absen_sched_inv" }, () => refresh("sched"));
     chan.subscribe((st) => { if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { const c = chan; chan = null; try { sb.removeChannel(c); } catch {} setTimeout(() => { realtime(); Object.keys(L).forEach(refresh); }, 4000); } });
   };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") Object.keys(L).forEach(refresh); });
@@ -100,7 +101,11 @@ function supabaseBackend(C) {
     if (col === "hr") { const r = chk(await sb.from(T.hr).select("*").eq("user_id", id).maybeSingle()); return r ? fromRow.hr(r) : null; }
     if (col === "sched") {
       const rows = chk(await sb.from(T.sched).select("date,user_id,shift").gte("date", id + "-01").lte("date", monthEnd(id))) || [];
-      if (!rows.length) return null; const d = {}; for (const r of rows) (d[r.date] = d[r.date] || {})[r.user_id] = r.shift; return { d };
+      let ir = []; try { ir = chk(await sb.from("absen_sched_inv").select("date,inv_key,shift").gte("date", id + "-01").lte("date", monthEnd(id))) || []; } catch {}
+      if (!rows.length && !ir.length) return null; const d = {};
+      for (const r of rows) (d[r.date] = d[r.date] || {})[r.user_id] = r.shift;
+      for (const r of ir) (d[r.date] = d[r.date] || {})["inv:" + r.inv_key] = r.shift;
+      return { d };
     }
     if (col === "wa") { const r = chk(await sb.from(T.wa).select("*").eq("user_id", id).maybeSingle()); return r ? fromRow.wa(r) : null; }
     if (col === "people") {
@@ -127,9 +132,15 @@ function supabaseBackend(C) {
     else if (col === "cfg") chk(await sb.from(T.cfg).upsert({ id: 1, data, updated_at: iso() }));
     else if (col === "sched") {
       const ups = [], dels = [];
-      for (const [date, m] of Object.entries(data.d || {})) for (const [uid, shift] of Object.entries(m)) (shift ? ups : dels).push({ date, user_id: uid, shift });
+      const iu = [], idl = [];
+      for (const [date, m] of Object.entries(data.d || {})) for (const [uid, shift] of Object.entries(m)) {
+        if (uid.startsWith("inv:")) (shift ? iu : idl).push({ date, inv_key: uid.slice(4), shift });
+        else (shift ? ups : dels).push({ date, user_id: uid, shift });
+      }
       if (ups.length) chk(await sb.from(T.sched).upsert(ups, { onConflict: "date,user_id" }));
       for (const r of dels) chk(await sb.from(T.sched).delete().eq("date", r.date).eq("user_id", r.user_id));
+      if (iu.length) chk(await sb.from("absen_sched_inv").upsert(iu, { onConflict: "date,inv_key" }));
+      for (const r of idl) chk(await sb.from("absen_sched_inv").delete().eq("date", r.date).eq("inv_key", r.inv_key));
     }
     else if (col === "people") { if (merge) chk(await sb.rpc("absen_admin_set_name", { p_user: id, p_name: data.name })); else chk(await sb.rpc("absen_staff_request", { p_name: data.name })); }
     refresh(col === "people" ? "people" : col);

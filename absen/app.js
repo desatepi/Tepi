@@ -49,7 +49,10 @@ const toast = (m) => { const t = $("#toast"); t.textContent = m; t.hidden = fals
 const fail = (e) => { console.error(e); toast(e?.code === "permission-denied" ? "Tidak punya izin untuk itu." : "Gagal: " + (e?.message || e?.code || e)); };
 const isOff = (d) => (cfg.off || []).includes(prs(d).getDay());
 const editing = (el) => el && el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
-const nm = (id) => people[id]?.name || "Barista";
+const nm = (id) => people[id]?.name || (String(id).startsWith("inv:") ? inv[String(id).slice(4)]?.name : "") || "Barista";
+// tim untuk penjadwalan: barista aktif + nama terdaftar yang belum daftar (id "inv:<nama>")
+const isInv = (id) => String(id).startsWith("inv:");
+const schedTeam = () => role === "hb" ? [...team(), ...Object.values(inv).filter((x) => !x.uid).sort((a, b) => a.name.localeCompare(b.name)).map((x) => "inv:" + x.id)] : team();
 const allTeam = () => Object.keys(people).filter((id) => people[id].role !== "pending").sort((a, b) => (people[a].t || 0) - (people[b].t || 0));
 const pendingStaff = () => Object.keys(people).filter((id) => people[id].role === "pending");
 const team = () => allTeam().filter((id) => hr[id]?.active !== false);
@@ -487,7 +490,7 @@ function renderHDash() {
     `<div class="kc"><small>Tepat waktu · bulan ini</small><b>${cur.ot ?? "-"}<sub>%</sub></b><span class="meta">${diff == null ? "dari " + cur.H + " absen" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}%</span> vs bulan lalu`}</span></div>` +
     `<div class="kc"><small>Jam kerja · bulan ini</small><b>${fmtH(cur.W)}<sub>jam</sub></b><span class="meta">rata-rata ${cur.D ? fmtH(cur.W / cur.D) : "0"} jam/shift</span></div>` +
     `<div class="kc"><small>Waste · bulan ini</small><b>${rpShort(wM)}</b><span class="meta">hari ini ${rp(wT)}</span></div>`;
-  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; renderHSo(); return; }
+  if (!allTeam().length && !pendingStaff().length && !Object.keys(inv).length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; renderHSo(); return; }
   $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
   // Perlu tindakan
   const al = [];
@@ -573,7 +576,7 @@ function renderPkTable() {
   let g = "<div></div>" + days.map((d) => `<div class="hd ${d === t ? "now" : ""}">${HARI[d].slice(0, 3)}</div>`).join("");
   for (const p of PIKET) {
     g += `<div class="nm" title="${esc(p.name)}"><span>${p.ic}</span><span>${esc(p.name)}</span></div>`;
-    g += days.map((d) => { const w = cfg.piket?.[p.id]?.[d] || ""; return w && people[w] ? `<button class="wkc s" style="--c:var(--sea)" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: ${esc(nm(w))}">${avatar(w, 1)}</button>` : `<button class="wkc" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: kosong">+</button>`; }).join("");
+    g += days.map((d) => { const w = cfg.piket?.[p.id]?.[d] || ""; return w && (people[w] || (isInv(w) && inv[w.slice(4)])) ? `<button class="wkc s" style="--c:var(--sea)" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: ${esc(nm(w))}">${avatar(w, 1)}</button>` : `<button class="wkc" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: kosong">+</button>`; }).join("");
   }
   $("#pkTable").innerHTML = g;
 }
@@ -581,7 +584,7 @@ $("#pkTable").addEventListener("click", (e) => {
   const b = e.target.closest("[data-pkset]"); if (!b) return;
   const [task, d] = b.dataset.pkset.split("|"), p = PIKET.find((x) => x.id === task), cur = cfg.piket?.[task]?.[d] || "";
   const put = (v) => { cfg.piket = { ...(cfg.piket || {}) }; cfg.piket[task] = { ...(cfg.piket[task] || {}) }; if (v) cfg.piket[task][d] = v; else delete cfg.piket[task][d]; close(); saveCfg(); toast("Piket tersimpan"); };
-  open(`<h2>${p.ic} ${esc(p.name)}</h2><p class="sub" style="margin-top:-8px">Setiap hari ${HARI[+d]}</p><div class="shpick">${team().map((id) => `<button class="${cur === id ? "on" : ""}" data-v="${esc(id)}"><span style="--c:var(--sea)">${esc(nm(id))}</span></button>`).join("")}${cur ? '<button data-v=""><span style="--c:transparent">Kosongkan</span></button>' : ""}</div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
+  open(`<h2>${p.ic} ${esc(p.name)}</h2><p class="sub" style="margin-top:-8px">Setiap hari ${HARI[+d]}</p><div class="shpick">${schedTeam().map((id) => `<button class="${cur === id ? "on" : ""}" data-v="${esc(id)}"><span style="--c:var(--sea)">${esc(nm(id))}</span></button>`).join("")}${cur ? '<button data-v=""><span style="--c:transparent">Kosongkan</span></button>' : ""}</div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
     for (const x of document.querySelectorAll(".shpick [data-v]")) x.onclick = () => put(x.dataset.v);
   });
 });
@@ -705,12 +708,12 @@ function openCutiEdit(id) {
   });
 }
 function renderHWeek() {
-  const t = today(), tm = team(), ds = range(dWeek, addD(dWeek, 6)), sh = cfg.shifts || [];
+  const t = today(), tm = schedTeam(), ds = range(dWeek, addD(dWeek, 6)), sh = cfg.shifts || [];
   const d0 = prs(ds[0]), d6 = prs(ds[6]);
   const title = `${d0.getDate()}${d0.getMonth() !== d6.getMonth() ? " " + BLN[d0.getMonth()].slice(0, 3) : ""} – ${d6.getDate()} ${BLN[d6.getMonth()].slice(0, 3)}`;
   let g = `<div></div>` + ds.map((d) => `<div class="hd ${d === t ? "now" : ""} ${isOff(d) ? "cl" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<b>${+d.slice(8)}</b></div>`).join("");
   for (const id of tm) {
-    g += `<div class="nm">${avatar(id, 1)}<span>${esc(nm(id).split(" ")[0])}</span></div>`;
+    g += `<div class="nm ${isInv(id) ? "isinv" : ""}" title="${esc(nm(id))}${isInv(id) ? " (belum daftar)" : ""}">${avatar(id, 1)}<span>${esc(nm(id).split(" ")[0])}</span></div>`;
     for (const d of ds) {
       const s = shiftOf(id, d), v = dayOf(id, d);
       const st = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : v.s === "L" || v.s === "A" ? v.s : "I"})"></i>` : "";
@@ -827,25 +830,25 @@ const weekDays = () => range(jWeek, addD(jWeek, 6));
 function shiftOpts(cur) { return `<option value="">—</option>${(cfg.shifts || []).map((s) => `<option value="${esc(s.id)}" ${cur === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}<option value="off" ${cur === "off" ? "selected" : ""}>Libur</option>`; }
 function renderJadwal() {
   renderPkTable();
-  const ds = weekDays(), t = today(), tm = team();
+  const ds = weekDays(), t = today(), tm = schedTeam();
   $("#jTitle").textContent = `${prs(ds[0]).getDate()} ${BLN[prs(ds[0]).getMonth()].slice(0, 3)} – ${nice(ds[6])}`;
   $("#jLegend").innerHTML = (cfg.shifts || []).map((s) => `<span><span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span><b>${esc(s.name)}</b> ${esc(shiftTimesTxt(s))}</span>`).join("") + '<span><span class="sw" style="--c:var(--L)"></span>Libur</span>';
   const T = $("#sched"); if (editing(T)) return;
   if (!tm.length) { T.innerHTML = '<tr><td style="padding:24px;color:var(--mute)">Belum ada barista aktif.</td></tr>'; return; }
-  T.innerHTML = `<thead><tr><th class="nm">Barista</th>${ds.map((d) => `<th class="${d === t ? "today" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<br>${+d.slice(8)}</th>`).join("")}</tr></thead><tbody>${tm.map((id) => `<tr><th class="nm" scope="row"><span class="who">${avatar(id, 1)}<span>${esc(nm(id))}</span></span></th>${ds.map((d) => { const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "", sh = shiftById(raw); return `<td class="${d === t ? "today" : ""}"><select data-d="${d}" data-id="${esc(id)}" style="--c:${raw === "off" ? "var(--L)" : esc(sh?.color || "transparent")}" aria-label="${esc(nm(id))} ${short(d)}">${shiftOpts(raw)}</select></td>`; }).join("")}</tr>`).join("")}</tbody>`;
+  T.innerHTML = `<thead><tr><th class="nm">Barista</th>${ds.map((d) => `<th class="${d === t ? "today" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<br>${+d.slice(8)}</th>`).join("")}</tr></thead><tbody>${tm.map((id) => `<tr><th class="nm" scope="row"><span class="who ${isInv(id) ? "isinv" : ""}">${avatar(id, 1)}<span>${esc(nm(id))}${isInv(id) ? '<small class="invtag">belum daftar</small>' : ""}</span></span></th>${ds.map((d) => { const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "", sh = shiftById(raw); return `<td class="${d === t ? "today" : ""}"><select data-d="${d}" data-id="${esc(id)}" style="--c:${raw === "off" ? "var(--L)" : esc(sh?.color || "transparent")}" aria-label="${esc(nm(id))} ${short(d)}">${shiftOpts(raw)}</select></td>`; }).join("")}</tr>`).join("")}</tbody>`;
 }
 $("#sched").addEventListener("change", (e) => { const s = e.target.closest("select[data-d]"); if (!s) return; const d = s.dataset.d; api.set("sched/" + ymOf(d), { d: { [d]: { [s.dataset.id]: s.value } } }, true).catch(fail); s.blur(); });
 $("#jPrev").onclick = () => { jWeek = addD(jWeek, -7); syncSubs(); render(); };
 $("#jNext").onclick = () => { jWeek = addD(jWeek, 7); syncSubs(); render(); };
 $("#jCopy").onclick = () => {
   const ops = {}; let n = 0;
-  for (const d of weekDays()) { const p = addD(d, -7), src = sched[ymOf(p)]?.d?.[p] || {}; for (const id of team()) if (src[id]) { const ym = ymOf(d); ops[ym] = ops[ym] || { d: {} }; (ops[ym].d[d] = ops[ym].d[d] || {})[id] = src[id]; n++; } }
+  for (const d of weekDays()) { const p = addD(d, -7), src = sched[ymOf(p)]?.d?.[p] || {}; for (const id of schedTeam()) if (src[id]) { const ym = ymOf(d); ops[ym] = ops[ym] || { d: {} }; (ops[ym].d[d] = ops[ym].d[d] || {})[id] = src[id]; n++; } }
   if (!n) { toast("Minggu lalu belum ada jadwal"); return; }
   api.batch(Object.entries(ops).map(([ym, data]) => ({ set: "sched/" + ym, data, merge: true }))).then(() => toast("Jadwal minggu lalu disalin"), fail);
 };
 $("#jShare").onclick = () => {
   let t = `*Jadwal shift ${NAMA_KEDAI}*\n${$("#jTitle").textContent}\n`;
-  for (const d of weekDays()) { t += `\n*${short(d)}*\n`; const lines = team().map((id) => { const s = shiftOf(id, d); return s ? `- ${nm(id)}: ${s === "off" ? "Libur" : `${s.name} ${s.start}–${s.end}`}` : null; }).filter(Boolean); t += (lines.join("\n") || "- belum dijadwalkan") + "\n"; }
+  for (const d of weekDays()) { t += `\n*${short(d)}*\n`; const lines = schedTeam().map((id) => { const s = shiftOf(id, d); return s ? `- ${nm(id)}: ${s === "off" ? "Libur" : `${s.name} ${s.start}–${s.end}`}` : null; }).filter(Boolean); t += (lines.join("\n") || "- belum dijadwalkan") + "\n"; }
   copy(t, "Jadwal tersalin. Tempel di grup WhatsApp.");
 };
 
