@@ -581,6 +581,30 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 .pkg .nm span:last-child{white-space:normal}
 .wkc .av{margin:0}
 @media(max-width:560px){.pkg{grid-template-columns:34px repeat(7,minmax(0,1fr))}.pkg .nm span:last-child{display:none}.pkg .nm{font-size:18px;justify-content:center}}
+
+/* stock opname */
+.sof{gap:12px}
+.soprog{height:6px;border-radius:9px;background:var(--line-2);overflow:hidden}.soprog i{display:block;height:100%;background:var(--sea);border-radius:9px;transition:width .3s}
+.solist{display:grid;gap:10px}
+.socat{border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden}
+.socat summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 14px;font-weight:800;font-size:14px;cursor:pointer}
+.socat summary::-webkit-details-marker{display:none}
+.socat summary small{font-size:12px;font-weight:700;color:var(--mute);display:inline-flex;align-items:center;gap:8px}
+.socat summary small::after{content:"›";font-size:18px;transition:transform .2s}
+.socat[open] summary small::after{transform:rotate(90deg)}
+.socat summary small.full{color:var(--H)}
+.sorow{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:10px;align-items:center;padding:8px 10px 8px 14px;border-top:1px solid var(--line-2)}
+.sorow b{font-size:13.5px;font-weight:700;display:block;line-height:1.25}
+.sorow small{font-size:11.5px;color:var(--mute);font-weight:600}
+.sorow .qin{position:relative}
+.sorow .qin input{min-height:40px;height:40px;padding:0 44px 0 10px;text-align:right;font-weight:800;border-radius:11px}
+.sorow .qin span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11.5px;font-weight:700;color:var(--mute);pointer-events:none}
+.sorow.low{background:color-mix(in srgb,var(--A) 7%,#fff)}.sorow.low small{color:var(--A)}
+.sotab{width:100%;border-collapse:collapse;font-size:13px}
+.sotab td,.sotab th{padding:7px 6px;border-bottom:1px solid var(--line-2);text-align:left}
+.sotab td.n{text-align:right;font-weight:800;white-space:nowrap}
+.sotab tr.low td{color:var(--A)}
+.sotab th.c{background:var(--paper);font-size:12px;font-weight:800;color:var(--ink-2)}
 </style>
 </head>
 <body>
@@ -711,6 +735,21 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
   </div>
 </section>
 
+<section id="v-bso" hidden>
+  <div class="hello"><div><h1 class="big">Stock <em>opname</em></h1><p class="sub" id="soSub"></p></div></div>
+  <div class="cols">
+    <div class="card form sof">
+      <div class="seg2" id="soKind" role="tablist"><button type="button" data-k="w">Mingguan</button><button type="button" data-k="m">Bulanan</button></div>
+      <input type="search" id="soQ" placeholder="Cari barang…" autocomplete="off">
+      <div class="soprog"><i id="soBar"></i></div>
+      <div id="soList" class="solist"></div>
+      <label>Catatan<input id="soNote" maxlength="500" placeholder="opsional, mis. ada barang rusak"></label>
+      <button class="btn pri" id="soSend" style="min-height:52px">Kirim stock opname</button>
+    </div>
+    <div><div class="sec" style="margin-top:0"><h2>Riwayat</h2></div><ul class="items" id="soHist"></ul></div>
+  </div>
+</section>
+
 <section id="v-bwaste" hidden>
   <div class="hello"><div><h1 class="big">Catatan <em>waste</em></h1><p class="sub">Kalibrasi, icing, salah buat: catat semuanya supaya bisa ditekan.</p></div></div>
   <div class="cols">
@@ -738,6 +777,7 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
     <div class="card pnl" id="hAct"></div>
     <div class="card pnl" id="hNow"></div>
     <div class="card pnl" id="hPiket"></div>
+    <div class="card pnl" id="hSo"></div>
     <div class="card pnl wide" id="hWeek"></div>
     <div class="card pnl wide" id="hTrend"></div>
     <div class="card pnl wide" id="hRank"></div>

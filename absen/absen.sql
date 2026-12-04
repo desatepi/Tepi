@@ -249,3 +249,6 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- absen_piket: centang piket harian (penugasan mingguan disimpan di absen_cfg.data.piket)
 -- create table absen_piket(date, task in ('so','freezer','chiller','storage'), user_id, done_at, pk(date,task)) + RLS:
 -- baca: admin/staf · isi: staf sendiri, hari ini/kemarin (WIB) · batal: milik sendiri hari ini · admin: semua
+
+-- absen_stock_opname: absen_so(id, date, user_id, kind w/m, items jsonb {nama: qty}, note, created_at)
+-- RLS: baca admin/milik sendiri · isi staf sendiri hanya tanggal hari ini (WIB) · admin semua. Katalog barang di absen/so-data.js
