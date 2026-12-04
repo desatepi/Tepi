@@ -81,7 +81,7 @@ function cuti(id) {
 const otRate = () => +cfg.otRate || 10000;
 const otAmt = (o) => Math.round(((+o.minutes || 0) / 60) * (+o.rate || otRate()));
 const otOf = (id, ym) => { const r = { okMin: 0, okRp: 0, waitMin: 0, waitRp: 0, n: 0 }; for (const o of Object.values(ot)) { if (o.uid !== id || (ym && o.ym !== ym)) continue; if (o.status === "ok") { r.okMin += +o.minutes; r.okRp += otAmt(o); } else if (o.status === "wait") { r.waitMin += +o.minutes; r.waitRp += otAmt(o); r.n++; } } return r; };
-const jamTxt = (m) => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + " j" : "") + (h && r ? " " : "") + (r || !h ? r + " m" : ""); };
+const jamTxt = (m) => { if (m % 60 === 0) return m / 60 + " jam"; const h = Math.floor(m / 60), r = m % 60; return (h ? h + " j" : "") + (h && r ? " " : "") + (r || !h ? r + " m" : ""); };
 const normWa = (s) => { let d = String(s || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "62" + d.slice(1); else if (d.startsWith("8")) d = "62" + d; return /^62\d{8,14}$/.test(d) ? d : null; };
 const showWa = (d) => (d ? "0" + String(d).slice(2) : "");
 const workDays = (a, b) => range(a, b).filter((d) => !isOff(d));
@@ -188,7 +188,7 @@ function renderBAbsen() {
   else {
     const lm = lateMin(v, id, t);
     b += `<div class="stampbox"><div class="stp ${stampNext === "in" ? "stamp" : ""}" style="--c:${lm ? "#F0A04B" : "#7FD3A8"}">Masuk<b>${esc(tIn(v))}</b></div>${tOut(v) ? `<div class="stp ${stampNext === "out" ? "stamp" : ""}" style="--c:#FFE2B8">Pulang<b>${esc(tOut(v))}</b></div>` : ""}</div>
-    <p class="calc">${lm ? `Telat ${lm} menit dari jam ${esc(startTime(id, t))}` : "Tepat waktu. Semangat!"}${v.geo?.dist != null ? ` · ${meters(v.geo.dist)} dari kedai` : ""}</p>${tOut(v) ? otPrompt(id, t, v, sh) : '<button class="punch out" id="pOut">Absen pulang</button>'}`;
+    <p class="calc">${lm ? `Telat ${lm} menit dari jam ${esc(startTime(id, t))}` : "Tepat waktu. Semangat!"}${v.geo?.dist != null ? ` · ${meters(v.geo.dist)} dari kedai` : ""}</p>${tOut(v) ? otPrompt(id, t) : '<button class="punch out" id="pOut">Absen pulang</button>'}`;
   }
   c.innerHTML = b; stampNext = "";
   const ym = ymOf(t), k = count(id, ym);
@@ -202,34 +202,31 @@ function renderBAbsen() {
   $("#bWaBar").hidden = !!wa;
   $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu supaya dapat pengingat list belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
   const o = otOf(id, ym);
-  $("#bOt").innerHTML = `<small>Lembur bulan ini</small><b>${rp(o.okRp)}<span>${jamTxt(o.okMin)}</span></b><span class="meta">${o.n ? `${o.n} menunggu persetujuan · ${jamTxt(o.waitMin)} (${rp(o.waitRp)})` : `Tarif ${rp(otRate())}/jam`}</span><button class="btn sm" id="bOtOpen">Lembur</button>`;
+  $("#bOt").innerHTML = `<small>Lembur bulan ini</small><b>${rp(o.okRp)}<span>${jamTxt(o.okMin)}</span></b><span class="meta">${o.n ? `${o.n} menunggu persetujuan · ${jamTxt(o.waitMin)} (${rp(o.waitRp)})` : `Tarif ${rp(otRate())}/jam`}</span><button class="btn sm pri" id="bOtNew">+ Lembur</button><button class="linkbtn" id="bOtOpen" style="grid-column:1;justify-self:start;font-size:12.5px;padding:2px 0">Riwayat lembur</button>`;
 }
-function otPrompt(id, t, v, sh) {
+function otPrompt(id, t) {
   const mine = Object.values(ot).filter((o) => o.uid === id && o.date === t && o.status !== "x" && o.status !== "no");
-  if (mine.length) return `<p class="calc">Lembur hari ini: ${mine.map((o) => jamTxt(+o.minutes) + (o.status === "wait" ? " (menunggu)" : " ✓")).join(", ")}</p>`;
-  const over = sh && sh !== "off" && tOut(v) ? mins(tOut(v)) - mins(sh.end) : 0;
-  return over >= 15 ? `<button class="punch out" id="pOt" style="min-height:52px;font-size:15px">Pulang ${jamTxt(over)} setelah shift · Ajukan lembur</button>` : `<button class="linkbtn" id="pOt" style="color:#FFE2B8">Ajukan lembur</button>`;
+  return mine.length ? `<p class="calc">Lembur hari ini: ${mine.map((o) => jamTxt(+o.minutes) + (o.status === "wait" ? " (menunggu)" : " ✓")).join(", ")}</p>` : "";
 }
-function openOt(prefill) {
+function openOt() {
   const id = user.uid, t = today(), y = addD(t, -1);
-  let m = prefill || 60;
-  const drawSum = () => { $("#otSum").innerHTML = `<span>${jamTxt(m)} × ${rp(otRate())}/jam</span><b>${rp(Math.round((m / 60) * otRate()))}</b>`; };
+  let h = 1;
+  const draw = () => { $("#otJ").textContent = h; $("#otPick").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.h === h)); $("#otSum").innerHTML = `<span>${h} jam × ${rp(otRate())}</span><b>${rp(h * otRate())}</b>`; };
   open(`<h2>Ajukan lembur</h2>
-  <div class="two"><label>Tanggal<select id="otD"><option value="${t}">Hari ini · ${short(t)}</option><option value="${y}">Kemarin · ${short(y)}</option></select></label><span></span></div>
-  <div><span class="calc">Lama lembur</span><div class="durpick" id="otPick">${[30, 60, 90, 120, 180, 240].map((x) => `<button data-m="${x}" aria-pressed="${x === m}">${jamTxt(x)}</button>`).join("")}</div></div>
-  <div class="two"><label>Jam<input id="otH" type="number" min="0" max="12" inputmode="numeric" value="${Math.floor(m / 60)}"></label><label>Menit<input id="otM" type="number" min="0" max="59" step="5" inputmode="numeric" value="${m % 60}"></label></div>
+  <label>Tanggal<select id="otD"><option value="${t}">Hari ini · ${short(t)}</option><option value="${y}">Kemarin · ${short(y)}</option></select></label>
+  <div><span class="calc">Berapa jam? (dihitung per jam penuh)</span><div class="durpick" id="otPick" style="margin-top:6px">${[1, 2, 3, 4, 5, 6].map((x) => `<button data-h="${x}">${x} jam</button>`).join("")}</div></div>
+  <div class="stepper"><button class="btn" id="otMin" aria-label="Kurangi 1 jam">−</button><span><b id="otJ">1</b> jam</span><button class="btn" id="otPlus" aria-label="Tambah 1 jam">+</button></div>
   <div class="otsum" id="otSum"></div>
   <label>Keterangan<input id="otN" placeholder="mis. bantu closing & stok opname"></label>
-  <p class="calc">Dihitung setelah disetujui head bar.</p>
+  <p class="calc">Masuk ke total lemburmu setelah disetujui head bar.</p>
   <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="otOk">Ajukan</button></div>`, () => {
-    const set = (x) => { m = Math.max(0, Math.min(720, x)); $("#otH").value = Math.floor(m / 60); $("#otM").value = m % 60; $("#otPick").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.m === m)); drawSum(); };
-    $("#otPick").onclick = (e) => { const b = e.target.closest("[data-m]"); if (b) set(+b.dataset.m); };
-    ["otH", "otM"].forEach((i) => $("#" + i).addEventListener("input", () => set((+$("#otH").value || 0) * 60 + (+$("#otM").value || 0))));
-    drawSum();
+    $("#otPick").onclick = (e) => { const b = e.target.closest("[data-h]"); if (b) { h = +b.dataset.h; draw(); } };
+    $("#otMin").onclick = () => { h = Math.max(1, h - 1); draw(); };
+    $("#otPlus").onclick = () => { h = Math.min(12, h + 1); draw(); };
+    draw();
     $("#otOk").onclick = async () => {
-      if (m < 15) { toast("Minimal 15 menit"); return; }
       $("#otOk").disabled = true;
-      try { await api.set("ot/" + newId(), { uid: id, date: $("#otD").value, ym: $("#otD").value.slice(0, 7), minutes: m, note: $("#otN").value.trim(), rate: otRate(), status: "wait", t: Date.now() }); close(); toast("Lembur diajukan ke head bar"); }
+      try { await api.set("ot/" + newId(), { uid: id, date: $("#otD").value, ym: $("#otD").value.slice(0, 7), minutes: h * 60, note: $("#otN").value.trim(), rate: otRate(), status: "wait", t: Date.now() }); close(); toast(`Lembur ${h} jam diajukan ke head bar`); }
       catch (e) { $("#otOk").disabled = false; fail(e); }
     };
   });
@@ -251,8 +248,8 @@ function openWa() {
 }
 document.addEventListener("click", (e) => {
   const id = e.target.closest("button")?.id;
-  if (id === "pOt") { const v = dayOf(user.uid, today()), sh = shiftOf(user.uid, today()), over = sh && sh !== "off" && tOut(v) ? mins(tOut(v)) - mins(sh.end) : 0; openOt(over >= 15 ? Math.round(over / 15) * 15 : 60); }
   if (id === "bOtOpen") openOtList();
+  if (id === "bOtNew") openOt();
   if (id === "bWaSet" || id === "bWaEdit") openWa();
 });
 
@@ -432,7 +429,7 @@ function renderHDash() {
   const al = [];
   for (const r of reqsOf().filter((r) => r.status === "wait")) { const n = workDays(r.from, r.to).length, cu = cuti(r.uid);
     al.push(["req", `${esc(nm(r.uid))} minta ${SL[r.type].toLowerCase()} ${n} hari`, `${r.from === r.to ? nice(r.from) : nice(r.from) + " – " + nice(r.to)}${r.note ? " · " + esc(r.note) : ""}${r.type === "C" ? ` · jatah ${cu.sisa} → ${cu.sisa - n}` : ""}`, `<button class="btn sm danger" data-no="${esc(r.id)}">Tolak</button><button class="btn sm pri" data-ok="${esc(r.id)}">Setujui</button>`]); }
-  for (const o of Object.values(ot).filter((o) => o.status === "wait").sort((a, b) => (a.t || 0) - (b.t || 0))) al.push(["ot", `${esc(nm(o.uid))} lembur ${jamTxt(+o.minutes)} · ${rp(otAmt(o))}`, `${short(o.date)}${o.note ? " · " + esc(o.note) : ""}${(() => { const v = dayOf(o.uid, o.date); return v && tOut(v) ? " · pulang " + esc(tOut(v)) : ""; })()}`, `<button class="btn sm danger" data-otno="${esc(o.id)}">Tolak</button><button class="btn sm pri" data-otok="${esc(o.id)}">Setujui</button>`]);
+  for (const o of Object.values(ot).filter((o) => o.status === "wait").sort((a, b) => (a.t || 0) - (b.t || 0))) al.push(["ot", `${esc(nm(o.uid))} lembur ${jamTxt(+o.minutes)} · ${rp(otAmt(o))}`, `${short(o.date)}${o.note ? " · " + esc(o.note) : ""}`, `<button class="btn sm danger" data-otno="${esc(o.id)}">Tolak</button><button class="btn sm pri" data-otok="${esc(o.id)}">Setujui</button>`]);
   for (const id of pendingStaff()) al.push(["staff", `${esc(nm(id))} mendaftar sebagai staf`, esc(people[id]?.email || ""), `<button class="btn sm danger" data-role="${esc(id)}|remove">Tolak</button><button class="btn sm pri" data-role="${esc(id)}|barista">Setujui</button>`]);
   for (const id of tm) { const s = shiftOf(id, t), v = dayOf(id, t); if (s && s !== "off" && !v) { const late = nowMin - mins(s.start); if (late > (+cfg.tol || 0) && nowMin < mins(s.end)) al.push(["noshow", `${esc(nm(id))} belum absen`, `Shift ${esc(s.name)} mulai ${esc(s.start)} · lewat ${durTxt(late)}`, `<button class="btn sm" data-cell="${esc(id)}|${t}">Tandai</button>`]); } }
   const y = addD(t, -1); for (const id of tm) { const v = dayOf(id, y); if (v?.s === "H" && tIn(v) && !tOut(v)) al.push(["noout", `${esc(nm(id))} lupa absen pulang`, `Kemarin, masuk ${esc(tIn(v))}`, `<button class="btn sm" data-cell="${esc(id)}|${y}">Isi jam</button>`]); }
@@ -467,7 +464,7 @@ function renderHDash() {
 function payrollCsv() {
   const ym = ymOf(today()), q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
   const out = [["Nama", "Email", "Hadir", "Telat (kali)", "Total telat (menit)", "Tepat waktu (%)", "Rata-rata datang vs jam shift", "Jam kerja", "Lembur (jam)", "Lembur (Rp)", "Izin", "Sakit", "Cuti", "Libur", "Alpa", "Sisa cuti"].join(",")];
-  for (const id of allTeam()) { const s = monthStats(id, ym); out.push([nm(id), people[id]?.email || "", s.H, s.T, s.tMin, s.ontime ?? "", s.avgIn, fmtH(s.work).replace(",", "."), (otOf(id, ym).okMin / 60).toFixed(2), otOf(id, ym).okRp, s.I, s.S, s.C, s.L, s.A, cuti(id).sisa].map(q).join(",")); }
+  for (const id of allTeam()) { const s = monthStats(id, ym); out.push([nm(id), people[id]?.email || "", s.H, s.T, s.tMin, s.ontime ?? "", s.avgIn, fmtH(s.work).replace(",", "."), otOf(id, ym).okMin / 60, otOf(id, ym).okRp, s.I, s.S, s.C, s.L, s.A, cuti(id).sisa].map(q).join(",")); }
   return out.join("\n");
 }
 $("#hExport").onclick = () => { download(`rekap-gaji-${ymOf(today())}.csv`, "﻿" + payrollCsv()); toast("Rekap bulan ini diunduh"); };
