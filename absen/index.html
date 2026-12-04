@@ -680,6 +680,10 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 .seg4 button.on[data-v=""]{background:#fff;color:var(--ink)}
 .seg4 button.on.p{background:#FCE9D2;color:#6B3E0C}.seg4 button.on.s{background:#D7E8E6;color:#123B39}.seg4 button.on.o{background:#E6E4DF;color:var(--ink)}
 .dayed .warn{font-size:12.5px;font-weight:700;color:var(--A)}
+
+.pkdays{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+.pkdays button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 0;font:inherit;font-size:12.5px;font-weight:800;color:var(--ink-2);cursor:pointer}
+.pkdays button.on{background:var(--sea-deep);border-color:var(--sea-deep);color:#fff}
 </style>
 </head>
 <body>
@@ -873,9 +877,10 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
   <div class="jtools"><button class="btn pri" id="jAuto">🎲 Acak adil</button><button class="btn" id="jImg">Bagikan gambar</button><button class="btn" id="jMore" aria-label="Lainnya">⋯</button></div><button id="jCopy" hidden></button><button id="jShare" hidden></button>
   <p class="calc" id="jSum" style="margin:2px 2px 10px"></p>
   <div class="card pnl" id="schedList"></div>
-  <div class="sec"><h2>Piket mingguan</h2></div>
+  <div class="sec"><h2>Piket mingguan</h2><button class="btn sm pri" id="pkAcak">🎲 Acak piket</button></div>
+  <p class="calc" id="pkInfo" style="margin:-4px 2px 10px"></p>
   <div class="card pnl"><div class="wkg pkg" id="pkTable"></div><div class="wkleg"><span>📋 Stock Opname</span><span>🧊 Bersihkan Freezer</span><span>🥤 Bersihkan Chiller/Showcase</span><span>📦 Bersihkan Storage/Property Cafe</span></div></div>
-  <p class="hint">Piket berulang tiap minggu sesuai hari. Barista yang kebagian akan dapat pop-up pengingat saat absen masuk.</p>
+  <p class="hint">Barista yang kebagian piket dapat pop-up pengingat saat absen masuk.</p>
   <p class="hint">Telat dihitung dari jam mulai shift pada hari itu (jam Sabtu & Minggu bisa berbeda). Jam shift diatur di Tim → Pengaturan.</p>
 </section>
 

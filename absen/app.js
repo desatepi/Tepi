@@ -105,7 +105,7 @@ const IC = { stok: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5
 const MENUS = { bar: [["babsen", "Absen", "absen"], ["bso", "Stok", "stok"], ["bbelanja", "Belanja", "belanja"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
 let menuHtml = "";
 // Menu Stok hanya untuk barista yang kebagian piket Stock Opname hari ini
-const canSo = () => role === "bar" && !!user && cfg.piket?.so?.[prs(today()).getDay()] === user.uid;
+const canSo = () => role === "bar" && !!user && pkWho("so", today()) === user.uid;
 const allowed = (v) => v !== "bso" || canSo();
 function renderMenu() {
   const m = (MENUS[role] || []).filter(([v]) => allowed(v)), pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
@@ -536,7 +536,9 @@ const PIKET = [
   { id: "chiller", name: "Bersihkan Chiller/Showcase", ic: "🥤" },
   { id: "storage", name: "Bersihkan Storage/Property Cafe", ic: "📦" }
 ];
-const pkWho = (task, d) => cfg.piket?.[task]?.[prs(d).getDay()] || "";
+// piket per minggu (hasil acak) mengalahkan piket tetap
+function pkWho(task, d) { const w = cfg.piketW?.[monday(d)]; return (w ? w[task]?.[prs(d).getDay()] : cfg.piket?.[task]?.[prs(d).getDay()]) || ""; }
+const pkSrc = (mon) => cfg.piketW?.[mon] ? "week" : "tetap";
 const pkDone = (task, d) => piket[d + "_" + task] || null;
 const myPiket = (uid, d) => PIKET.filter((p) => pkWho(p.id, d) === uid);
 const doneTxt = (x) => `Selesai ${hm(x.t || Date.now())}${x.uid && x.uid !== user?.uid ? " · " + esc(nm(x.uid)) : ""}`;
@@ -572,19 +574,73 @@ function renderHPiket() {
   $("#hPiket").innerHTML = `<h2>Piket hari ini <small>${n}/${PIKET.length} selesai · <a href="#hjadwal" class="linkbtn" style="padding:0">Atur</a></small></h2><div class="pkl">${PIKET.map((p) => pkRow(p, t, false)).join("")}</div>`;
 }
 function renderPkTable() {
-  const days = [1, 2, 3, 4, 5, 6, 0], t = prs(today()).getDay();
-  let g = "<div></div>" + days.map((d) => `<div class="hd ${d === t ? "now" : ""}">${HARI[d].slice(0, 3)}</div>`).join("");
+  const days = [1, 2, 3, 4, 5, 6, 0], t = today(), mon = jWeek, wk = pkSrc(mon) === "week", src = wk ? cfg.piketW[mon] : cfg.piket || {};
+  const dOf = (g) => addD(mon, g === 0 ? 6 : g - 1);
+  $("#pkInfo").innerHTML = wk ? `Piket khusus ${wkTitle(mon)} (hasil acak). <button class="linkbtn" id="pkBack" style="padding:0">Kembali ke piket tetap</button>` : "Piket tetap: berulang tiap minggu sesuai hari. Tekan Acak piket untuk membagi rata minggu ini sesuai jadwal.";
+  let g = "<div></div>" + days.map((d) => `<div class="hd ${dOf(d) === t ? "now" : ""}">${HARI[d].slice(0, 3)}</div>`).join("");
   for (const p of PIKET) {
     g += `<div class="nm" title="${esc(p.name)}"><span>${p.ic}</span><span>${esc(p.name)}</span></div>`;
-    g += days.map((d) => { const w = cfg.piket?.[p.id]?.[d] || ""; return w && (people[w] || (isInv(w) && inv[w.slice(4)])) ? `<button class="wkc s" style="--c:var(--sea)" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: ${esc(nm(w))}">${avatar(w, 1)}</button>` : `<button class="wkc" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: kosong">+</button>`; }).join("");
+    g += days.map((d) => { const w = src?.[p.id]?.[d] || ""; return w && (people[w] || (isInv(w) && inv[w.slice(4)])) ? `<button class="wkc s" style="--c:var(--sea)" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: ${esc(nm(w))}">${avatar(w, 1)}</button>` : `<button class="wkc" data-pkset="${p.id}|${d}" aria-label="${esc(p.name)} ${HARI[d]}: kosong">+</button>`; }).join("");
   }
   $("#pkTable").innerHTML = g;
 }
+document.addEventListener("click", (e) => {
+  if (e.target.id === "pkBack") { const w = { ...(cfg.piketW || {}) }; delete w[jWeek]; cfg.piketW = w; saveCfg(); toast("Kembali ke piket tetap"); }
+  if (e.target.id === "pkAcak") openPkAcak();
+});
+/* ---------- acak piket adil ---------- */
+// Tiap tugas dikerjakan di hari yang dipilih. Petugasnya hanya barista yang masuk hari itu (tidak libur),
+// dibagi rata jumlahnya per orang, dan sebisa mungkin satu orang maksimal satu piket per hari.
+const PK_DAYS0 = { so: [1], freezer: [2], chiller: [3, 6], storage: [4, 0] };
+function pkDays(task) { const c = cfg.piketDays?.[task]; if (Array.isArray(c) && c.length) return c; const t = Object.keys(cfg.piket?.[task] || {}).map(Number); return t.length ? t : PK_DAYS0[task]; }
+function genPiket(mon, ids) {
+  const rnd = (arr) => { const x = [...arr]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
+  const cnt = {}, perDay = {}; for (const id of ids) cnt[id] = 0;
+  const slots = rnd(PIKET.flatMap((p) => pkDays(p.id).map((g) => ({ task: p.id, g, d: addD(mon, g === 0 ? 6 : g - 1) }))));
+  // hari yang sedikit orang masuknya diisi duluan
+  const workers = (d) => ids.filter((id) => { const s = shiftOf(id, d); return s && s !== "off" && !(isInv(id) ? false : dayOf(id, d) && dayOf(id, d).s !== "H"); });
+  slots.sort((a, b) => workers(a.d).length - workers(b.d).length);
+  const out = {}, miss = [];
+  for (const s of slots) {
+    let cand = workers(s.d); if (!cand.length) cand = ids.filter((id) => shiftOf(id, s.d) !== "off");
+    if (!cand.length) { miss.push(s); continue; }
+    const pick = rnd(cand).sort((x, y) => ((perDay[s.d] || []).includes(x) - (perDay[s.d] || []).includes(y)) || cnt[x] - cnt[y])[0];
+    (out[s.task] = out[s.task] || {})[s.g] = pick; cnt[pick]++; (perDay[s.d] = perDay[s.d] || []).push(pick);
+  }
+  return { out, cnt, miss };
+}
+function applyPiket(mon, out) {
+  const w = { ...(cfg.piketW || {}), [mon]: out };
+  for (const k of Object.keys(w)) if (k < addD(monday(today()), -28)) delete w[k];
+  cfg.piketW = w; saveCfg();
+}
+function openPkAcak() {
+  const mon = jWeek, all = schedTeam(), ids0 = acakPick(all);
+  const days = [1, 2, 3, 4, 5, 6, 0], sel = Object.fromEntries(PIKET.map((p) => [p.id, new Set(pkDays(p.id))]));
+  const empty = !range(mon, addD(mon, 6)).some((d) => all.some((id) => sched[ymOf(d)]?.d?.[d]?.[id]));
+  open(`<h2>🎲 Acak piket adil</h2><p class="sub" style="margin-top:-8px">${wkTitle(mon)}</p>
+  <div class="rules"><div><b>Adil</b><span>jumlah piket dibagi rata per orang, hanya untuk yang masuk hari itu (tidak libur), maksimal 1 piket per hari kalau bisa</span></div></div>
+  ${empty ? '<p class="calc" style="color:var(--A)">Jadwal minggu ini masih kosong, acak jadwal dulu supaya piket tidak jatuh di hari libur.</p>' : ""}
+  <div style="display:grid;gap:10px">${PIKET.map((p) => `<div><b style="font-size:13.5px">${p.ic} ${esc(p.name)}</b><div class="pkdays" data-t="${p.id}">${days.map((g) => `<button type="button" class="${sel[p.id].has(g) ? "on" : ""}" data-g="${g}">${HARI[g].slice(0, 3)}</button>`).join("")}</div></div>`).join("")}</div>
+  <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="pkGo">Acak piket</button></div>`, () => {
+    pane.querySelectorAll(".pkdays").forEach((row) => { row.onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; const s = sel[row.dataset.t], g = +b.dataset.g; s.has(g) ? s.delete(g) : s.add(g); b.classList.toggle("on", s.has(g)); }; });
+    $("#pkGo").onclick = () => {
+      cfg.piketDays = Object.fromEntries(PIKET.map((p) => [p.id, [...sel[p.id]]]));
+      const r = genPiket(mon, ids0); applyPiket(mon, r.out);
+      open(`<h2>Piket teracak ✓</h2><p class="sub" style="margin-top:-8px">Jumlah piket per orang ${wkTitle(mon)}</p><div class="cug" style="grid-template-columns:minmax(0,1fr) 70px"><span></span><span>Piket</span>${ids0.map((id) => `<div class="cur"><span class="who">${avatar(id, 1)}<b>${esc(nm(id).split(" ")[0])}</b></span><span>${r.cnt[id]}</span></div>`).join("")}</div>${r.miss.length ? `<p class="calc" style="color:var(--A)">${r.miss.length} piket tidak terisi karena semua libur di hari itu.</p>` : ""}<div class="acts"><button class="btn" id="pkAgain">Acak ulang</button><button class="btn pri" data-close>Selesai</button></div>`, () => { $("#pkAgain").onclick = () => openPkAcak(); });
+    };
+  });
+}
 $("#pkTable").addEventListener("click", (e) => {
   const b = e.target.closest("[data-pkset]"); if (!b) return;
-  const [task, d] = b.dataset.pkset.split("|"), p = PIKET.find((x) => x.id === task), cur = cfg.piket?.[task]?.[d] || "";
-  const put = (v) => { cfg.piket = { ...(cfg.piket || {}) }; cfg.piket[task] = { ...(cfg.piket[task] || {}) }; if (v) cfg.piket[task][d] = v; else delete cfg.piket[task][d]; close(); saveCfg(); toast("Piket tersimpan"); };
-  open(`<h2>${p.ic} ${esc(p.name)}</h2><p class="sub" style="margin-top:-8px">Setiap hari ${HARI[+d]}</p><div class="shpick">${schedTeam().map((id) => `<button class="${cur === id ? "on" : ""}" data-v="${esc(id)}"><span style="--c:var(--sea)">${esc(nm(id))}</span></button>`).join("")}${cur ? '<button data-v=""><span style="--c:transparent">Kosongkan</span></button>' : ""}</div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
+  const [task, d] = b.dataset.pkset.split("|"), p = PIKET.find((x) => x.id === task), wk = pkSrc(jWeek) === "week";
+  const base = wk ? cfg.piketW[jWeek] : cfg.piket || {}, cur = base?.[task]?.[d] || "";
+  const put = (v) => {
+    const o = structuredClone(base || {}); o[task] = o[task] || {}; if (v) o[task][d] = v; else delete o[task][d];
+    if (wk) cfg.piketW = { ...(cfg.piketW || {}), [jWeek]: o }; else cfg.piket = o;
+    close(); saveCfg(); toast("Piket tersimpan");
+  };
+  open(`<h2>${p.ic} ${esc(p.name)}</h2><p class="sub" style="margin-top:-8px">${wk ? `${HARI[+d]}, ${nice(addD(jWeek, +d === 0 ? 6 : +d - 1))}` : `Setiap hari ${HARI[+d]}`}</p><div class="shpick">${schedTeam().map((id) => `<button class="${cur === id ? "on" : ""}" data-v="${esc(id)}"><span style="--c:var(--sea)">${esc(nm(id))}</span></button>`).join("")}${cur ? '<button data-v=""><span style="--c:transparent">Kosongkan</span></button>' : ""}</div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
     for (const x of document.querySelectorAll(".shpick [data-v]")) x.onclick = () => put(x.dataset.v);
   });
 });
@@ -678,7 +734,7 @@ function openSo(id) {
 }
 function renderHSo() {
   const all = Object.values(soM).sort((a, b) => (b.t || 0) - (a.t || 0)), s = all[0];
-  if (!s) { const w = cfg.piket?.so?.[prs(today()).getDay()]; $("#hSo").innerHTML = `<h2>Hasil stock opname</h2><div class="pki"><span class="ic">📋</span><span><b>Belum ada hasil</b><small>${w && people[w] ? `Petugas hari ini: ${esc(nm(w))}` : 'Atur petugas di <a href="#hjadwal" class="linkbtn" style="padding:0">Jadwal → Piket</a>'}</small></span></div>`; return; }
+  if (!s) { const w = pkWho("so", today()); $("#hSo").innerHTML = `<h2>Hasil stock opname</h2><div class="pki"><span class="ic">📋</span><span><b>Belum ada hasil</b><small>${w && people[w] ? `Petugas hari ini: ${esc(nm(w))}` : 'Atur petugas di <a href="#hjadwal" class="linkbtn" style="padding:0">Jadwal → Piket</a>'}</small></span></div>`; return; }
   const low = soLowOf(s);
   $("#hSo").innerHTML = `<h2>Hasil stock opname <small>${short(s.date)} · ${esc(nm(s.uid))}</small></h2>
   <div class="pki ${low.length ? "" : "done"}" style="cursor:pointer" data-sopen="${esc(s.id)}"><span class="ic">📋</span><span><b>${s.kind === "m" ? "Bulanan" : "Mingguan"} · ${Object.keys(s.items).length} barang</b><small>${low.length ? `<span style="color:var(--A)">${low.length} di bawah min stock</span>` : "Semua di atas minimum"}</small></span><span class="ok" style="color:var(--sea-deep)">Lihat ›</span></div>
@@ -1018,6 +1074,7 @@ function openAcak() {
   <div class="rules"><div><b>Senin–Kamis</b><span>1 orang pagi (sendiri), sisanya sore · libur digilir 1 hari per orang</span></div><div><b>Jumat–Minggu</b><span>Pagi & sore berdua-berdua · pasangan bergantian tiap minggu (minggu ini pagi → minggu depan sore)</span></div><div><b>Cuti/izin</b><span>yang sudah disetujui otomatis libur</span></div></div>
   <div><span class="calc">Ikut diacak</span><div class="shpick" id="acIds" style="margin-top:6px">${ids0.map((id) => `<button type="button" class="${sel.has(id) ? "on" : ""}" data-id="${esc(id)}"><span style="--c:${sel.has(id) ? "var(--sea)" : "var(--line)"}">${esc(nm(id))}</span><small>${esc(titleOf(id) || (isInv(id) ? inv[id.slice(4)]?.title || "" : ""))}</small></button>`).join("")}</div></div>
   <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Libur 1 hari per orang (Senin–Kamis)</span><input type="checkbox" id="acLib" ${cfg.acakLibur !== false ? "checked" : ""}></label>
+  <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Acak piket juga (sesuai jadwal baru)</span><input type="checkbox" id="acPk" ${cfg.acakPk !== false ? "checked" : ""}></label>
   <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Acak otomatis tiap minggu<br><small class="calc">Jadwal minggu depan dibuat sendiri mulai Kamis kalau masih kosong</small></span><input type="checkbox" id="acAuto" ${cfg.acakAuto !== false ? "checked" : ""}></label>
   ${filled ? '<p class="calc" style="color:var(--terra)">Jadwal minggu ini untuk barista terpilih akan ditimpa.</p>' : ""}
   <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="acGo">Acak sekarang</button></div>`, () => {
@@ -1028,6 +1085,7 @@ function openAcak() {
         const lib = $("#acLib").checked, g = genWeek(mon, ids, { libur: lib });
         cfg.acakIds = ids; cfg.acakLibur = lib; cfg.acakAuto = $("#acAuto").checked; saveCfg();
         await applyWeek(mon, g.plan);
+        if ($("#acPk")?.checked !== false) { cfg.acakPk = true; applyPiket(mon, genPiket(mon, ids).out); } else { cfg.acakPk = false; saveCfg(); }
         open(`<h2>Jadwal teracak ✓</h2><p class="sub" style="margin-top:-8px">Jumlah shift per orang minggu ini</p><div class="cug" style="grid-template-columns:minmax(0,1fr) 54px 54px 54px"><span></span><span>Pagi</span><span>Sore</span><span>Libur</span>${ids.map((id) => `<div class="cur"><span class="who">${avatar(id, 1)}<b>${esc(nm(id).split(" ")[0])}</b></span><span>${g.cnt[id].p}</span><span>${g.cnt[id].s}</span><span>${Object.values(g.plan).filter((m) => m[id] === "off").length}</span></div>`).join("")}</div><div class="acts"><button class="btn" id="acAgain">Acak ulang</button><button class="btn pri" data-close>Selesai</button></div>`, () => { $("#acAgain").onclick = () => openAcak(); });
       } catch (err) { fail(err); }
     };
@@ -1047,7 +1105,7 @@ function autoSched() {
     if (ids.length < 2) return;
     const any = range(mon, addD(mon, 6)).some((d) => all.some((id) => sched[ymOf(d)]?.d?.[d]?.[id]));
     if (any) return;
-    try { const g = genWeek(mon, ids, { libur: cfg.acakLibur !== false }); await applyWeek(mon, g.plan); toast(`Jadwal minggu depan (${short(mon)}) sudah diacak otomatis`); } catch (e) { console.error(e); }
+    try { const g = genWeek(mon, ids, { libur: cfg.acakLibur !== false }); await applyWeek(mon, g.plan); if (cfg.acakPk !== false) applyPiket(mon, genPiket(mon, ids).out); toast(`Jadwal minggu depan (${short(mon)}) sudah diacak otomatis`); } catch (e) { console.error(e); }
   }, 4000);
 }
 $("#jCopy").onclick = () => {
