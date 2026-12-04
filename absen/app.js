@@ -41,7 +41,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
-let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, mates = {}, bWk = null, sugg = null, cfg = structuredClone(DEF_CFG);
+let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, mates = {}, bWk = null, pay = {}, payYm = ymOf(today()), sugg = null, cfg = structuredClone(DEF_CFG);
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
@@ -208,7 +208,7 @@ function takeSelfie(host) {
 /* ================= BARISTA ================= */
 let stampNext = "";
 function renderBAbsen() {
-  renderBPiket();
+  renderBPiket(); renderBSlip(); renderBScore();
   const id = user.uid, t = today(), v = dayOf(id, t), c = $("#clock"), h = new Date().getHours(), sh = shiftOf(id, t);
   $("#greet").textContent = (h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam") + ", " + nm(id);
   const shTxt = sh === "off" ? "Jadwal: libur" : sh ? `Shift ${esc(sh.name)} · ${esc(sh.start)}–${esc(sh.end)}` : `Jam masuk ${esc(cfg.jam || "-")}`;
@@ -292,15 +292,15 @@ const sbLoad = () => { if (sbRows) return; try { sbRows = JSON.parse(localStorag
 const sbSave = () => { try { localStorage.setItem(SB_KEY(), JSON.stringify(sbRows)); } catch {} };
 // Bahan baku yang otomatis dikirim ke grup vendor (selain ini hanya ke head bar)
 const VENDOR = [
-  { name: "Pisang", unit: "ikat" }, { name: "Strawberry", unit: "pcs", alias: ["stroberi", "strawberi"] },
-  { name: "Jeruk Sitrus", unit: "kg", alias: ["jeruk citrus", "jeruk peras", "sitrus"] }, { name: "Jeruk Sunkist", unit: "pcs", alias: ["sunkist"] },
-  { name: "Lemon", unit: "kg" }, { name: "Trash Bag", unit: "pack", alias: ["trashbag"] },
-  { name: "Kresek Sampah uk 35", unit: "pack", alias: ["kresek sampah 35", "kresek 35"] }, { name: "Kresek Sampah uk 25", unit: "pack", alias: ["kresek sampah 25", "kresek 25"] },
-  { name: "Hydro Coco", unit: "pcs", alias: ["hydrococo"] }, { name: "Susu Kental Manis", unit: "kaleng", alias: ["skm"] },
-  { name: "Gula Pasir", unit: "kg", alias: ["gula"] }, { name: "Keju", unit: "pcs" },
+  { name: "Pisang", unit: "ikat", alias: ["pisang raja buluh", "pisang raja"] }, { name: "Strawberry", unit: "pcs", alias: ["stroberi", "strawberi"] },
+  { name: "Jeruk Sitrus", unit: "kg", alias: ["jeruk citrus", "jeruk peras", "sitrus"] }, { name: "Jeruk Sunkist", unit: "pcs", alias: ["sunkist", "jeruk sunkiss", "sunkiss"] },
+  { name: "Lemon", unit: "kg" }, { name: "Trash Bag", unit: "pack", alias: ["trashbag", "plastik sampah besar 60 x 100", "plastik sampah besar"] },
+  { name: "Kresek Sampah uk 35", unit: "pack", alias: ["kresek sampah 35", "kresek 35", "plastik sampah kuping uk35"] }, { name: "Kresek Sampah uk 25", unit: "pack", alias: ["kresek sampah 25", "kresek 25"] },
+  { name: "Hydro Coco", unit: "pcs", alias: ["hydrococo"] }, { name: "Susu Kental Manis", unit: "kaleng", alias: ["skm", "skm carnation"] },
+  { name: "Gula Pasir", unit: "kg", alias: ["gula"] }, { name: "Keju", unit: "pcs", alias: ["cheese chedar kraft", "keju kraft"] },
   { name: "Stick Ice Cream Panjang", unit: "pack", alias: ["stik ice cream panjang", "stick es krim panjang", "stik es krim panjang"] },
   { name: "Sendok Ice Cream Pendek", unit: "pack", alias: ["sendok es krim pendek"] },
-  { name: "Sunquick Lemon", unit: "pcs" }, { name: "Sunquick Jeruk", unit: "pcs", alias: ["sunquick orange"] }, { name: "Mangga", unit: "buah" }
+  { name: "Sunquick Lemon", unit: "pcs", alias: ["lemon sunquick"] }, { name: "Sunquick Jeruk", unit: "pcs", alias: ["sunquick orange"] }, { name: "Mangga", unit: "buah", alias: ["mangga harum manis"] }
 ];
 const vKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const vMatch = (n) => VENDOR.find((v) => [v.name, ...(v.alias || [])].some((x) => vKey(x) === vKey(n)));
@@ -370,12 +370,18 @@ $("#clock").addEventListener("click", (e) => { if (e.target.id === "pIn") punch(
 setInterval(() => { const t = $("#tick"); if (t) t.textContent = hm(Date.now()); }, 10000);
 
 async function punch(kind) {
-  const id = user.uid, t = today(), docId = id + "_" + t, needGeo = cfg.geoOn && cfg.loc, needPic = cfg.picOn;
+  const id = user.uid, t = today(), docId = id + "_" + t, needGeo = cfg.geoOn && cfg.loc, needPic = cfg.picOn, needQr = !!cfg.qrOn;
   open(`<h2>${kind === "in" ? "Absen masuk" : "Absen pulang"}</h2><div id="steps" style="display:grid;gap:8px"></div><div id="camHost" style="display:grid;gap:12px"></div><div class="acts"><button class="btn" data-close>Batal</button></div>`);
-  const steps = [needGeo && ["geo", "Cek lokasi di kedai"], needPic && ["pic", "Ambil selfie"], ["save", "Simpan absen"]].filter(Boolean);
+  const steps = [needQr && ["qr", "Scan QR di bar"], needGeo && ["geo", "Cek lokasi di kedai"], needPic && ["pic", "Ambil selfie"], ["save", "Simpan absen"]].filter(Boolean);
   const draw = (st) => { $("#steps").innerHTML = steps.map(([k, l]) => `<div class="step ${st[k] || ""}"><i>${st[k] === "ok" ? "✓" : st[k] === "bad" ? "!" : steps.findIndex((s) => s[0] === k) + 1}</i><span>${l}${st[k + "Msg"] ? `<br><small style="color:var(--mute);font-weight:500">${st[k + "Msg"]}</small>` : ""}</span></div>`).join(""); };
   const st = {}; draw(st);
-  let geo = null, pic = null;
+  let geo = null, pic = null, qr = null;
+  if (needQr) {
+    st.qr = "run"; st.qrMsg = "Arahkan kamera ke QR yang ditempel di bar"; draw(st);
+    qr = await scanQr($("#camHost"));
+    if (!qr) return;
+    st.qr = "ok"; st.qrMsg = ""; draw(st); $("#camHost").innerHTML = "";
+  }
   if (needGeo) {
     st.geo = "run"; st.geoMsg = "Mencari sinyal GPS…"; draw(st);
     try {
@@ -401,10 +407,47 @@ async function punch(kind) {
   }
   st.save = "run"; draw(st);
   try {
-    await api.punch(kind, geo, pic);
+    await api.punch(kind, geo, pic, qr);
     stampNext = kind; close(); toast(kind === "in" ? "Absen masuk tercatat " + hm(Date.now()) : "Absen pulang tercatat. Terima kasih!"); render();
     if (kind === "in") setTimeout(openPiketPop, 700);
   } catch (e) { st.save = "bad"; st.saveMsg = esc(e.message || e.code); draw(st); }
+}
+
+/* ---------- QR absen ---------- */
+const QR_PRE = "TEPI-ABSEN:";
+const loadJs = (src, name) => window[name] ? Promise.resolve(window[name]) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => res(window[name]); s.onerror = () => rej(new Error("Gagal memuat pemindai, cek internet")); document.head.append(s); });
+async function scanQr(host) {
+  host.innerHTML = `<div class="qrcam"><video playsinline muted></video><i></i></div><p class="calc" style="text-align:center;margin:0">Scan QR "Absen Tepi" yang ditempel di bar</p>`;
+  const v = host.querySelector("video"); let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); }
+  catch { host.innerHTML = '<p class="err">Kamera tidak bisa dibuka. Izinkan akses kamera lalu coba lagi.</p>'; return null; }
+  v.srcObject = stream; await v.play().catch(() => {});
+  const stop = () => stream.getTracks().forEach((t) => t.stop());
+  let det = null; try { if ("BarcodeDetector" in window) det = new BarcodeDetector({ formats: ["qr_code"] }); } catch {}
+  let jsQR = null; if (!det) { try { jsQR = await loadJs("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js", "jsQR"); } catch (e) { stop(); host.innerHTML = `<p class="err">${esc(e.message)}</p>`; return null; } }
+  const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
+  return await new Promise((resolve) => {
+    const tick = async () => {
+      if (sheet.hidden || !v.isConnected) { stop(); return resolve(null); }
+      try {
+        let txt = "";
+        if (det) { const r = await det.detect(v); txt = r[0]?.rawValue || ""; }
+        else if (v.videoWidth) { const w = 480, h = Math.round((v.videoHeight / v.videoWidth) * w); c.width = w; c.height = h; x.drawImage(v, 0, 0, w, h); txt = jsQR(x.getImageData(0, 0, w, h).data, w, h)?.data || ""; }
+        if (txt.startsWith(QR_PRE)) { stop(); try { navigator.vibrate?.(60); } catch {} return resolve(txt.slice(QR_PRE.length)); }
+      } catch {}
+      setTimeout(tick, 220);
+    };
+    tick();
+  });
+}
+async function openQrCard(rotate) {
+  let code; try { code = await api.qrGet(rotate); } catch (e) { fail(e); return; }
+  let q; try { q = await loadJs("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "qrcode"); } catch (e) { fail(e); return; }
+  const g = q(0, "M"); g.addData(QR_PRE + code); g.make(); const svg = g.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+  open(`<h2>QR absen kedai</h2><p class="sub" style="margin-top:-6px">Cetak lalu tempel di bar. Barista wajib scan ini saat absen${cfg.qrOn ? "" : " (aktifkan dulu \"Wajib scan QR\")"}.</p><div class="qrbox" id="qrPrint"><b>Absen Tepi</b><div class="qrsvg">${svg}</div><small>Scan dari menu Absen di aplikasi</small></div><div class="acts"><button class="btn" id="qrRot">Ganti kode</button><button class="btn" id="qrPrintBtn">Cetak</button><button class="btn pri" data-close>Tutup</button></div>`, () => {
+    $("#qrPrintBtn").onclick = () => { const w = window.open("", "_blank"); if (!w) { toast("Izinkan pop-up untuk mencetak"); return; } w.document.write(`<!doctype html><title>QR Absen Tepi</title><style>body{font-family:system-ui;display:grid;place-items:center;min-height:95vh;margin:0;text-align:center}svg{width:70vmin;height:70vmin}h1{font-size:34px;margin:0 0 10px}p{color:#555}</style><h1>Absen Tepi</h1>${svg}<p>Scan dari menu Absen di aplikasi Tepi Absen</p><script>onload=()=>print()<\/script>`); w.document.close(); };
+    $("#qrRot").onclick = () => open(`<h2>Ganti kode QR?</h2><p class="sub" style="margin-top:-6px">QR lama yang sudah dicetak tidak bisa dipakai lagi. Cetak dan tempel QR yang baru.</p><div class="acts"><button class="btn" id="qrNo">Batal</button><button class="btn danger" id="qrYes">Ganti kode</button></div>`, () => { $("#qrNo").onclick = () => openQrCard(false); $("#qrYes").onclick = () => openQrCard(true); });
+  });
 }
 
 /* cuti barista */
@@ -524,10 +567,8 @@ function renderHDash() {
     cols += `<div class="tcol ${d === t ? "today" : ""}" title="${short(d)}: ${on} tepat, ${lt} telat, ${off} izin/cuti/libur"><i style="height:${(on / n) * 100}%;background:var(--sea)"></i><i style="height:${(lt / n) * 100}%;background:var(--sun)"></i><i style="height:${(off / n) * 100}%;background:#CFC4B0"></i></div>`;
     const wd = prs(d).getDay(); labs += `<span class="${wd === 0 ? "we" : ""}">${HARI[wd][0]}<br>${+d.slice(8)}</span>`; }
   $("#hTrend").innerHTML = `<h2>Tren kehadiran <small>14 hari terakhir</small></h2><div class="trend">${cols}</div><div class="tlab">${labs}</div><div class="tleg" style="margin-top:10px"><span style="--c:var(--sea)">Tepat waktu</span><span style="--c:var(--sun)">Telat</span><span style="--c:#CFC4B0">Izin / sakit / cuti / libur</span></div>`;
-  // Rapor
-  const rows = allTeam().map((id) => ({ id, ...monthStats(id, ym), sisa: cuti(id).sisa })).sort((a, b) => (b.ontime ?? -1) - (a.ontime ?? -1) || b.H - a.H);
-  const [yy, mm] = ym.split("-").map(Number);
-  $("#hRank").innerHTML = `<h2>Rapor kedisiplinan <small>${BLN[mm - 1]} ${yy}</small></h2><div class="scroll"><table class="rank"><thead><tr><th>Barista</th><th>Hadir</th><th>Telat</th><th>Tepat waktu</th><th title="Rata-rata selisih jam datang dari jam mulai shift">Rata-rata datang</th><th>Jam kerja</th><th>Lembur</th><th>Izin/sakit</th><th>Sisa cuti</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td><span class="who">${i < 3 && r.ontime != null && r.H ? `<span class="medal">${i + 1}</span>` : ""}${avatar(r.id, 1)}<b>${esc(nm(r.id))}</b></span></td><td data-l="Hadir">${r.H}</td><td data-l="Telat">${r.T}${r.tMin ? ` <small style="color:var(--mute)">(${r.tMin}m)</small>` : ""}</td><td data-l="Tepat waktu"><span class="sc" style="--w:${r.ontime ?? 0}%;--c:${(r.ontime ?? 0) >= 90 ? "var(--H)" : (r.ontime ?? 0) >= 75 ? "var(--sun)" : "var(--A)"}"><i></i>${r.ontime ?? "-"}${r.ontime != null ? "%" : ""}</span></td><td data-l="Rata-rata datang" style="${String(r.avgIn).startsWith("+") ? "color:var(--terra);font-weight:800" : ""}">${r.avgIn}</td><td data-l="Jam kerja">${fmtH(r.work)} j</td><td data-l="Lembur">${(() => { const o = otOf(r.id, ym); return o.okMin ? `${jamTxt(o.okMin)} <small style="color:var(--mute)">${rp(o.okRp)}</small>` : "-"; })()}</td><td data-l="Izin/sakit">${r.I + r.S}</td><td data-l="Sisa cuti" style="${r.sisa < 0 ? "color:var(--A);font-weight:800" : ""}">${r.sisa}</td></tr>`).join("")}</tbody></table></div>`;
+  // Rapor & Barista of the Month
+  renderRapor(ym);
 }
 /* ================= piket ================= */
 const PIKET = [
@@ -705,7 +746,13 @@ $("#soSend").onclick = () => {
       if (!pkDone("so", today())) api.set("piket/" + today() + "_so", { date: today(), ym: ymOf(today()), task: "so", uid: user.uid, t: Date.now() }).then(() => { piket[today() + "_so"] = { id: today() + "_so", date: today(), task: "so", uid: user.uid, t: Date.now() }; render(); }).catch(() => {});
       const low = soLowOf(soM[id]);
       soD = { kind: soD.kind, v: {} }; soSave(); $("#soNote").value = "";
-      open(`<div style="display:grid;gap:12px"><div class="pkem" style="font-size:40px;text-align:center">✅</div><h2 style="text-align:center;margin:0">Stock opname terkirim</h2><p class="sub" style="text-align:center;margin:-6px 0 0">${n} barang tercatat${miss ? ` · ${miss} dilewati` : ""}. Piket Stock Opname otomatis selesai.</p>${low.length ? `<p style="margin:4px 0 0;font-weight:800;color:var(--A)">${low.length} barang di bawah min stock</p><table class="sotab"><tbody>${low.map((i) => `<tr class="low"><td>${esc(i.name)}</td><td class="n">${soNumTxt(items[i.name])} ${esc(i.unit)}</td><td class="n" style="color:var(--mute)">min ${esc(i.min)}</td></tr>`).join("")}</tbody></table>` : '<p class="calc" style="text-align:center">Semua stok di atas batas minimum 👍</p>'}<div class="acts"><button class="btn pri" data-close style="flex:1">Oke</button></div></div>`);
+      // barang menipis langsung masuk list belanja besok (bahan baku vendor otomatis ke grup)
+      let buy = null;
+      if (low.length && cfg.soToBuy !== false) {
+        const it = low.map((i) => { const m = String(i.moq || "").replace(",", ".").match(/^([\d.]+)\s*([a-z]*)/i); if (m && +m[1] > 0) return { name: i.name, qty: +m[1], unit: m[2] || i.unit, note: "" }; const mx = soNum(i.max, i.unit); return { name: i.name, qty: mx != null ? Math.max(0, Math.round((mx - items[i.name]) * 100) / 100) : 0, unit: i.unit, note: "isi sampai max" }; });
+        buy = await api.fn("shop_submit", { items: it, note: "Otomatis dari stock opname " + short(today()), date: addD(today(), 1) }).catch((e) => ({ err: e.message }));
+      }
+      open(`<div style="display:grid;gap:12px"><div class="pkem" style="font-size:40px;text-align:center">✅</div><h2 style="text-align:center;margin:0">Stock opname terkirim</h2><p class="sub" style="text-align:center;margin:-6px 0 0">${n} barang tercatat${miss ? ` · ${miss} dilewati` : ""}. Piket Stock Opname otomatis selesai.</p>${buy ? `<p class="calc" style="text-align:center;margin:0;color:${buy.err ? "var(--A)" : "var(--H)"}">${buy.err ? "Gagal masuk list belanja: " + esc(buy.err) : `🛒 ${low.length} barang menipis masuk list belanja ${short(buy.date || addD(today(), 1))}${buy.nVendor ? ` · ${buy.nVendor} bahan baku terkirim ke grup vendor` : ""}`}</p>` : ""}${low.length ? `<p style="margin:4px 0 0;font-weight:800;color:var(--A)">${low.length} barang di bawah min stock</p><table class="sotab"><tbody>${low.map((i) => `<tr class="low"><td>${esc(i.name)}</td><td class="n">${soNumTxt(items[i.name])} ${esc(i.unit)}</td><td class="n" style="color:var(--mute)">min ${esc(i.min)}</td></tr>`).join("")}</tbody></table>` : '<p class="calc" style="text-align:center">Semua stok di atas batas minimum 👍</p>'}<div class="acts"><button class="btn pri" data-close style="flex:1">Oke</button></div></div>`);
       render();
     } catch (e) { fail(e); }
     b.disabled = false; render();
@@ -794,6 +841,17 @@ function renderHWeek() {
   $("#hWeek").innerHTML = weekHead(dWeek, dWeek === monday(today()), "wk") +
     (tm.length ? weekHtml(dWeek, tm, true) + `<div class="wkf"><button class="btn sm" data-wkshare="${dWeek}">${SHARE_IC} Bagikan gambar</button><a class="btn sm" href="#hjadwal" id="wkEdit">Atur & acak</a></div>` : '<p class="calc">Belum ada barista.</p>');
 }
+function renderBScore() {
+  const el = $("#bScore"); if (!el) return; const r = scoreOf(user.uid, ymOf(today()));
+  el.hidden = r.score == null; if (r.score == null) return;
+  el.innerHTML = `<div class="otl" style="display:grid;gap:1px"><small style="font-size:11.5px;font-weight:800;color:var(--ink-2)">Skor kedisiplinan ${ymTxt(ymOf(today()))}</small><b style="font-family:var(--display);font-weight:500;font-size:22px">${r.score}<span style="font-family:var(--body);font-size:12.5px;font-weight:700;color:var(--mute);margin-left:6px">tepat waktu ${r.ontime ?? "-"}% · piket ${r.pkD}/${r.pkN}</span></b></div><span style="font-size:26px">${r.score >= 90 ? "🏆" : r.score >= 75 ? "👍" : "💪"}</span>`;
+}
+function renderBSlip() {
+  const mine = Object.values(pay).filter((p) => p.uid === user.uid).sort((a, b) => (a.ym < b.ym ? 1 : -1))[0], el = $("#bSlip");
+  if (!el) return; el.hidden = !mine; if (!mine) return;
+  el.innerHTML = `<button class="otl" data-myslip="${mine.ym}" style="display:grid;gap:1px;text-align:left;background:none;border:0;padding:0;width:100%"><small style="font-size:11.5px;font-weight:800;color:var(--ink-2)">Slip gaji ${ymTxt(mine.ym)}</small><b style="font-family:var(--display);font-weight:500;font-size:22px">${rpN(slipOf(user.uid, mine.ym).total)}</b></button><button class="btn sm" data-myslip="${mine.ym}">Lihat</button>`;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-myslip]"); if (b) openSlip(user.uid, b.dataset.myslip, false); });
 function renderBWeek() {
   const m0 = monday(today()), w = bWk || m0, tm = schedTeam();
   $("#bWeekCard").innerHTML = weekHead(w, w === m0, "bw") + (tm.length ? weekHtml(w, tm, false) : '<p class="calc">Jadwal belum tersedia.</p>') + `<div class="wkf"><button class="btn sm" data-wkshare="${w}">${SHARE_IC} Bagikan gambar</button><button class="linkbtn" id="bHistOpen">Riwayat absen</button></div>`;
@@ -861,13 +919,135 @@ $("#hWeek").addEventListener("click", (e) => {
   if (id === "wkPrev") dWeek = addD(dWeek, -7); else if (id === "wkNext") dWeek = addD(dWeek, 7); else if (id === "wkNow") dWeek = monday(today()); else if (id === "wkEdit") { jWeek = dWeek; return; } else return;
   syncSubs(); render();
 });
+/* ================= rapor & barista of the month ================= */
+// Skor 0–100: tepat waktu 50%, kehadiran (tidak alpa) 30%, piket selesai 20%. Komponen tanpa data tidak dihitung.
+function scoreOf(id, ym) {
+  const st = monthStats(id, ym), alpa = st.A + missDays(id, ym), t = today();
+  let pkN = 0, pkD = 0;
+  for (const p of PIKET) for (const d of range(ym + "-01", monthEnd(ym))) { if (d > t) break; if (pkWho(p.id, d) === id) { pkN++; if (pkDone(p.id, d)) pkD++; } }
+  const parts = [[st.H ? (st.H - st.T) / st.H : null, 50], [st.H + alpa ? st.H / (st.H + alpa) : null, 30], [pkN ? pkD / pkN : null, 20]].filter(([v]) => v != null);
+  const w = parts.reduce((s, [, k]) => s + k, 0), score = w ? Math.round(parts.reduce((s, [v, k]) => s + v * k, 0) / w * 100) : null;
+  return { id, score, H: st.H, T: st.T, alpa, pkN, pkD, ontime: st.H ? Math.round(((st.H - st.T) / st.H) * 100) : null };
+}
+function monthEnd(ym) { return fmt(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0)); }
+function raporRows(ym) { return allTeam().map((id) => scoreOf(id, ym)).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.H - a.H); }
+function renderRapor(ym) {
+  const rows = raporRows(ym), top = rows.find((r) => r.score != null && r.H > 0);
+  $("#hRank").innerHTML = `<h2>Rapor & Barista of the Month <small>${ymTxt(ym)}</small></h2>
+  ${top ? `<div class="botm"><span class="crown">🏆</span>${avatar(top.id)}<div><small>Barista of the Month (sementara)</small><b>${esc(nm(top.id))}</b><span>Skor ${top.score} · tepat waktu ${top.ontime ?? "-"}% · piket ${top.pkD}/${top.pkN}</span></div></div>` : '<p class="calc">Skor muncul setelah ada absen bulan ini.</p>'}
+  <div class="rlist">${rows.map((r, i) => `<div class="rrow"><span class="rk">${r.score != null ? i + 1 : "–"}</span>${avatar(r.id, 1)}<span class="rn"><b>${esc(nm(r.id).split(" ").slice(0, 2).join(" "))}</b><small>hadir ${r.H} · telat ${r.T}${r.alpa ? ` · <span style="color:var(--A)">alpa ${r.alpa}</span>` : ""} · piket ${r.pkD}/${r.pkN}</small></span><span class="rs"><i style="width:${r.score ?? 0}%"></i></span><b class="rv">${r.score ?? "–"}</b></div>`).join("")}</div>
+  <div class="wkf"><span class="calc">Tepat waktu 50% · hadir 30% · piket 20%</span><button class="btn sm" id="rpShare">${SHARE_IC} Bagikan</button></div>`;
+}
+document.addEventListener("click", (e) => { if (e.target.closest("#rpShare")) shareRapor(ymOf(today())); });
+async function shareRapor(ym) {
+  try { await document.fonts.ready; } catch {}
+  const rows = raporRows(ym).filter((r) => r.score != null), top = rows[0];
+  if (!top) { toast("Belum ada skor bulan ini"); return; }
+  const W = 1080, H = 640 + rows.length * 96 + 80, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  x.fillStyle = "#F3EEE5"; x.fillRect(0, 0, W, H); x.fillStyle = "#0F2B2D"; x.fillRect(0, 0, W, 520);
+  x.fillStyle = "#F0A04B"; x.font = "italic 500 60px Fraunces, Georgia, serif"; x.fillText("Tepi", 56, 100);
+  x.fillStyle = "#fff"; x.font = "800 24px Figtree, sans-serif"; x.fillText("BARISTA OF THE MONTH · " + ymTxt(ym).toUpperCase(), 56, 150);
+  x.font = "120px serif"; x.textAlign = "center"; x.fillText("🏆", W / 2, 300);
+  x.font = "500 64px Fraunces, Georgia, serif"; x.fillText(nm(top.id), W / 2, 400);
+  x.fillStyle = "#F0A04B"; x.font = "800 30px Figtree, sans-serif"; x.fillText(`Skor ${top.score} · tepat waktu ${top.ontime ?? "-"}% · piket ${top.pkD}/${top.pkN}`, W / 2, 458); x.textAlign = "left";
+  let y = 600; x.fillStyle = "#4A5553"; x.font = "800 24px Figtree, sans-serif"; x.fillText("PERINGKAT", 56, y - 24);
+  rows.forEach((r, i) => {
+    x.fillStyle = "#fff"; x.beginPath(); x.roundRect(40, y, W - 80, 80, 18); x.fill();
+    x.fillStyle = i === 0 ? "#B9502D" : "#8A928F"; x.font = "800 32px Figtree, sans-serif"; x.fillText(String(i + 1), 72, y + 52);
+    x.fillStyle = "#1B2524"; x.font = "700 32px Figtree, sans-serif"; x.fillText(nm(r.id).split(" ").slice(0, 2).join(" "), 130, y + 52);
+    x.fillStyle = "#E7E0D4"; x.fillRect(600, y + 34, 300, 14); x.fillStyle = "#1F5C5A"; x.fillRect(600, y + 34, 3 * r.score, 14);
+    x.fillStyle = "#1B2524"; x.font = "800 32px Figtree, sans-serif"; x.textAlign = "right"; x.fillText(String(r.score), W - 72, y + 52); x.textAlign = "left";
+    y += 96;
+  });
+  x.fillStyle = "#8A928F"; x.font = "600 22px Figtree, sans-serif"; x.fillText("Skor: tepat waktu 50% · hadir 30% · piket 20% — Tepi Absen", 56, H - 36);
+  const blob = await new Promise((r) => c.toBlob(r, "image/png")), file = new File([blob], `barista-of-the-month-${ym}.png`, { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: "Barista of the Month " + ymTxt(ym) }); } catch (e) { if (e?.name !== "AbortError") fail(e); } return; }
+  const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); toast("Gambar rapor tersimpan");
+}
 function payrollCsv() {
   const ym = ymOf(today()), q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
   const out = [["Nama", "Email", "Hadir", "Telat (kali)", "Total telat (menit)", "Tepat waktu (%)", "Rata-rata datang vs jam shift", "Jam kerja", "Lembur (jam)", "Lembur (Rp)", "Izin", "Sakit", "Cuti", "Libur", "Alpa", "Sisa cuti"].join(",")];
   for (const id of allTeam()) { const s = monthStats(id, ym); out.push([nm(id), people[id]?.email || "", s.H, s.T, s.tMin, s.ontime ?? "", s.avgIn, fmtH(s.work).replace(",", "."), otOf(id, ym).okMin / 60, otOf(id, ym).okRp, s.I, s.S, s.C, s.L, s.A, cuti(id).sisa].map(q).join(",")); }
   return out.join("\n");
 }
-$("#hExport").onclick = () => { download(`rekap-gaji-${ymOf(today())}.csv`, "﻿" + payrollCsv()); toast("Rekap bulan ini diunduh"); };
+$("#hExport").onclick = () => openPayroll();
+/* ================= rekap & slip gaji ================= */
+const rpN = (n) => "Rp " + Math.round(+n || 0).toLocaleString("id-ID");
+const payOf = (id, ym) => pay[ym + "_" + id] || null;
+const lastBase = (id, ym) => { const l = Object.values(pay).filter((p) => p.uid === id && p.ym < ym && p.base).sort((a, b) => (a.ym < b.ym ? 1 : -1))[0]; return l ? l.base : 0; };
+function missDays(id, ym) {
+  let n = 0; const t = today();
+  for (const [d, m] of Object.entries(sched[ym]?.d || {})) { const s = m[id]; if (!s || s === "off" || d >= t || isOff(d)) continue; if (!dayOf(id, d)) n++; }
+  return n;
+}
+function slipOf(id, ym) {
+  const p = payOf(id, ym) || {}, st = monthStats(id, ym), o = otOf(id, ym), alpa = st.A + missDays(id, ym);
+  const base = p.base ?? lastBase(id, ym), lateCut = st.T * (+cfg.latePenalty || 0), alpaCut = alpa * (+cfg.alpaPenalty || 0);
+  const total = (+base || 0) + o.okRp + (+p.bonus || 0) - lateCut - alpaCut - (+p.cut || 0);
+  return { id, ym, base: +base || 0, ot: o.okRp, otMin: o.okMin, bonus: +p.bonus || 0, cut: +p.cut || 0, note: p.note || "", H: st.H, T: st.T, alpa, lateCut, alpaCut, total, saved: !!payOf(id, ym) };
+}
+const ymTxt = (ym) => `${BLN[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
+function openPayroll() {
+  const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), sum = rows.reduce((s, r) => s + r.total, 0);
+  open(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;margin-right:auto">Rekap gaji</h2><button class="nav" id="pyPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="pyNext" aria-label="Bulan berikutnya">›</button></div>
+  <p class="sub" style="margin-top:-6px">${ymTxt(payYm)} · total ${rpN(sum)}</p>
+  <div class="mlist" style="padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden">${rows.length ? rows.map((r) => `<button class="mrow" data-slip="${esc(r.id)}">${avatar(r.id)}<span><b>${esc(nm(r.id))}</b><small>${r.base ? `Pokok ${rpN(r.base)}` : '<span style="color:var(--terra)">Gaji pokok belum diisi</span>'}${r.ot ? ` · lembur ${rpN(r.ot)}` : ""}${r.lateCut + r.alpaCut + r.cut ? ` · potongan ${rpN(r.lateCut + r.alpaCut + r.cut)}` : ""}</small></span><span class="q" style="font-size:15px">${rpN(r.total)}</span></button>`).join("") : '<p class="calc" style="padding:14px">Belum ada barista.</p>'}</div>
+  <div class="srow" style="padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Potongan per telat<span class="unit">Rp <input type="number" min="0" step="1000" id="pyLate" value="${+cfg.latePenalty || 0}" inputmode="numeric"></span></label><label>Potongan per alpa<span class="unit">Rp <input type="number" min="0" step="5000" id="pyAlpa" value="${+cfg.alpaPenalty || 0}" inputmode="numeric"></span></label></div>
+  <div class="acts"><button class="btn" id="pyCsv">Unduh CSV</button><button class="btn pri" data-close>Tutup</button></div>`, () => {
+    $("#pyPrev").onclick = () => { payYm = prevYm(payYm); syncSubs(); setTimeout(openPayroll, 400); };
+    $("#pyNext").onclick = () => { payYm = shiftYm(payYm, 1); syncSubs(); setTimeout(openPayroll, 400); };
+    $("#pyLate").onchange = (e) => { cfg.latePenalty = Math.max(0, Math.round(+e.target.value || 0)); saveCfg(); openPayroll(); };
+    $("#pyAlpa").onchange = (e) => { cfg.alpaPenalty = Math.max(0, Math.round(+e.target.value || 0)); saveCfg(); openPayroll(); };
+    $("#pyCsv").onclick = () => { download(`rekap-gaji-${payYm}.csv`, "\ufeff" + payCsv(payYm)); toast("Rekap gaji diunduh"); };
+    pane.querySelectorAll("[data-slip]").forEach((b) => (b.onclick = () => openSlip(b.dataset.slip, payYm, true)));
+  });
+}
+function payCsv(ym) {
+  const q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const out = [["Bulan", "Nama", "Hadir", "Telat", "Alpa", "Gaji pokok", "Lembur (jam)", "Lembur (Rp)", "Bonus", "Potongan telat", "Potongan alpa", "Potongan lain", "Total", "Catatan"].join(",")];
+  for (const id of allTeam()) { const s = slipOf(id, ym); out.push([ym, nm(id), s.H, s.T, s.alpa, s.base, s.otMin / 60, s.ot, s.bonus, s.lateCut, s.alpaCut, s.cut, s.total, s.note].map(q).join(",")); }
+  return out.join("\n");
+}
+function slipText(s) {
+  return `*Slip gaji Tepi Pangandaran*\n${nm(s.id)} · ${ymTxt(s.ym)}\n\nGaji pokok: ${rpN(s.base)}\nLembur (${s.otMin / 60} jam): ${rpN(s.ot)}${s.bonus ? `\nBonus: ${rpN(s.bonus)}` : ""}${s.lateCut ? `\nPotongan telat (${s.T}x): -${rpN(s.lateCut)}` : ""}${s.alpaCut ? `\nPotongan alpa (${s.alpa} hari): -${rpN(s.alpaCut)}` : ""}${s.cut ? `\nPotongan lain: -${rpN(s.cut)}` : ""}\n\n*Total diterima: ${rpN(s.total)}*${s.note ? `\n\nCatatan: ${s.note}` : ""}\n\nHadir ${s.H} hari · telat ${s.T}x`;
+}
+function slipHtml(s) {
+  const r = (l, v, cls = "") => `<div class="slr ${cls}"><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="slip"><div class="slh"><b>Tepi</b><span>Slip gaji · ${ymTxt(s.ym)}</span></div><div class="sln">${esc(nm(s.id))}<small>${esc(titleOf(s.id) || "Barista")} · hadir ${s.H} hari · telat ${s.T}x${s.alpa ? ` · alpa ${s.alpa}` : ""}</small></div>
+  ${r("Gaji pokok", rpN(s.base))}${r(`Lembur (${s.otMin / 60} jam)`, rpN(s.ot))}${s.bonus ? r("Bonus", rpN(s.bonus)) : ""}${s.lateCut ? r(`Potongan telat (${s.T}x)`, "−" + rpN(s.lateCut), "neg") : ""}${s.alpaCut ? r(`Potongan alpa (${s.alpa} hari)`, "−" + rpN(s.alpaCut), "neg") : ""}${s.cut ? r("Potongan lain", "−" + rpN(s.cut), "neg") : ""}
+  <div class="slr tot"><span>Total diterima</span><b>${rpN(s.total)}</b></div>${s.note ? `<p class="calc" style="margin:8px 0 0">Catatan: ${esc(s.note)}</p>` : ""}</div>`;
+}
+function openSlip(id, ym, edit) {
+  const s = slipOf(id, ym);
+  open(`<h2 style="margin-bottom:0">Slip gaji</h2>${slipHtml(s)}
+  ${edit ? `<div class="two"><label>Gaji pokok<input type="number" min="0" step="50000" id="slB" value="${s.base || ""}" inputmode="numeric" placeholder="0"></label><label>Bonus<input type="number" min="0" step="10000" id="slBo" value="${s.bonus || ""}" inputmode="numeric" placeholder="0"></label></div>
+  <div class="two"><label>Potongan lain<input type="number" min="0" step="10000" id="slC" value="${s.cut || ""}" inputmode="numeric" placeholder="0"></label><label>Catatan<input id="slN" maxlength="300" value="${esc(s.note)}" placeholder="opsional"></label></div>` : ""}
+  <div class="acts">${edit ? '<button class="btn" id="slBack">‹ Rekap</button><button class="btn" id="slWa">Kirim WA</button>' : ""}<button class="btn" id="slImg">Bagikan</button>${edit ? '<button class="btn pri" id="slSave">Simpan</button>' : '<button class="btn pri" data-close>Tutup</button>'}</div>`, () => {
+    if (edit) {
+      const save = async (quiet) => { const d = { base: +$("#slB").value || 0, bonus: +$("#slBo").value || 0, cut: +$("#slC").value || 0, note: $("#slN").value.trim() }; pay[ym + "_" + id] = { id: ym + "_" + id, ym, uid: id, ...d }; try { await api.set("pay/" + ym + "_" + id, { ...d, ym, uid: id }); if (!quiet) toast("Slip tersimpan"); } catch (e) { fail(e); } };
+      $("#slSave").onclick = async () => { await save(); openSlip(id, ym, true); };
+      $("#slBack").onclick = () => openPayroll();
+      $("#slWa").onclick = async () => { await save(true); const w = waMap[id]?.wa; const u = `https://wa.me/${w || ""}?text=${encodeURIComponent(slipText(slipOf(id, ym)))}`; window.open(u, "_blank"); };
+    }
+    $("#slImg").onclick = () => shareSlip(slipOf(id, ym));
+  });
+}
+async function shareSlip(s) {
+  try { await document.fonts.ready; } catch {}
+  const lines = [["Gaji pokok", rpN(s.base)], [`Lembur (${s.otMin / 60} jam)`, rpN(s.ot)], ...(s.bonus ? [["Bonus", rpN(s.bonus)]] : []), ...(s.lateCut ? [[`Potongan telat (${s.T}x)`, "−" + rpN(s.lateCut)]] : []), ...(s.alpaCut ? [[`Potongan alpa (${s.alpa} hari)`, "−" + rpN(s.alpaCut)]] : []), ...(s.cut ? [["Potongan lain", "−" + rpN(s.cut)]] : [])];
+  const W = 900, H = 420 + lines.length * 64 + 140, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  x.fillStyle = "#F3EEE5"; x.fillRect(0, 0, W, H); x.fillStyle = "#0F2B2D"; x.fillRect(0, 0, W, 170);
+  x.fillStyle = "#F0A04B"; x.font = "italic 500 58px Fraunces, Georgia, serif"; x.fillText("Tepi", 56, 96);
+  x.fillStyle = "#fff"; x.font = "800 24px Figtree, sans-serif"; x.fillText("SLIP GAJI · " + ymTxt(s.ym).toUpperCase(), 56, 138);
+  x.fillStyle = "#1B2524"; x.font = "500 44px Fraunces, Georgia, serif"; x.fillText(nm(s.id), 56, 250);
+  x.fillStyle = "#8A928F"; x.font = "600 24px Figtree, sans-serif"; x.fillText(`Hadir ${s.H} hari · telat ${s.T}x${s.alpa ? ` · alpa ${s.alpa}` : ""}`, 56, 292);
+  let y = 360;
+  for (const [l, v] of lines) { x.fillStyle = "#4A5553"; x.font = "600 28px Figtree, sans-serif"; x.fillText(l, 56, y); x.textAlign = "right"; x.fillStyle = v.startsWith("−") ? "#B33A2E" : "#1B2524"; x.font = "800 28px Figtree, sans-serif"; x.fillText(v, W - 56, y); x.textAlign = "left"; x.fillStyle = "#E7E0D4"; x.fillRect(56, y + 22, W - 112, 2); y += 64; }
+  x.fillStyle = "#0F2B2D"; x.beginPath(); x.roundRect(40, y, W - 80, 96, 20); x.fill(); x.fillStyle = "#fff"; x.font = "700 28px Figtree, sans-serif"; x.fillText("Total diterima", 72, y + 58); x.textAlign = "right"; x.font = "800 36px Figtree, sans-serif"; x.fillText(rpN(s.total), W - 72, y + 60); x.textAlign = "left";
+  const blob = await new Promise((r) => c.toBlob(r, "image/png")), name = `slip-${nm(s.id).split(" ")[0].toLowerCase()}-${s.ym}.png`, file = new File([blob], name, { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: "Slip gaji " + ymTxt(s.ym) }); } catch (e) { if (e?.name !== "AbortError") fail(e); } return; }
+  const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); toast("Slip tersimpan sebagai gambar");
+}
 $("#hAct").addEventListener("click", (e) => {
   const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]"), rl = e.target.closest("[data-role]"), c = e.target.closest("[data-cell]");
   if (ok) decide(ok.dataset.ok, "ok"); if (no) decide(no.dataset.no, "no");
@@ -1216,10 +1396,12 @@ function renderHTim() {
   if (document.activeElement !== $("#cfgJam")) $("#cfgJam").value = cfg.jam || "";
   if (document.activeElement !== $("#cfgTol")) $("#cfgTol").value = cfg.tol ?? 5;
   if (document.activeElement !== $("#cfgRad")) $("#cfgRad").value = cfg.rad || 100;
-  $("#cfgGeoOn").checked = !!cfg.geoOn; $("#cfgPicOn").checked = !!cfg.picOn;
+  $("#cfgGeoOn").checked = !!cfg.geoOn; $("#cfgPicOn").checked = !!cfg.picOn; $("#cfgQrOn").checked = !!cfg.qrOn;
   if (document.activeElement !== $("#cfgHbWa")) $("#cfgHbWa").value = showWa(cfg.hbWa);
   if (document.activeElement !== $("#cfgOtRate")) $("#cfgOtRate").value = otRate();
   if (document.activeElement !== $("#cfgRemindAt")) $("#cfgRemindAt").value = cfg.remindAt || "20:00";
+  for (const [id, k, dv] of [["cfgTmrAt", "tmrAt", "19:00"], ["cfgReportAt", "reportAt", "08:00"], ["cfgLateAfter", "lateAfter", 15]]) if (document.activeElement !== $("#" + id)) $("#" + id).value = cfg[k] ?? dv;
+  $("#cfgTmrOn").checked = cfg.tmrOn !== false; $("#cfgLateOn").checked = cfg.lateOn !== false; $("#cfgReportOn").checked = cfg.reportOn !== false; $("#cfgSoBuy").checked = cfg.soToBuy !== false;
   $("#cfgVgName").textContent = cfg.vendorGroup ? (cfg.vendorGroupName || cfg.vendorGroup) : "belum dipilih";
   $("#cfgVendorAuto").checked = cfg.vendorAuto !== false; $("#cfgRemindOn").checked = cfg.remindOn !== false;
   $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
@@ -1237,6 +1419,12 @@ $("#cfgOtRate").onchange = (e) => { cfg.otRate = Math.max(0, Math.round(+e.targe
 $("#cfgRemindAt").onchange = (e) => { cfg.remindAt = e.target.value || "20:00"; saveCfg(); };
 $("#cfgVendorAuto").onchange = (e) => { cfg.vendorAuto = e.target.checked; saveCfg(); };
 $("#cfgRemindOn").onchange = (e) => { cfg.remindOn = e.target.checked; saveCfg(); };
+for (const [id, k] of [["cfgTmrOn", "tmrOn"], ["cfgLateOn", "lateOn"], ["cfgReportOn", "reportOn"], ["cfgSoBuy", "soToBuy"]]) $("#" + id).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); };
+$("#cfgTmrAt").onchange = (e) => { cfg.tmrAt = e.target.value || "19:00"; saveCfg(); };
+$("#cfgReportAt").onchange = (e) => { cfg.reportAt = e.target.value || "08:00"; saveCfg(); };
+$("#cfgLateAfter").onchange = (e) => { cfg.lateAfter = Math.min(120, Math.max(5, Math.round(+e.target.value || 15))); saveCfg(); };
+$("#cfgTmrNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("tmr_now"); const s = Object.entries(j.sent || {}); toast(s.length ? s.map(([k, v]) => k + ": " + v).join(" · ") : "Belum ada jadwal untuk besok"); } catch (er) { fail(er); } e.target.disabled = false; };
+$("#cfgReportNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("report_now"); toast(j.ok ? "Laporan minggu lalu terkirim ke WA head bar" : j.skipped || "Gagal"); } catch (er) { fail(er); } e.target.disabled = false; };
 $("#cfgWaTest").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("test"); toast(`WA head bar: ${j.head === "ok" ? "terkirim ✓" : j.head} · Grup vendor: ${j.vendor === "ok" ? "terkirim ✓" : j.vendor}`); } catch (er) { toast(er.message); } e.target.disabled = false; };
 $("#cfgRemindNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("remind_now"); const s = Object.entries(j.sent || {}); toast(s.length ? s.map(([k, v]) => k + ": " + v).join(" · ") : "Tidak ada barista yang bertugas di jam pengingat"); } catch (er) { toast(er.message); } e.target.disabled = false; };
 $("#cfgVgPick").onclick = () => {
@@ -1251,6 +1439,8 @@ $("#cfgTol").onchange = (e) => { cfg.tol = Math.max(0, +e.target.value || 0); sa
 $("#cfgRad").onchange = (e) => { cfg.rad = Math.max(20, +e.target.value || 100); saveCfg(); };
 $("#cfgGeoOn").onchange = (e) => { if (e.target.checked && !cfg.loc) { e.target.checked = false; toast("Atur lokasi kedai dulu: tekan tombol di bawahnya saat kamu berada di kedai"); return; } cfg.geoOn = e.target.checked; saveCfg(); };
 $("#cfgPicOn").onchange = (e) => { cfg.picOn = e.target.checked; saveCfg(); };
+$("#cfgQrOn").onchange = async (e) => { const on = e.target.checked; if (on) { try { await api.qrGet(false); } catch (er) { e.target.checked = false; fail(er); return; } } cfg.qrOn = on; saveCfg(); if (on) openQrCard(false); };
+$("#cfgQrShow").onclick = () => openQrCard(false);
 $("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else toast(e.message); } b.disabled = false; b.textContent = "Atur di sini"; };
 $("#cfgOff").addEventListener("change", () => { cfg.off = [...$("#cfgOff").querySelectorAll("input:checked")].map((i) => +i.value); saveCfg(); });
 $("#cfgShifts").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const s = structuredClone(cfg.shifts || []), sh = s[+r.dataset.i], f = e.target.dataset.f, k = e.target.dataset.k, v = e.target.value.trim();
@@ -1296,7 +1486,7 @@ const onErr = (e) => { console.error(e); if (e?.code === "permission-denied") to
 const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
 function neededYms() {
   const t = ymOf(today()), s = new Set([t, prevYm(t)]);
-  if (role === "hb") { const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
+  if (role === "hb") { s.add(payYm); const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
   else { const m0 = monday(today()), w = bWk || m0; for (const d of [m0, addD(m0, 6), w, addD(w, 6)]) s.add(ymOf(d)); }
   return [...s].sort();
 }
@@ -1313,6 +1503,7 @@ function syncSubs() {
     sub("piket", k, () => api.listen("piket", [["ym", "in", yms]], (a) => { piket = toMap(a); render(); }, onErr));
     sub("so", 1, () => api.listen("so", [["ym", "in", [ymOf(today()), prevYm(ymOf(today()))]]], (a) => { soM = toMap(a); render(); }, onErr));
     sub("inv", 1, () => api.listen("invite", [], (a) => { inv = toMap(a); render(); }, onErr));
+    sub("pay", payYm, () => api.listen("pay", [["ym", "in", [payYm, prevYm(payYm), prevYm(prevYm(payYm))]]], (a) => { pay = toMap(a); render(); }, onErr));
   }
   if (role === "bar") {
     const u = user.uid;
@@ -1338,6 +1529,7 @@ function startBarista() {
   sub("shop", 1, () => api.listen("shop", [["uid", "==", u]], (a) => { shop = toMap(a); render(); }, onErr));
   sub("piket", 1, () => api.listen("piket", [["ym", "in", [ymOf(today())]]], (a) => { piket = toMap(a); render(); }, onErr));
   sub("so", 1, () => api.listen("so", [["uid", "==", u]], (a) => { soM = toMap(a); render(); }, onErr));
+  sub("pay", 1, () => api.listen("pay", [["uid", "==", u]], (a) => { pay = toMap(a); render(); }, onErr));
   sub("mates", 1, () => { const go = () => api.team().then((l) => { mates = Object.fromEntries((l || []).map((p) => [p.id, p])); render(); }).catch(() => {}); go(); const iv = setInterval(go, 600000); return () => clearInterval(iv); });
   sub("wa", 1, () => api.listenDoc("wa/" + u, (d) => { if (d) waMap[u] = d; else delete waMap[u]; render(); }, onErr));
   syncSubs(); render();
@@ -1470,7 +1662,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; sugg = null; menuHtml = "";
+    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = "";
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));

@@ -121,21 +121,109 @@ async function sendReminders(force = false) {
   return { day, sent: res };
 }
 
+/* ---------- pengingat jadwal besok, belum absen, laporan mingguan ---------- */
+const mondayOf = (d: string) => { const x = new Date(d + "T00:00:00Z"); return addDays(d, -((x.getUTCDay() + 6) % 7)); };
+const dowOf = (d: string) => new Date(d + "T00:00:00Z").getUTCDay();
+const PIKET: Record<string, string> = { so: "Stock Opname", freezer: "Bersihkan Freezer", chiller: "Bersihkan Chiller/Showcase", storage: "Bersihkan Storage/Property Cafe" };
+// deno-lint-ignore no-explicit-any
+function pkWho(c: any, task: string, d: string) { const w = c.piketW?.[mondayOf(d)]; return String((w ? w[task]?.[dowOf(d)] : c.piket?.[task]?.[dowOf(d)]) || ""); }
+// deno-lint-ignore no-explicit-any
+const shiftOfRow = (c: any, id: string, d: string) => shiftAt((c.shifts || []).find((x: any) => x.id === id), d);
+async function inWindow(key: string, at: number, nowMin: number, mark: string) {
+  const st = (await setting("absen")) || {};
+  if (st[key] === mark || nowMin < at || nowMin > at + 120) return false;
+  await saveSetting("absen", { [key]: mark }); return true;
+}
+// deno-lint-ignore no-explicit-any
+async function remindTomorrow(c: any, day: string, nowMin: number, force = false) {
+  if (!force && (c.tmrOn === false || !(await inWindow("last_tmr", mins(c.tmrAt || "19:00"), nowMin, day)))) return { skipped: true };
+  const tmr = addDays(day, 1), rows = await q(`absen_sched?date=eq.${tmr}&select=user_id,shift`);
+  const ids = rows.map((r: { user_id: string }) => r.user_id), nm = await names(ids), ph = await phones(ids), res: Record<string, string> = {};
+  for (const r of rows) {
+    const s = r.shift === "off" ? null : shiftOfRow(c, r.shift, tmr), pk = Object.keys(PIKET).filter((t) => pkWho(c, t, tmr) === r.user_id).map((t) => PIKET[t]);
+    if (!ph[r.user_id]) { res[nm[r.user_id] || r.user_id] = "belum ada nomor WA"; continue; }
+    const msg = s ? `Halo ${nm[r.user_id] || "barista"} 👋\nBesok *${tgl(tmr)}* kamu shift *${s.name} ${s.start}–${s.end}*.${pk.length ? `\nPiket: *${pk.join(", ")}*.` : ""}\n\nJangan lupa absen masuk ya ☕` : `Halo ${nm[r.user_id] || "barista"} 👋\nBesok *${tgl(tmr)}* kamu *libur*. Selamat istirahat! 🌴`;
+    try { await fonnte(ph[r.user_id], msg); res[nm[r.user_id] || r.user_id] = "terkirim"; } catch (e) { res[nm[r.user_id] || r.user_id] = String((e as Error).message); }
+  }
+  return { tmr, sent: res };
+}
+// deno-lint-ignore no-explicit-any
+async function lateAlerts(c: any, day: string, nowMin: number) {
+  if (c.lateOn === false) return {};
+  const after = Math.max(5, Number(c.lateAfter) || 15), rows = await q(`absen_sched?date=eq.${day}&shift=neq.off&select=user_id,shift`);
+  const due = rows.filter((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); if (!s?.start) return false; const a = mins(s.start); let b = mins(s.end); if (b <= a) b += 1440; return nowMin >= a + after && nowMin < b; });
+  if (!due.length) return {};
+  const st = (await setting("absen")) || {}, done: string[] = st.late?.date === day ? st.late.ids || [] : [];
+  const todo = due.filter((r: { user_id: string }) => !done.includes(r.user_id)); if (!todo.length) return {};
+  const att = await q(`absen_att?date=eq.${day}&user_id=in.(${todo.map((r: { user_id: string }) => r.user_id).join(",")})&select=user_id`), has = new Set(att.map((a: { user_id: string }) => a.user_id));
+  const miss = todo.filter((r: { user_id: string }) => !has.has(r.user_id)); const ids = miss.map((r: { user_id: string }) => r.user_id);
+  await saveSetting("absen", { late: { date: day, ids: [...done, ...todo.map((r: { user_id: string }) => r.user_id)] } });
+  if (!ids.length) return {};
+  const nm = await names(ids), ph = await phones(ids), res: Record<string, string> = {};
+  for (const r of miss) {
+    const s = shiftOfRow(c, r.shift, day);
+    if (ph[r.user_id]) { try { await fonnte(ph[r.user_id], `⏰ Halo ${nm[r.user_id] || "barista"}, shift *${s.name}* mulai ${s.start} tapi kamu belum absen masuk.\nKalau sudah di kedai, absen sekarang ya: ${(c.siteUrl || "https://tepipangandaran.web.id/absen/")}`); res[nm[r.user_id]] = "terkirim"; } catch (e) { res[nm[r.user_id]] = String((e as Error).message); } }
+  }
+  if (c.hbWa) { try { await fonnte(c.hbWa, `⏰ *Belum absen* (${tgl(day)})\n${miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `• ${nm[r.user_id] || "?"} — shift ${s.name} ${s.start}`; }).join("\n")}`); } catch (_) { /* abaikan */ } }
+  return { late: res };
+}
+// deno-lint-ignore no-explicit-any
+async function weeklyReport(c: any, day: string, nowMin: number, force = false) {
+  const thisMon = mondayOf(day);
+  if (!force && (c.reportOn === false || dowOf(day) !== 1 || !(await inWindow("last_report", mins(c.reportAt || "08:00"), nowMin, thisMon)))) return { skipped: true };
+  if (!c.hbWa) return { skipped: "Nomor WA head bar belum diisi" };
+  const mon = addDays(thisMon, -7), sun = addDays(thisMon, -1), rng = `date=gte.${mon}&date=lte.${sun}`;
+  const [staff, sched, att, ot, wst, pk, so] = await Promise.all([
+    q(`staff?role=in.(barista,kasir,dapur)&select=user_id,name`), q(`absen_sched?${rng}&select=user_id,date,shift`), q(`absen_att?${rng}&select=user_id,date,s,in_txt`),
+    q(`absen_ot?${rng}&status=eq.ok&select=user_id,minutes,rate`), q(`absen_wst?${rng}&select=name,qty,unit`), q(`absen_piket?${rng}&select=date,task`), q(`absen_so?${rng}&select=date,user_id,kind&order=created_at.desc&limit=1`)]);
+  const nm: Record<string, string> = Object.fromEntries(staff.map((r: { user_id: string; name: string }) => [r.user_id, r.name]));
+  // deno-lint-ignore no-explicit-any
+  const row: Record<string, any> = {}; for (const id of Object.keys(nm)) row[id] = { H: 0, T: 0, I: 0, A: 0, ot: 0 };
+  const sc: Record<string, string> = {}; for (const r of sched) sc[r.user_id + r.date] = r.shift;
+  const at: Record<string, { s: string; in_txt: string }> = {}; for (const r of att) at[r.user_id + r.date] = r;
+  for (const r of sched) {
+    if (!row[r.user_id] || r.shift === "off") continue; const a = at[r.user_id + r.date];
+    if (!a) { if (r.date < day) row[r.user_id].A++; continue; }
+  }
+  for (const r of att) {
+    const x = row[r.user_id]; if (!x) continue;
+    if (r.s === "H") { x.H++; const s = shiftOfRow(c, sc[r.user_id + r.date], r.date), st = s?.start || c.jam; if (st && r.in_txt && mins(r.in_txt) - mins(st) > (Number(c.tol) || 0)) x.T++; }
+    else if (["I", "S", "C"].includes(r.s)) x.I++;
+  }
+  let otMin = 0, otRp = 0; for (const o of ot) { otMin += o.minutes; otRp += Math.round((o.minutes / 60) * (o.rate || 0)); if (row[o.user_id]) row[o.user_id].ot += o.minutes; }
+  const price = c.price || {}; let wRp = 0; for (const w of wst) wRp += (Number(w.qty) || 0) * (Number(price[String(w.name).trim().toLowerCase()]) || 0);
+  const doneP = new Set(pk.map((p: { date: string; task: string }) => p.date + p.task)), missP: string[] = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(mon, i); for (const t of Object.keys(PIKET)) { const w = pkWho(c, t, d); if (w && !doneP.has(d + t)) missP.push(`${tgl(d).split(",")[0]} ${PIKET[t]} (${nm[w] || "?"})`); } }
+  const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
+  const lines = Object.entries(row).filter(([, x]) => x.H || x.T || x.I || x.A).sort((a, b) => b[1].H - a[1].H).map(([id, x]) => `• ${nm[id]}: hadir ${x.H}${x.T ? `, telat ${x.T}` : ""}${x.I ? `, izin/cuti ${x.I}` : ""}${x.A ? `, *alpa ${x.A}*` : ""}${x.ot ? `, lembur ${x.ot / 60} jam` : ""}`);
+  const msg = `📊 *Laporan mingguan Tepi*\n${tgl(mon)} – ${tgl(sun)}\n\n*Kehadiran*\n${lines.join("\n") || "Belum ada data absen."}\n\n*Lembur disetujui:* ${otMin / 60} jam · ${rp(otRp)}\n*Waste:* ${wst.length} catatan${wRp ? ` · ${rp(wRp)}` : ""}\n*Piket terlewat:* ${missP.length ? `${missP.length}\n${missP.slice(0, 10).map((x) => "• " + x).join("\n")}` : "tidak ada 👍"}\n*Stock opname:* ${so[0] ? `${tgl(so[0].date)} oleh ${nm[so[0].user_id] || "?"}` : "belum ada minggu ini"}\n\n_Terkirim otomatis dari Tepi Absen_`;
+  await fonnte(c.hbWa, msg);
+  return { ok: true, mon };
+}
+
 /* ---------- kirim list belanja ---------- */
 // Hanya bahan baku ini yang dikirim ke grup vendor; barang lain hanya ke head bar.
 const VENDOR: { name: string; unit: string; alias?: string[] }[] = [
-  { name: "Pisang", unit: "ikat" }, { name: "Strawberry", unit: "pcs", alias: ["stroberi", "strawberi"] },
-  { name: "Jeruk Sitrus", unit: "kg", alias: ["jeruk citrus", "jeruk peras", "sitrus"] }, { name: "Jeruk Sunkist", unit: "pcs", alias: ["sunkist"] },
-  { name: "Lemon", unit: "kg" }, { name: "Trash Bag", unit: "pack", alias: ["trashbag"] },
-  { name: "Kresek Sampah uk 35", unit: "pack", alias: ["kresek sampah 35", "kresek 35"] }, { name: "Kresek Sampah uk 25", unit: "pack", alias: ["kresek sampah 25", "kresek 25"] },
-  { name: "Hydro Coco", unit: "pcs", alias: ["hydrococo"] }, { name: "Susu Kental Manis", unit: "kaleng", alias: ["skm"] },
-  { name: "Gula Pasir", unit: "kg", alias: ["gula"] }, { name: "Keju", unit: "pcs" },
+  { name: "Pisang", unit: "ikat", alias: ["pisang raja buluh", "pisang raja"] }, { name: "Strawberry", unit: "pcs", alias: ["stroberi", "strawberi"] },
+  { name: "Jeruk Sitrus", unit: "kg", alias: ["jeruk citrus", "jeruk peras", "sitrus"] }, { name: "Jeruk Sunkist", unit: "pcs", alias: ["sunkist", "jeruk sunkiss", "sunkiss"] },
+  { name: "Lemon", unit: "kg" }, { name: "Trash Bag", unit: "pack", alias: ["trashbag", "plastik sampah besar 60 x 100", "plastik sampah besar"] },
+  { name: "Kresek Sampah uk 35", unit: "pack", alias: ["kresek sampah 35", "kresek 35", "plastik sampah kuping uk35"] }, { name: "Kresek Sampah uk 25", unit: "pack", alias: ["kresek sampah 25", "kresek 25"] },
+  { name: "Hydro Coco", unit: "pcs", alias: ["hydrococo"] }, { name: "Susu Kental Manis", unit: "kaleng", alias: ["skm", "skm carnation"] },
+  { name: "Gula Pasir", unit: "kg", alias: ["gula"] }, { name: "Keju", unit: "pcs", alias: ["cheese chedar kraft", "keju kraft"] },
   { name: "Stick Ice Cream Panjang", unit: "pack", alias: ["stik ice cream panjang", "stick es krim panjang", "stik es krim panjang"] },
   { name: "Sendok Ice Cream Pendek", unit: "pack", alias: ["sendok es krim pendek"] },
-  { name: "Sunquick Lemon", unit: "pcs" }, { name: "Sunquick Jeruk", unit: "pcs", alias: ["sunquick orange"] }, { name: "Mangga", unit: "buah" },
+  { name: "Sunquick Lemon", unit: "pcs", alias: ["lemon sunquick"] }, { name: "Sunquick Jeruk", unit: "pcs", alias: ["sunquick orange"] }, { name: "Mangga", unit: "buah", alias: ["mangga harum manis"] },
 ];
 const vKey = (x: string) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const vMatch = (n: string) => VENDOR.find((v) => [v.name, ...(v.alias || [])].some((a) => vKey(a) === vKey(n)));
+// samakan satuan dengan satuan vendor kalau bisa (gr→kg, ml→liter); kalau tidak bisa, satuan asli dipertahankan
+const UC: Record<string, [string, number]> = { gr: ["g", 1], g: ["g", 1], gram: ["g", 1], kg: ["g", 1000], ml: ["ml", 1], l: ["ml", 1000], liter: ["ml", 1000] };
+function toVendor(qty: number, unit: string, v: { unit: string }) {
+  const a = UC[unit.toLowerCase()], b = UC[v.unit.toLowerCase()];
+  if (!unit || unit.toLowerCase() === v.unit.toLowerCase()) return { qty, unit: v.unit };
+  if (a && b && a[0] === b[0]) return { qty: Math.round((qty * a[1]) / b[1] * 100) / 100, unit: v.unit };
+  return { qty, unit };
+}
 // deno-lint-ignore no-explicit-any
 function cleanItems(raw: any) {
   if (!Array.isArray(raw)) return [];
@@ -145,7 +233,7 @@ function cleanItems(raw: any) {
 function listText(items: any[]) { return items.map((i) => `• ${i.name} ${qn(i.qty)} ${i.unit}${i.note ? ` _(${i.note})_` : ""}`.replace(/\s+_/, " _")).join("\n"); }
 // deno-lint-ignore no-explicit-any
 async function shopSubmit(user: any, staff: any, body: any) {
-  const items = cleanItems(body.items).map((i) => { const v = vMatch(i.name); return v ? { ...i, name: v.name, unit: v.unit, vendor: true } : { ...i, vendor: false }; });
+  const items = cleanItems(body.items).map((i) => { const v = vMatch(i.name); return v ? { ...i, name: v.name, ...toVendor(i.qty, i.unit, v), vendor: true } : { ...i, vendor: false }; });
   if (!items.length) throw new Error("List belanja masih kosong");
   const vend = items.filter((i) => i.vendor), other = items.filter((i) => !i.vendor);
   const today = iso(wib());
@@ -175,7 +263,7 @@ async function vendorSend(date: string) {
   if (!c.vendorGroup) throw new Error("Grup vendor belum dipilih di Pengaturan");
   const cur = await q(`absen_order?date=eq.${date}&select=items`);
   // deno-lint-ignore no-explicit-any
-  const items = (cur[0]?.items || []).filter((i: any) => !i.done && vMatch(i.name)).map((i: any) => { const v = vMatch(i.name)!; return { ...i, name: v.name, unit: v.unit }; });
+  const items = (cur[0]?.items || []).filter((i: any) => !i.done && vMatch(i.name)).map((i: any) => { const v = vMatch(i.name)!; return { ...i, name: v.name, ...toVendor(Number(i.qty) || 0, String(i.unit || ""), v) }; });
   if (!items.length) throw new Error("Tidak ada bahan baku vendor yang belum dibeli untuk tanggal ini");
   await fonnte(c.vendorGroup, `🛒 *List belanja Tepi Pangandaran*\nUntuk ${tgl(date)}\n\n${listText(items)}\n\nTerima kasih 🙏`);
   return { ok: true, count: items.length };
@@ -198,7 +286,9 @@ Deno.serve(async (req) => {
     if (body.action === "tick") {
       const st = (await setting("absen")) || {};
       if (!st.tick_key || body.key !== st.tick_key) return json({ ok: false }, 403);
-      return json({ ok: true, ...(await sendReminders(false)) });
+      const c = await cfg(), now = wib(), day = iso(now), nowMin = now.getUTCHours() * 60 + now.getUTCMinutes(), out: Record<string, unknown> = {};
+      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
+      return json({ ok: true, ...out });
     }
     const user = await authUser(req);
     if (!user) return json({ ok: false, error: "Silakan masuk dulu" }, 401);
@@ -218,6 +308,8 @@ Deno.serve(async (req) => {
       return json({ ok: true, ...out });
     }
     if (body.action === "remind_now") return json({ ok: true, ...(await sendReminders(true)) });
+    if (body.action === "tmr_now") { const now = wib(); return json({ ok: true, ...(await remindTomorrow(await cfg(), iso(now), 0, true)) }); }
+    if (body.action === "report_now") { const now = wib(); return json(await weeklyReport(await cfg(), iso(now), 0, true)); }
     if (body.action === "vendor_send") return json(await vendorSend(String(body.date || addDays(iso(wib()), 1))));
     return json({ ok: false, error: "aksi tidak dikenal" }, 400);
   } catch (e) {

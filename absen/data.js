@@ -28,7 +28,7 @@ function supabaseBackend(C) {
   const isNow = (v) => v && v.__now === true;
   const iso = () => new Date().toISOString();
   const ms = (t) => (t ? Date.parse(t) : null);
-  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg", ot: "absen_ot", shop: "absen_shop", wa: "absen_wa", piket: "absen_piket", so: "absen_so", invite: "absen_invite" };
+  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg", ot: "absen_ot", shop: "absen_shop", wa: "absen_wa", piket: "absen_piket", so: "absen_so", invite: "absen_invite", pay: "absen_pay" };
   const STAFF = ["kasir", "dapur", "barista", "pending"];
   const err = (e) => { const x = new Error(e?.message || String(e)); x.code = e?.code; return x; };
   const chk = (r) => { if (r.error) throw err(r.error); return r.data; };
@@ -42,6 +42,7 @@ function supabaseBackend(C) {
     ot: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), minutes: r.minutes, note: r.note, rate: r.rate, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     shop: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), items: r.items || [], note: r.note, sent: r.sent || {}, t: ms(r.created_at) }),
     wa: (r) => ({ id: r.user_id, wa: r.wa }),
+    pay: (r) => ({ id: r.ym + "_" + r.user_id, ym: r.ym, uid: r.user_id, base: r.base, bonus: r.bonus, cut: r.cut, note: r.note || "" }),
     invite: (r) => ({ id: r.key, name: r.name, title: r.title, uid: r.claimed_by, t: ms(r.claimed_at) }),
     so: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), kind: r.kind, items: r.items || {}, note: r.note || "", t: ms(r.created_at) }),
     piket: (r) => ({ id: r.date + "_" + r.task, date: r.date, ym: r.date.slice(0, 7), task: r.task, uid: r.user_id, t: ms(r.done_at) })
@@ -59,7 +60,7 @@ function supabaseBackend(C) {
   const splitAtt = (id) => { const i = id.lastIndexOf("_"); return [id.slice(0, i), id.slice(i + 1)]; };
 
   /* ---------- listener + realtime ---------- */
-  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set(), ot: new Set(), shop: new Set(), wa: new Set(), piket: new Set(), so: new Set(), invite: new Set() };
+  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set(), ot: new Set(), shop: new Set(), wa: new Set(), piket: new Set(), so: new Set(), invite: new Set(), pay: new Set() };
   const timers = {};
   const refresh = (col) => { clearTimeout(timers[col]); timers[col] = setTimeout(() => L[col]?.forEach((l) => l.run()), 250); };
   let chan = null;
@@ -87,7 +88,7 @@ function supabaseBackend(C) {
     let q = sb.from(T[col]).select(col === "order" ? "date,items" : "*");
     let yms = null;
     for (const [f, o, v] of wh) {
-      if (f === "ym" && o === "in") { yms = v; q = ymRange(q, v); }
+      if (f === "ym" && o === "in") { yms = v; q = col === "pay" ? q.in("ym", v) : ymRange(q, v); }
       else if (o === "==") q = q.eq(MAP[col]?.[f] || f, v);
     }
     const rows = chk(await q.limit(5000)) || [];
@@ -123,6 +124,7 @@ function supabaseBackend(C) {
     else if (col === "req") { if (merge) chk(await sb.from(T.req).update(toRow("req", data)).eq("id", id)); else chk(await sb.from(T.req).insert({ ...toRow("req", data), id })); }
     else if (col === "wst") chk(await sb.from(T.wst).insert({ ...toRow("wst", data), id }));
     else if (col === "ot") { if (merge) chk(await sb.from(T.ot).update(toRow("ot", data)).eq("id", id)); else chk(await sb.from(T.ot).insert({ ...toRow("ot", data), id })); }
+    else if (col === "pay") { const i = id.indexOf("_"); chk(await sb.from(T.pay).upsert({ ym: id.slice(0, i), user_id: id.slice(i + 1), base: Math.round(+data.base || 0), bonus: Math.round(+data.bonus || 0), cut: Math.round(+data.cut || 0), note: data.note || "", updated_at: iso() })); }
     else if (col === "invite") chk(await sb.from(T.invite).upsert({ key: id, name: data.name, title: data.title || "Barista" }));
     else if (col === "so") chk(await sb.from(T.so).insert({ id, date: data.date, user_id: data.uid, kind: data.kind, items: data.items || {}, note: data.note || "" }));
     else if (col === "piket") chk(await sb.from(T.piket).insert({ date: data.date, task: data.task, user_id: data.uid }));
@@ -199,7 +201,8 @@ function supabaseBackend(C) {
     listen: (col, wh, cb, onErr) => reg(col, () => queryCol(col, wh), cb, onErr),
     listenDoc: (path, cb, onErr) => reg(path.split("/")[0], () => queryDoc(path), cb, onErr),
     async batch(ops) { for (const o of ops) o.del ? await del(o.del) : await set(o.set, o.data, o.merge); },
-    async punch(kind, geo, pic) { chk(await sb.rpc("absen_punch", { p_kind: kind, p_lat: geo?.lat ?? null, p_lng: geo?.lng ?? null, p_acc: geo?.acc ?? null, p_pic: pic || null })); refresh("att"); },
+    async punch(kind, geo, pic, qr) { const p = { p_kind: kind, p_lat: geo?.lat ?? null, p_lng: geo?.lng ?? null, p_acc: geo?.acc ?? null, p_pic: pic || null }; if (qr) p.p_qr = qr; chk(await sb.rpc("absen_punch", p)); refresh("att"); },
+    async qrGet(rotate) { return chk(await sb.rpc("absen_qr_get", { p_rotate: !!rotate })); },
     async decide(id, status, hnote) { chk(await sb.rpc("absen_decide", { p_id: id, p_status: status, p_hnote: hnote || "" })); refresh("req"); refresh("att"); },
     async fn(action, payload = {}) {
       const s = (await sb.auth.getSession()).data.session;
@@ -249,6 +252,7 @@ function demoBackend() {
     listen(col, wh, cb) { const f = () => { const s = load(); cb(Object.keys(s).filter((k) => k.startsWith(col + "/") && k.split("/").length === 2 && match(s[k], wh)).map((k) => ({ id: k.split("/")[1], ...s[k] }))); }; L.add(f); setTimeout(f, 0); return () => L.delete(f); },
     listenDoc(p, cb) { const f = () => { const d = load()[p]; cb(d ? { id: p.split("/").pop(), ...d } : null); }; L.add(f); setTimeout(f, 0); return () => L.delete(f); },
     async batch(ops) { const s = load(); for (const o of ops) { if (o.del) delete s[o.del]; else setP(s, o.set, o.data, o.merge); } save(s); fire(); },
+    async qrGet(rotate) { const s = load(); if (!s["qr/code"] || rotate) { s["qr/code"] = { v: Math.random().toString(16).slice(2, 14) }; save(s); } return s["qr/code"].v; },
     async punch(kind, geo, pic) {
       const u = curUser(), d = new Date(), t = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), id = u.uid + "_" + t;
       const ops = kind === "in" ? [{ set: "att/" + id, data: { uid: u.uid, date: t, ym: t.slice(0, 7), y: t.slice(0, 4), s: "H", ts: Date.now(), geo: geo || null, pic: !!pic } }] : [{ set: "att/" + id, data: { outTs: Date.now(), outGeo: geo || null, outPic: !!pic }, merge: true }];

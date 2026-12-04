@@ -263,3 +263,5 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- absen_team_names: absen_team() → nama & jabatan rekan tim untuk staf (tanpa email/nomor)
 -- absen_so_piket_mingguan: absen_piket_so_hari_ini() membaca piketW[senin minggu ini].so[dow] dulu, lalu piket tetap;
 -- policy "absen so isi" memakai fungsi itu.
+-- absen_gaji: absen_pay(ym, user_id, base, bonus, cut, note) admin semua, staf baca milik sendiri.
+-- absen_qr (MENUNGGU): absen_qr_get(p_rotate) + absen_punch(..., p_qr) cek kode QR di tepi_private.absen.qr bila cfg.qrOn.
