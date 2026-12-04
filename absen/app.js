@@ -41,7 +41,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
 let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, sugg = null, cfg = structuredClone(DEF_CFG);
-let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), wReason = REASONS[0], cType = "C";
+let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
 const toast = (m) => { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3200); };
@@ -424,8 +424,8 @@ function renderHDash() {
     `<div class="kc"><small>Tepat waktu · bulan ini</small><b>${cur.ot ?? "-"}<sub>%</sub></b><span class="meta">${diff == null ? "dari " + cur.H + " absen" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}%</span> vs bulan lalu`}</span></div>` +
     `<div class="kc"><small>Jam kerja · bulan ini</small><b>${fmtH(cur.W)}<sub>jam</sub></b><span class="meta">rata-rata ${cur.D ? fmtH(cur.W / cur.D) : "0"} jam/shift</span></div>` +
     `<div class="kc"><small>Waste · bulan ini</small><b>${rpShort(wM)}</b><span class="meta">hari ini ${rp(wT)}</span></div>`;
-  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; return; }
-  $("#hNow").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
+  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hWeek").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; return; }
+  $("#hNow").hidden = $("#hWeek").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
   // Perlu tindakan
   const al = [];
   for (const r of reqsOf().filter((r) => r.status === "wait")) { const n = workDays(r.from, r.to).length, cu = cuti(r.uid);
@@ -450,6 +450,7 @@ function renderHDash() {
     (notYet.length ? `<div class="grp2"><h3>Belum datang</h3><div class="chipset">${notYet.map((id) => { const s = shiftOf(id, t); return chip(id, s ? s.start : ""); }).join("")}</div></div>` : "") +
     (done.length ? `<div class="grp2"><h3>Sudah pulang</h3><div class="chipset">${done.map((id) => chip(id, durTxt(workMin(dayOf(id, t))))).join("")}</div></div>` : "") +
     (away.length ? `<div class="grp2"><h3>Libur / cuti / izin</h3><div class="chipset">${away.map((id) => { const v = dayOf(id, t); return chip(id, v ? SL[v.s] : "libur"); }).join("")}</div></div>` : "");
+  renderHWeek();
   // Tren 14 hari
   const days = range(addD(t, -13), t), n = Math.max(1, tm.length);
   let cols = "", labs = "";
@@ -462,6 +463,41 @@ function renderHDash() {
   const [yy, mm] = ym.split("-").map(Number);
   $("#hRank").innerHTML = `<h2>Rapor kedisiplinan <small>${BLN[mm - 1]} ${yy}</small></h2><div class="scroll"><table class="rank"><thead><tr><th>Barista</th><th>Hadir</th><th>Telat</th><th>Tepat waktu</th><th title="Rata-rata selisih jam datang dari jam mulai shift">Rata-rata datang</th><th>Jam kerja</th><th>Lembur</th><th>Izin/sakit</th><th>Sisa cuti</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td><span class="who">${i < 3 && r.ontime != null && r.H ? `<span class="medal">${i + 1}</span>` : ""}${avatar(r.id, 1)}<b>${esc(nm(r.id))}</b></span></td><td data-l="Hadir">${r.H}</td><td data-l="Telat">${r.T}${r.tMin ? ` <small style="color:var(--mute)">(${r.tMin}m)</small>` : ""}</td><td data-l="Tepat waktu"><span class="sc" style="--w:${r.ontime ?? 0}%;--c:${(r.ontime ?? 0) >= 90 ? "var(--H)" : (r.ontime ?? 0) >= 75 ? "var(--sun)" : "var(--A)"}"><i></i>${r.ontime ?? "-"}${r.ontime != null ? "%" : ""}</span></td><td data-l="Rata-rata datang" style="${String(r.avgIn).startsWith("+") ? "color:var(--terra);font-weight:800" : ""}">${r.avgIn}</td><td data-l="Jam kerja">${fmtH(r.work)} j</td><td data-l="Lembur">${(() => { const o = otOf(r.id, ym); return o.okMin ? `${jamTxt(o.okMin)} <small style="color:var(--mute)">${rp(o.okRp)}</small>` : "-"; })()}</td><td data-l="Izin/sakit">${r.I + r.S}</td><td data-l="Sisa cuti" style="${r.sisa < 0 ? "color:var(--A);font-weight:800" : ""}">${r.sisa}</td></tr>`).join("")}</tbody></table></div>`;
 }
+function renderHWeek() {
+  const t = today(), tm = team(), ds = range(dWeek, addD(dWeek, 6)), sh = cfg.shifts || [];
+  const d0 = prs(ds[0]), d6 = prs(ds[6]);
+  const title = `${d0.getDate()}${d0.getMonth() !== d6.getMonth() ? " " + BLN[d0.getMonth()].slice(0, 3) : ""} – ${d6.getDate()} ${BLN[d6.getMonth()].slice(0, 3)}`;
+  let g = `<div></div>` + ds.map((d) => `<div class="hd ${d === t ? "now" : ""} ${isOff(d) ? "cl" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<b>${+d.slice(8)}</b></div>`).join("");
+  for (const id of tm) {
+    g += `<div class="nm">${avatar(id, 1)}<span>${esc(nm(id).split(" ")[0])}</span></div>`;
+    for (const d of ds) {
+      const s = shiftOf(id, d), v = dayOf(id, d);
+      const st = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : v.s === "L" || v.s === "A" ? v.s : "I"})"></i>` : "";
+      g += s === "off" ? `<button class="wkc off ${d === t ? "now" : ""}" data-wk="${esc(id)}|${d}">Libur${st}</button>`
+        : s ? `<button class="wkc s ${d === t ? "now" : ""}" style="--c:${esc(s.color || "var(--sea)")}" data-wk="${esc(id)}|${d}">${esc(s.name)}<small>${esc(s.start)}</small>${st}</button>`
+        : `<button class="wkc ${d === t ? "now" : ""}" data-wk="${esc(id)}|${d}">+${st}</button>`;
+    }
+  }
+  if (tm.length && sh.length) {
+    g += `<div class="covl">Jumlah</div>` + ds.map((d) => `<div class="cov">${sh.map((s) => { const n = tm.filter((id) => { const x = shiftOf(id, d); return x && x !== "off" && x.id === s.id; }).length; return `<span class="${!n && !isOff(d) ? "z" : ""}" style="--c:${esc(s.color || "var(--sea)")}" title="${esc(s.name)}">${n}</span>`; }).join("")}</div>`).join("");
+  }
+  const thisWk = dWeek === monday(t);
+  $("#hWeek").innerHTML = `<div class="wkh"><h2>Jadwal mingguan<small>${title}</small></h2>${thisWk ? "" : '<button class="btn sm" id="wkNow">Minggu ini</button>'}<button class="nav" id="wkPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="wkNext" aria-label="Minggu berikutnya">›</button><a class="btn sm" href="#hjadwal" id="wkEdit">Atur</a></div>` +
+    (tm.length ? `<div class="scroll"><div class="wkg">${g}</div></div><div class="wkleg">${sh.map((s) => `<span><i style="--c:${esc(s.color || "var(--sea)")}"></i>${esc(s.name)}</span>`).join("")}<span><i class="d" style="--c:var(--H)"></i>Hadir</span><span><i class="d" style="--c:var(--sun)"></i>Telat</span><span><i class="d" style="--c:var(--I)"></i>Izin/sakit/cuti</span></div>` : '<p class="calc">Belum ada barista aktif.</p>');
+}
+function openShiftPick(id, d) {
+  const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "";
+  const put = (v) => { sched[ymOf(d)] = sched[ymOf(d)] || { d: {} }; sched[ymOf(d)].d = sched[ymOf(d)].d || {}; sched[ymOf(d)].d[d] = { ...(sched[ymOf(d)].d[d] || {}), [id]: v }; render(); api.set("sched/" + ymOf(d), { d: { [d]: { [id]: v } } }, true).catch(fail); close(); };
+  open(`<h2>${esc(nm(id))}</h2><p class="sub" style="margin-top:-8px">${longD(d)}</p><div class="shpick">${(cfg.shifts || []).map((s) => { const x = shiftAt(s, d); return `<button class="${raw === s.id ? "on" : ""}" data-v="${esc(s.id)}"><span style="--c:${esc(s.color || "var(--sea)")}">${esc(s.name)}</span><small>${esc(x.start)}–${esc(x.end)}</small></button>`; }).join("")}<button class="${raw === "off" ? "on" : ""}" data-v="off"><span style="--c:var(--L)">Libur</span></button>${raw ? '<button data-v=""><span style="--c:transparent">Kosongkan</span></button>' : ""}</div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
+    for (const b of document.querySelectorAll(".shpick [data-v]")) b.onclick = () => put(b.dataset.v);
+  });
+}
+$("#hWeek").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-wk]"); if (c) return openShiftPick(...c.dataset.wk.split("|"));
+  const id = e.target.closest("button,a")?.id;
+  if (id === "wkPrev") dWeek = addD(dWeek, -7); else if (id === "wkNext") dWeek = addD(dWeek, 7); else if (id === "wkNow") dWeek = monday(today()); else if (id === "wkEdit") { jWeek = dWeek; return; } else return;
+  syncSubs(); render();
+});
 function payrollCsv() {
   const ym = ymOf(today()), q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
   const out = [["Nama", "Email", "Hadir", "Telat (kali)", "Total telat (menit)", "Tepat waktu (%)", "Rata-rata datang vs jam shift", "Jam kerja", "Lembur (jam)", "Lembur (Rp)", "Izin", "Sakit", "Cuti", "Libur", "Alpa", "Sisa cuti"].join(",")];
@@ -720,7 +756,7 @@ const onErr = (e) => { console.error(e); if (e?.code === "permission-denied") to
 const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
 function neededYms() {
   const t = ymOf(today()), s = new Set([t, prevYm(t)]);
-  if (role === "hb") { s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
+  if (role === "hb") { s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
   else { const m0 = monday(today()); s.add(ymOf(m0)); s.add(ymOf(addD(m0, 6))); }
   return [...s].sort();
 }
