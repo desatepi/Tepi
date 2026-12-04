@@ -41,7 +41,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
-let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, sugg = null, cfg = structuredClone(DEF_CFG);
+let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, sugg = null, cfg = structuredClone(DEF_CFG);
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
@@ -863,10 +863,34 @@ $("#oCopy").onclick = () => { const items = order[oDay]?.items || []; if (!items
   copy(t + `\nTotal perkiraan: ${rp(items.reduce((a, i) => a + (+i.price || 0), 0))}`, "Daftar tersalin. Tempel di WhatsApp."); };
 
 /* tim & pengaturan */
-function inviteHtml() { return `<h2>Ajak barista bergabung</h2><ol class="steps"><li>Kirim alamat aplikasi ini ke barista: <b>${esc(location.origin)}</b></li><li>Barista membuka alamat itu, tekan <b>Daftar</b>, isi nama, email dan kata sandi (staf yang sudah punya akun di aplikasi Staf cukup <b>Masuk</b>).</li><li>Namanya muncul di tab Tim sebagai <b>menunggu persetujuan</b>. Tekan <b>Setujui</b>.</li><li>Atur tanggal mulai kerja supaya jatah cutinya benar. Barista bisa memasang aplikasinya di HP lewat tombol <b>Pasang aplikasi</b>.</li></ol><button class="btn" id="copyLink">Salin alamat aplikasi</button>`; }
-document.addEventListener("click", (e) => { if (e.target.id === "copyLink") copy(location.origin, "Alamat aplikasi tersalin"); });
+const appUrl = () => location.origin + location.pathname;
+function inviteHtml() { return `<h2>Ajak barista bergabung</h2><ol class="steps"><li>Kirim alamat ini ke barista: <b>${esc(appUrl())}</b></li><li>Barista membuka alamat itu, pilih <b>Daftar barista</b>, isi <b>nama lengkap</b> dan nomor WhatsApp, lalu masukkan kode yang dikirim ke WhatsApp-nya.</li><li>Kalau namanya ada di <b>Nama terdaftar</b> (huruf besar/kecil bebas), akunnya <b>langsung aktif</b>. Kalau tidak, namanya muncul di tab Tim sebagai <b>menunggu persetujuan</b>.</li><li>Atur tanggal mulai kerja supaya jatah cutinya benar. Sarankan barista memasang aplikasi ke layar utama HP.</li></ol><button class="btn" id="copyLink">Salin alamat aplikasi</button>`; }
+document.addEventListener("click", (e) => { if (e.target.id === "copyLink") copy(appUrl(), "Alamat aplikasi tersalin"); });
 $("#inviteHelp").onclick = () => open(inviteHtml() + '<div class="acts"><button class="btn pri" data-close>Mengerti</button></div>');
+/* ---------- nama terdaftar (undangan) ---------- */
+const invKey = (n) => String(n || "").trim().replace(/\s+/g, " ").toLowerCase();
+const titleOf = (uid) => Object.values(inv).find((x) => x.uid === uid)?.title || "";
+const TITLES = ["Head Bar", "Senior Barista", "Junior Barista", "Barista"];
+function renderInv() {
+  const L = Object.values(inv).sort((a, b) => TITLES.indexOf(a.title) - TITLES.indexOf(b.title) || a.name.localeCompare(b.name));
+  $("#tInv").innerHTML = L.length ? L.map((x) => `<div class="invrow"><span class="av" style="--h:${[...x.id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 360, 0)}">${esc(x.name.split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase())}</span><span><b>${esc(x.name)}</b><small>${esc(x.title)} · ${x.uid ? '<span class="st ok">✓ Terhubung</span>' : '<span class="st wait">Belum daftar</span>'}</small></span><button class="x" data-invdel="${esc(x.id)}" aria-label="Hapus ${esc(x.name)}">×</button></div>`).join("") : '<p class="calc" style="padding:14px">Belum ada nama terdaftar.</p>';
+}
+$("#tInv").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-invdel]"); if (!b) return; const x = inv[b.dataset.invdel];
+  open(`<h2>Hapus ${esc(x.name)} dari daftar?</h2><p class="sub" style="margin-top:-6px">${x.uid ? "Akun barista yang sudah tersambung tetap ada di tim." : "Kalau nanti mendaftar, ia harus disetujui manual."}</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="invDelOk">Hapus</button></div>`, () => {
+    $("#invDelOk").onclick = async () => { try { await api.del("invite/" + x.id); delete inv[x.id]; close(); render(); } catch (err) { fail(err); } };
+  });
+});
+$("#invAdd").onclick = () => open(`<h2>Tambah nama barista</h2><p class="sub" style="margin-top:-6px">Saat daftar lewat WhatsApp, barista harus mengetik nama lengkap ini supaya langsung tersambung.</p><label>Nama lengkap<input id="invN" maxlength="60" autocomplete="off" placeholder="mis. Dandi Reynaldi"></label><label>Jabatan<select id="invT">${TITLES.map((t) => `<option>${t}</option>`).join("")}</select></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="invOk">Simpan</button></div>`, () => {
+  $("#invOk").onclick = async () => {
+    const n = $("#invN").value.trim().replace(/\s+/g, " "), k = invKey(n);
+    if (n.length < 2) { toast("Isi nama lengkap"); return; }
+    if (inv[k]) { toast("Nama itu sudah ada"); return; }
+    try { await api.set("invite/" + k, { name: n, title: $("#invT").value }); inv[k] = { id: k, name: n, title: $("#invT").value, uid: null }; close(); render(); toast("Nama tersimpan"); } catch (err) { fail(err); }
+  };
+});
 function renderHTim() {
+  renderInv();
   const ids = allTeam(), ym = ymOf(today());
   const pend = pendingStaff();
   $("#tPending").hidden = !pend.length;
@@ -876,7 +900,7 @@ function renderHTim() {
   $("#tSeg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === tTab));
   $("#tList").hidden = !ids.length && !!pend.length;
   $("#tList").innerHTML = ids.length ? ids.map((id) => { const cu = cuti(id), off = hr[id]?.active === false;
-    return `<button class="mrow ${off ? "off" : ""}" data-edit="${esc(id)}">${avatar(id)}<span><b>${esc(nm(id))}</b>${hr[id]?.start ? `<small>Mulai ${nice(cu.start)}${off ? " · nonaktif" : ""}</small>` : '<small class="need">Atur tanggal mulai kerja</small>'}</span><span class="q ${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}<small>hari cuti</small></span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`; }).join("") : `<div style="padding:14px 0">${inviteHtml()}</div>`;
+    return `<button class="mrow ${off ? "off" : ""}" data-edit="${esc(id)}">${avatar(id)}<span><b>${esc(nm(id))}${titleOf(id) ? `<span class="ttl">${esc(titleOf(id))}</span>` : ""}</b>${hr[id]?.start ? `<small>Mulai ${nice(cu.start)}${off ? " · nonaktif" : ""}</small>` : '<small class="need">Atur tanggal mulai kerja</small>'}</span><span class="q ${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}<small>hari cuti</small></span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`; }).join("") : `<div style="padding:14px 0">${inviteHtml()}</div>`;
   if (document.activeElement !== $("#cfgJam")) $("#cfgJam").value = cfg.jam || "";
   if (document.activeElement !== $("#cfgTol")) $("#cfgTol").value = cfg.tol ?? 5;
   if (document.activeElement !== $("#cfgRad")) $("#cfgRad").value = cfg.rad || 100;
@@ -975,6 +999,7 @@ function syncSubs() {
     sub("shop", k, () => api.listen("shop", [["ym", "in", yms]], (a) => { shop = toMap(a); render(); }, onErr));
     sub("piket", k, () => api.listen("piket", [["ym", "in", yms]], (a) => { piket = toMap(a); render(); }, onErr));
     sub("so", 1, () => api.listen("so", [["ym", "in", [ymOf(today()), prevYm(ymOf(today()))]]], (a) => { soM = toMap(a); render(); }, onErr));
+    sub("inv", 1, () => api.listen("invite", [], (a) => { inv = toMap(a); render(); }, onErr));
   }
   if (role === "bar") {
     const u = user.uid;
@@ -1109,7 +1134,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; sugg = null; menuHtml = "";
+    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; sugg = null; menuHtml = "";
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));
@@ -1120,7 +1145,7 @@ render();
       else if (d) { people[u.uid] = d; if (role !== "bar" && role !== "off") startBarista(); else render(); }
       else {
         let pend = ""; try { pend = sessionStorage.getItem("tepi-reg-name") || ""; } catch {}
-        if (pend) { try { sessionStorage.removeItem("tepi-reg-name"); } catch {} api.register(pend).then(() => toast("Pendaftaran terkirim ke head bar"), (e) => { role = "reg"; $("#regName").value = pend; $("#regMsg").textContent = e.message; render(); }); role = "load"; render(); return; }
+        if (pend) { try { sessionStorage.removeItem("tepi-reg-name"); } catch {} api.register(pend).then((r) => toast(r === "barista" ? "Akunmu sudah aktif, selamat bekerja!" : "Pendaftaran terkirim ke head bar"), (e) => { role = "reg"; $("#regName").value = pend; $("#regMsg").textContent = e.message; render(); }); role = "load"; render(); return; }
         role = "reg"; if (!$("#regName").value) $("#regName").value = u.name || ""; render();
       }
     }, onErr));
