@@ -709,25 +709,27 @@ function openCutiEdit(id) {
 }
 function renderHWeek() {
   const t = today(), tm = schedTeam(), ds = range(dWeek, addD(dWeek, 6)), sh = cfg.shifts || [];
+  const P = (sh.find((s) => /pagi/i.test(s.name)) || sh[0]), S = (sh.find((s) => /sore/i.test(s.name)) || sh[1]);
   const d0 = prs(ds[0]), d6 = prs(ds[6]);
   const title = `${d0.getDate()}${d0.getMonth() !== d6.getMonth() ? " " + BLN[d0.getMonth()].slice(0, 3) : ""} – ${d6.getDate()} ${BLN[d6.getMonth()].slice(0, 3)}`;
-  let g = `<div></div>` + ds.map((d) => `<div class="hd ${d === t ? "now" : ""} ${isOff(d) ? "cl" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<b>${+d.slice(8)}</b></div>`).join("");
-  for (const id of tm) {
-    g += `<div class="nm ${isInv(id) ? "isinv" : ""}" title="${esc(nm(id))}${isInv(id) ? " (belum daftar)" : ""}">${avatar(id, 1)}<span>${esc(nm(id).split(" ")[0])}</span></div>`;
-    for (const d of ds) {
-      const s = shiftOf(id, d), v = dayOf(id, d);
-      const st = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : v.s === "L" || v.s === "A" ? v.s : "I"})"></i>` : "";
-      g += s === "off" ? `<button class="wkc off ${d === t ? "now" : ""}" data-wk="${esc(id)}|${d}">Libur${st}</button>`
-        : s ? `<button class="wkc s ${d === t ? "now" : ""}" style="--c:${esc(s.color || "var(--sea)")}" data-wk="${esc(id)}|${d}">${esc(s.name)}<small>${esc(s.start)}</small>${st}</button>`
-        : `<button class="wkc ${d === t ? "now" : ""}" data-wk="${esc(id)}|${d}">+${st}</button>`;
-    }
-  }
-  if (tm.length && sh.length) {
-    g += `<div class="covl">Jumlah</div>` + ds.map((d) => `<div class="cov">${sh.map((s) => { const n = tm.filter((id) => { const x = shiftOf(id, d); return x && x !== "off" && x.id === s.id; }).length; return `<span class="${!n && !isOff(d) ? "z" : ""}" style="--c:${esc(s.color || "var(--sea)")}" title="${esc(s.name)}">${n}</span>`; }).join("")}</div>`).join("");
-  }
+  const chip = (id, d, cls) => { const v = dayOf(id, d), dot = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : "I"})"></i>` : ""; return `<button class="dchip ${cls} ${isInv(id) ? "isinv" : ""}" data-wk="${esc(id)}|${d}">${esc(nm(id).split(" ")[0])}${dot}</button>`; };
+  const row = (d) => {
+    const dd = prs(d), now = d === t;
+    if (isOff(d)) return `<div class="drow cl"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b></div><div class="dbody"><span class="calc">Kedai tutup</span></div></div>`;
+    const by = { p: [], s: [], o: [], n: [] };
+    for (const id of tm) { const x = shiftOf(id, d); if (x === "off") by.o.push(id); else if (x && P && x.id === P.id) by.p.push(id); else if (x && S && x.id === S.id) by.s.push(id); else if (x) by.s.push(id); else by.n.push(id); }
+    const ps = P ? shiftAt(P, d) : null, ss = S ? shiftAt(S, d) : null;
+    return `<div class="drow ${now ? "now" : ""}"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${now ? "<em>hari ini</em>" : ""}</div><div class="dbody">
+      <div class="dl pg"><span class="lab">Pagi<small>${ps ? esc(ps.start) : ""}</small></span><span class="names">${by.p.map((id) => chip(id, d, "p")).join("") || '<span class="empty">belum ada</span>'}</span></div>
+      <div class="dl sr"><span class="lab">Sore<small>${ss ? esc(ss.start) : ""}</small></span><span class="names">${by.s.map((id) => chip(id, d, "s")).join("") || '<span class="empty">belum ada</span>'}</span></div>
+      ${by.o.length || by.n.length ? `<div class="dl lb"><span class="lab">${by.o.length ? "Libur" : "Belum"}</span><span class="names">${by.o.map((id) => chip(id, d, "o")).join("")}${by.n.length ? `${by.o.length ? '<span class="sep">belum diatur:</span>' : ""}${by.n.map((id) => chip(id, d, "n")).join("")}` : ""}</span></div>` : ""}
+    </div></div>`;
+  };
+  const wdays = ds.filter((d) => !WEEKEND.includes(prs(d).getDay())), wend = ds.filter((d) => WEEKEND.includes(prs(d).getDay()));
   const thisWk = dWeek === monday(t);
-  $("#hWeek").innerHTML = `<div class="wkh"><h2>Jadwal mingguan<small>${title}</small></h2>${thisWk ? "" : '<button class="btn sm" id="wkNow">Minggu ini</button>'}<button class="nav" id="wkPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="wkNext" aria-label="Minggu berikutnya">›</button><a class="btn sm" href="#hjadwal" id="wkEdit">Atur</a></div>` +
-    (tm.length ? `<div class="scroll"><div class="wkg">${g}</div></div><div class="wkleg">${sh.map((s) => `<span><i style="--c:${esc(s.color || "var(--sea)")}"></i>${esc(s.name)}</span>`).join("")}<span><i class="d" style="--c:var(--H)"></i>Hadir</span><span><i class="d" style="--c:var(--sun)"></i>Telat</span><span><i class="d" style="--c:var(--I)"></i>Izin/sakit/cuti</span></div>` : '<p class="calc">Belum ada barista aktif.</p>');
+  $("#hWeek").innerHTML = `<div class="wkh"><div class="wkt"><h2>Jadwal mingguan</h2><small>${title}${thisWk ? " · minggu ini" : ""}</small></div><div class="wkn">${thisWk ? "" : '<button class="btn sm" id="wkNow">Minggu ini</button>'}<button class="nav" id="wkPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="wkNext" aria-label="Minggu berikutnya">›</button></div></div>` +
+    (tm.length ? `<div class="dgrp"><div class="dgh">Senin–Kamis <small>1 orang pagi, sisanya sore</small></div>${wdays.map(row).join("")}</div><div class="dgrp"><div class="dgh">Jumat–Minggu <small>pagi & sore berdua-berdua</small></div>${wend.map(row).join("")}</div>
+    <div class="wkf"><span class="calc">Ketuk nama untuk ganti shift</span><a class="btn sm" href="#hjadwal" id="wkEdit">Atur & acak</a></div>` : '<p class="calc">Belum ada barista.</p>');
 }
 function openShiftPick(id, d) {
   const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "";
@@ -841,55 +843,59 @@ $("#sched").addEventListener("change", (e) => { const s = e.target.closest("sele
 $("#jPrev").onclick = () => { jWeek = addD(jWeek, -7); syncSubs(); render(); };
 $("#jNext").onclick = () => { jWeek = addD(jWeek, 7); syncSubs(); render(); };
 /* ---------- acak jadwal adil ---------- */
-// Aturan: Sabtu & Minggu shift-nya sama, dan bergantian tiap minggu (pagi → sore → pagi …).
-// Hari kerja dibagi rata pagi/sore per orang, tiap hari minimal 1 pagi & 1 sore, libur 1 hari kerja (gilir, tidak sama dengan minggu lalu).
+// Pola kedai:
+// • Senin–Kamis: 1 orang shift pagi (sendiri), sisanya sore, libur digilir 1 hari per orang.
+// • Jumat–Minggu: pagi & sore berdua-berdua, pasangan yang sama 3 hari, bergantian tiap minggu (minggu ini pagi → minggu depan sore).
+const WEEKEND = [5, 6, 0];
 function genWeek(mon, ids, opt) {
   const sh = cfg.shifts || [], P = (sh.find((s) => /pagi/i.test(s.name)) || sh[0])?.id, S = (sh.find((s) => /sore/i.test(s.name)) || sh[1])?.id;
   if (!P || !S || P === S) throw new Error("Butuh 2 shift (Pagi & Sore) di Pengaturan");
   const days = range(mon, addD(mon, 6)), open = days.filter((d) => !isOff(d));
-  const we = open.filter((d) => [0, 6].includes(prs(d).getDay())), wd = open.filter((d) => ![0, 6].includes(prs(d).getDay()));
+  const we = open.filter((d) => WEEKEND.includes(prs(d).getDay())), wd = open.filter((d) => !WEEKEND.includes(prs(d).getDay()));
   const rnd = (arr) => { const x = [...arr]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
   const raw = (id, d) => sched[ymOf(d)]?.d?.[d]?.[id] || "";
   const away = (id, d) => { const v = isInv(id) ? null : dayOf(id, d); return v && v.s !== "H"; };
-  const out = {}; for (const id of ids) out[id] = {};
-  // 1. akhir pekan: kebalikan minggu lalu
-  const lastSat = addD(mon, -2), lastSun = addD(mon, -1), noHist = [];
-  for (const id of ids) { const l = raw(id, lastSat) || raw(id, lastSun); out[id].we = l === P ? S : l === S ? P : null; if (!out[id].we) noHist.push(id); }
-  let nP = ids.filter((id) => out[id].we === P).length, nS = ids.filter((id) => out[id].we === S).length;
-  for (const id of rnd(noHist)) { out[id].we = nP <= nS ? P : S; out[id].we === P ? nP++ : nS++; }
-  if (ids.length >= 2 && (nP === 0 || nS === 0)) { const flip = rnd(noHist.length ? noHist : ids)[0]; out[flip].we = out[flip].we === P ? S : P; }
-  // 2. libur 1 hari kerja, digilir & sebar
+  // 1. Jumat–Minggu: kebalikan minggu lalu
+  const grp = {}, noHist = [];
+  for (const id of ids) { const l = [5, 6, 0].map((g) => raw(id, addD(mon, g === 0 ? -1 : g - 8))).find((x) => x === P || x === S); grp[id] = l === P ? S : l === S ? P : null; if (!grp[id]) noHist.push(id); }
+  const half = Math.ceil(ids.length / 2);
+  let nP = ids.filter((id) => grp[id] === P).length;
+  for (const id of rnd(noHist)) { grp[id] = nP < half ? P : S; if (grp[id] === P) nP++; }
+  // jaga berdua-berdua kalau jumlahnya timpang
+  while (nP > half) { const x = rnd(ids.filter((id) => grp[id] === P && noHist.includes(id)))[0] || rnd(ids.filter((id) => grp[id] === P))[0]; grp[x] = S; nP--; }
+  while (nP < ids.length - half) { const x = rnd(ids.filter((id) => grp[id] === S && noHist.includes(id)))[0] || rnd(ids.filter((id) => grp[id] === S))[0]; grp[x] = P; nP++; }
+  // 2. libur Senin–Kamis, satu per hari kalau bisa, tidak sama dengan minggu lalu
   const offDay = {};
   if (opt.libur && wd.length) {
     const used = {};
     for (const id of rnd(ids)) {
-      const lastOff = range(addD(mon, -7), addD(mon, -1)).find((d) => raw(id, d) === "off");
-      const same = lastOff ? addD(lastOff, 7) : null;
-      const cand = rnd(wd).sort((x, y) => (used[x] || 0) - (used[y] || 0) || ((x === same) - (y === same)));
-      offDay[id] = cand[0]; used[cand[0]] = (used[cand[0]] || 0) + 1;
+      const lastOff = range(addD(mon, -7), addD(mon, -1)).find((d) => raw(id, d) === "off"), same = lastOff ? addD(lastOff, 7) : null;
+      const cand = rnd(wd.filter((d) => !away(id, d))).sort((x, y) => (used[x] || 0) - (used[y] || 0) || ((x === same) - (y === same)));
+      if (cand[0]) { offDay[id] = cand[0]; used[cand[0]] = (used[cand[0]] || 0) + 1; }
     }
   }
-  // 3. isi hari
-  const cnt = {}, bias = {}; for (const id of ids) { cnt[id] = { p: 0, s: 0, last: "" }; const w = we.filter((d) => !away(id, d)).length; bias[id] = out[id].we === P ? w : -w; }
+  // 3. Senin–Kamis: 1 pagi. Utamakan yang Jumat–Minggu-nya sore, yang paling jarang pagi, dan bukan habis sore kemarin.
+  const cnt = {}; for (const id of ids) cnt[id] = { p: 0, s: 0 };
+  for (const id of ids) for (const d of we) if (!away(id, d)) grp[id] === P ? cnt[id].p++ : cnt[id].s++;
   const plan = {};
+  let prev = {};
   for (const d of days) {
     plan[d] = {};
-    if (isOff(d)) continue;
-    const isWe = we.includes(d);
-    const work = [];
+    if (isOff(d)) { prev = {}; continue; }
+    const isWe = we.includes(d), work = [];
     for (const id of ids) {
       if (away(id, d) || offDay[id] === d) { plan[d][id] = "off"; continue; }
-      if (isWe) { plan[d][id] = out[id].we; continue; }
+      if (isWe) { plan[d][id] = grp[id]; continue; }
       work.push(id);
     }
     if (!isWe && work.length) {
-      // yang lebih sering pagi → sore; habis sore kemarin → condong sore lagi (tidak sore lalu pagi)
-      const sc = (id) => cnt[id].p - cnt[id].s + bias[id] + (cnt[id].last === S ? -0.6 : 0);
-      const order = rnd(work).sort((x, y) => sc(y) - sc(x));
-      const nPg = work.length === 1 ? (Math.random() < 0.5 ? 1 : 0) : Math.floor(work.length / 2) + (work.length % 2 && Math.random() < 0.5 ? 1 : 0);
-      order.forEach((id, i) => { plan[d][id] = i < work.length - nPg ? S : P; });
+      const nPg = Math.min(work.length, Math.max(1, +opt.pagiWd || 1));
+      const sc = (id) => cnt[id].p - cnt[id].s * 0.5 + (prev[id] === S ? 0.8 : 0);
+      const order = rnd(work).sort((x, y) => sc(x) - sc(y));
+      order.forEach((id, i) => { plan[d][id] = i < nPg ? P : S; });
+      for (const id of work) plan[d][id] === P ? cnt[id].p++ : cnt[id].s++;
     }
-    for (const id of ids) { const v = plan[d][id]; if (v === P) cnt[id].p++; if (v === S) cnt[id].s++; cnt[id].last = v || ""; }
+    prev = plan[d];
   }
   return { plan, cnt, P, S };
 }
@@ -904,7 +910,7 @@ const ttlOf = (id) => titleOf(id) || (isInv(id) ? inv[id.slice(4)]?.title || "" 
 function acakPick(all) {
   const keep = cfg.acakIds || [], invOf = (id) => { const x = Object.values(inv).find((v) => v.uid === id); return x ? "inv:" + x.id : ""; };
   const r = keep.length ? all.filter((id) => keep.includes(id) || keep.includes(invOf(id))) : [];
-  return r.length >= 2 ? r : all.filter((id) => !/head bar/i.test(ttlOf(id)));
+  return r.length >= 2 ? r : all;
 }
 function openAcak() {
   const mon = jWeek, ids0 = schedTeam();
@@ -913,9 +919,9 @@ function openAcak() {
   const sel = new Set(acakPick(ids0));
   if (sel.size < 2) ids0.forEach((id) => sel.add(id));
   open(`<h2>🎲 Acak jadwal adil</h2><p class="sub" style="margin-top:-8px">${prs(mon).getDate()} ${BLN[prs(mon).getMonth()].slice(0, 3)} – ${nice(addD(mon, 6))}</p>
-  <div class="calc" style="display:grid;gap:4px"><span>• Sabtu & Minggu shift sama, <b>bergantian tiap minggu</b> (minggu ini pagi → minggu depan sore).</span><span>• Hari kerja dibagi rata pagi/sore, tiap hari ada yang pagi & sore.</span><span>• Cuti/izin yang sudah disetujui otomatis libur.</span></div>
+  <div class="rules"><div><b>Senin–Kamis</b><span>1 orang pagi (sendiri), sisanya sore · libur digilir 1 hari per orang</span></div><div><b>Jumat–Minggu</b><span>Pagi & sore berdua-berdua · pasangan bergantian tiap minggu (minggu ini pagi → minggu depan sore)</span></div><div><b>Cuti/izin</b><span>yang sudah disetujui otomatis libur</span></div></div>
   <div><span class="calc">Ikut diacak</span><div class="shpick" id="acIds" style="margin-top:6px">${ids0.map((id) => `<button type="button" class="${sel.has(id) ? "on" : ""}" data-id="${esc(id)}"><span style="--c:${sel.has(id) ? "var(--sea)" : "var(--line)"}">${esc(nm(id))}</span><small>${esc(titleOf(id) || (isInv(id) ? inv[id.slice(4)]?.title || "" : ""))}</small></button>`).join("")}</div></div>
-  <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Libur 1 hari per orang (Senin–Jumat)</span><input type="checkbox" id="acLib" ${cfg.acakLibur !== false ? "checked" : ""}></label>
+  <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Libur 1 hari per orang (Senin–Kamis)</span><input type="checkbox" id="acLib" ${cfg.acakLibur !== false ? "checked" : ""}></label>
   <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Acak otomatis tiap minggu<br><small class="calc">Jadwal minggu depan dibuat sendiri mulai Kamis kalau masih kosong</small></span><input type="checkbox" id="acAuto" ${cfg.acakAuto !== false ? "checked" : ""}></label>
   ${filled ? '<p class="calc" style="color:var(--terra)">Jadwal minggu ini untuk barista terpilih akan ditimpa.</p>' : ""}
   <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="acGo">Acak sekarang</button></div>`, () => {

@@ -633,6 +633,35 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 
 .isinv .av{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--sun)}
 .invtag{display:block;font-size:10.5px;font-weight:700;color:var(--terra)}
+
+/* jadwal mingguan: daftar per hari */
+.wkh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px}
+.wkt h2{margin:0}.wkt small{display:block;font-size:12.5px;font-weight:700;color:var(--mute);margin-top:1px}
+.wkn{display:flex;gap:6px;align-items:center;flex:none}
+.dgrp{display:grid;gap:6px;margin-top:8px}
+.dgh{font-size:12px;font-weight:800;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;padding:6px 2px 0}
+.dgh small{text-transform:none;letter-spacing:0;font-weight:600;color:var(--mute);margin-left:6px}
+.drow{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;align-items:start;padding:10px;border:1px solid var(--line-2);border-radius:16px;background:#fff}
+.drow.now{border-color:var(--terra);box-shadow:inset 0 0 0 1px var(--terra)}
+.drow.cl{opacity:.6}
+.dday{display:grid;justify-items:center;line-height:1.1;padding-top:2px}
+.dday span{font-size:11.5px;font-weight:800;color:var(--mute)}.dday b{font-family:var(--display);font-weight:500;font-size:24px}
+.dday em{font-style:normal;font-size:9.5px;font-weight:800;color:var(--terra);margin-top:2px;white-space:nowrap}
+.dbody{display:grid;gap:6px;min-width:0}
+.dl{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:center}
+.dl .lab{font-size:12px;font-weight:800;display:grid;line-height:1.15}
+.dl .lab small{font-size:10.5px;font-weight:600;color:var(--mute)}
+.dl.pg .lab{color:#B86E1E}.dl.sr .lab{color:var(--sea)}.dl.lb .lab{color:var(--mute)}
+.names{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.dchip{position:relative;border:0;font:inherit;font-size:13px;font-weight:700;padding:6px 11px;border-radius:99px;cursor:pointer;line-height:1.2}
+.dchip.p{background:#FCE9D2;color:#6B3E0C}.dchip.s{background:#D7E8E6;color:#123B39}.dchip.o{background:var(--paper);color:var(--mute)}.dchip.n{background:#fff;border:1px dashed var(--line);color:var(--mute)}
+
+.dchip .st{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:var(--sc);box-shadow:0 0 0 1.5px #fff}
+.names .empty{font-size:12px;color:var(--A);font-weight:700}
+.names .sep{font-size:11px;color:var(--mute);align-self:center}
+.wkf{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px}
+.rules{display:grid;gap:6px}.rules div{display:grid;gap:1px;padding:9px 12px;border-radius:12px;background:var(--paper)}
+.rules b{font-size:13px}.rules span{font-size:12.5px;color:var(--ink-2)}
 </style>
 </head>
 <body>
