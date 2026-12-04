@@ -111,6 +111,7 @@ function doRender() {
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
   renderMenu();
   document.body.classList.toggle("noside", !vs.length);
+  document.body.classList.toggle("islogin", role === "login");
   $("#sideFoot").hidden = !user;
   $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" ? "Barista · " + nm(user.uid) : "Absensi & operasional";
   try {
@@ -758,10 +759,10 @@ const isHeadUser = (u) => !!u.head;
 let signUp = false, otpPhone = "", resendAt = 0;
 const SB_MSG = [[/invalid login credentials/i, "Email atau kata sandi salah."], [/email not confirmed/i, "Email belum dikonfirmasi."], [/token has expired|otp.*expired|expired/i, "Kode sudah kedaluwarsa. Kirim ulang kode."], [/invalid.*(token|otp)|token.*invalid/i, "Kode salah. Cek lagi kode di WhatsApp."], [/signups not allowed|user not found/i, "Nomor ini belum terdaftar. Pilih Daftar barista."], [/rate limit|too many|security purposes/i, "Terlalu sering. Tunggu sebentar lalu coba lagi."], [/phone.*invalid|invalid.*phone/i, "Nomor WhatsApp belum benar."], [/failed to fetch|network/i, "Koneksi internet bermasalah."], [/whatsapp|fonnte|sms/i, "Kode belum bisa dikirim ke WhatsApp. Coba lagi sebentar."]];
 const authMsg = (e) => { const m = SB_MSG.find(([r]) => r.test(e?.message || "")); return m ? m[1] : (e?.message || "Gagal, coba lagi."); };
-const setMode = (up) => { signUp = up; $("#lNameWrap").hidden = !up; $("#segIn").setAttribute("aria-selected", !up); $("#segUp").setAttribute("aria-selected", up); $("#waHint").textContent = up ? "Daftar dengan nomor WhatsApp. Kode akan dikirim otomatis ke WhatsApp-mu, lalu head bar menyetujui akunmu." : "Masuk dengan nomor WhatsApp. Kode akan dikirim otomatis ke WhatsApp-mu."; $("#lErr").textContent = ""; };
+const setMode = (up) => { signUp = up; $("#lNameWrap").hidden = !up; $("#segIn").setAttribute("aria-selected", !up); $("#segUp").setAttribute("aria-selected", up); $("#lSend").lastChild.textContent = up ? "Daftar via WhatsApp" : "Kirim kode"; $("#lErr").textContent = ""; };
 $("#segIn").onclick = () => setMode(false); $("#segUp").onclick = () => setMode(true);
 const e164 = (v) => { const w = normWa(v); return w ? "+" + w : null; };
-const resendTick = () => { const s = Math.ceil((resendAt - Date.now()) / 1000), b = $("#lResend"); if (!b) return; if (s > 0) { b.disabled = true; b.textContent = `Kirim ulang (${s} dtk)`; setTimeout(resendTick, 1000); } else { b.disabled = false; b.textContent = "Kirim ulang kode"; } };
+const resendTick = () => { const s = Math.ceil((resendAt - Date.now()) / 1000), b = $("#lResend"); if (!b) return; if (s > 0) { b.disabled = true; b.textContent = `Kirim ulang (${s})`; setTimeout(resendTick, 1000); } else { b.disabled = false; b.textContent = "Kirim ulang"; } };
 async function sendCode() {
   const ph = e164($("#lWa").value); $("#lErr").textContent = ""; $("#lErr2").textContent = "";
   if (signUp && !$("#lName").value.trim()) { $("#lErr").textContent = "Isi nama dulu."; $("#lName").focus(); return; }
@@ -809,6 +810,10 @@ $("#regOk").onclick = async () => {
   try { await api.register(n); } catch (e) { $("#regMsg").textContent = "Gagal mendaftar: " + (e.message || e.code); }
   $("#regOk").disabled = false;
 };
+
+/* ================= tanpa zoom ================= */
+["gesturestart", "gesturechange", "gestureend"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+document.addEventListener("touchmove", (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ================= PWA ================= */
 if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

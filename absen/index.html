@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Tepi Absen</title>
 <meta name="description" content="Absensi, cuti, jadwal shift dan waste barista Tepi Pangandaran">
 <meta name="theme-color" content="#0F2B2D">
@@ -31,8 +31,9 @@
 --sh:0 1px 2px rgba(15,43,45,.04),0 8px 24px -12px rgba(15,43,45,.18);--sh2:0 24px 50px -20px rgba(15,43,45,.55);
 --H:#2E7D5B;--I:#2F6690;--S:#B7791F;--C:#7A4FA8;--L:#7A827E;--A:#B33A2E}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%;touch-action:manipulation}
-button,a,label,input,select,textarea,[data-cell],[data-edit]{touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;touch-action:pan-x pan-y}
+body{touch-action:pan-x pan-y}
+*{touch-action:pan-x pan-y}
 input,select,textarea{font-size:16px!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 h1,h2,h3{font-family:var(--body);line-height:1.15;margin:0;text-wrap:balance;font-weight:800}
@@ -432,6 +433,14 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 .wain input{border:0;border-radius:0;outline:0!important;min-height:48px}
 .otp{text-align:center;font-family:var(--display);font-size:32px!important;letter-spacing:.4em;min-height:64px;font-variant-numeric:tabular-nums}
 .btn.wabtn,.btn.wabtn:hover{background:linear-gradient(180deg,#2BD46A,#1FAF55);box-shadow:0 8px 18px -8px rgba(31,175,85,.6)}
+
+.login .card{gap:18px;padding:28px 22px 22px}
+.login .logo{justify-items:center;text-align:center;gap:0}
+.login .logo b{font-size:3rem}
+.login .logo h1{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--terra);font-weight:800;margin-top:2px}
+.err:empty{display:none}
+body.islogin .top{display:none}body.islogin .login{min-height:100vh;min-height:100dvh;padding:24px 0}
+.hbl{justify-self:center;font-size:12.5px;color:var(--mute);text-decoration:none;font-weight:700;margin-top:-4px}
 </style>
 </head>
 <body>
@@ -454,26 +463,24 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 
 <section id="v-login" hidden>
   <div class="login"><div class="card">
-    <div class="logo"><b>Tepi</b><h1>Absen staf</h1><p class="sub" style="margin:0">Absensi, cuti, jadwal shift &amp; waste. Khusus staf Tepi.</p></div>
+    <div class="logo"><b>Tepi</b><h1>Absen staf</h1></div>
     <div id="realLogin">
       <div style="display:grid;gap:14px">
         <div class="seg2" role="tablist"><button type="button" role="tab" id="segIn" aria-selected="true">Masuk</button><button type="button" role="tab" id="segUp" aria-selected="false">Daftar barista</button></div>
         <div id="waStep1" style="display:grid;gap:14px">
-          <p class="sub" style="margin:0" id="waHint">Masuk dengan nomor WhatsApp. Kode akan dikirim otomatis ke WhatsApp-mu.</p>
-          <label id="lNameWrap" hidden>Nama di kedai<input id="lName" autocomplete="name" placeholder="mis. Rina"></label>
-          <label>Nomor WhatsApp<span class="wain"><span>+62</span><input id="lWa" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="812 3456 7890"></span></label>
+          <label id="lNameWrap" hidden>Nama<input id="lName" autocomplete="name" placeholder="Nama panggilan"></label>
+          <label>WhatsApp<span class="wain"><span>+62</span><input id="lWa" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="812 3456 7890"></span></label>
           <p class="err" id="lErr"></p>
-          <button class="btn pri wabtn" id="lSend" style="min-height:52px;width:100%"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.8 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1a17 17 0 0 1-1.7-.6 13.3 13.3 0 0 1-5.1-4.5c-.4-.5-1-1.5-1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.5c-.1.1-.3.3-.1.5.2.3.7 1.2 1.5 1.9 1 .9 1.9 1.2 2.1 1.3.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.4.2.5.3.1.1.1.6-.1 1.3z"/></svg>Kirim kode via WhatsApp</button>
+          <button class="btn pri wabtn" id="lSend" style="min-height:52px;width:100%"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.8 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1a17 17 0 0 1-1.7-.6 13.3 13.3 0 0 1-5.1-4.5c-.4-.5-1-1.5-1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.5c-.1.1-.3.3-.1.5.2.3.7 1.2 1.5 1.9 1 .9 1.9 1.2 2.1 1.3.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.4.2.5.3.1.1.1.6-.1 1.3z"/></svg>Kirim kode</button>
         </div>
         <div id="waStep2" hidden style="display:grid;gap:14px">
-          <p class="sub" style="margin:0">Kode 6 angka sudah dikirim ke WhatsApp <b id="lWaShow"></b>. Buka WhatsApp, lalu masukkan kodenya di sini.</p>
+          <p class="sub" style="margin:0;text-align:center">Kode dikirim ke WhatsApp <b id="lWaShow"></b></p>
           <input id="lOtp" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-label="Kode OTP">
           <p class="err" id="lErr2"></p>
           <button class="btn pri" id="lVerify" style="min-height:52px;width:100%">Masuk</button>
-          <div style="display:flex;justify-content:space-between;gap:10px"><button class="linkbtn" id="lBack">Ganti nomor</button><button class="linkbtn" id="lResend">Kirim ulang kode</button></div>
+          <div style="display:flex;justify-content:space-between;gap:10px"><button class="linkbtn" id="lBack">Ganti nomor</button><button class="linkbtn" id="lResend">Kirim ulang</button></div>
         </div>
-        <div class="or">khusus head bar</div>
-        <button class="linkbtn" id="lEmailToggle" style="justify-self:center">Masuk dengan email</button>
+        <button class="linkbtn hbl" id="lEmailToggle">Head bar? Masuk dengan email</button>
         <div id="emailLogin" hidden style="display:grid;gap:14px">
           <label>Email<input id="lEmail" type="email" autocomplete="email" inputmode="email" placeholder="nama@gmail.com"></label>
           <label>Password<input id="lPass" type="password" autocomplete="current-password"></label>
@@ -488,7 +495,7 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
       <button class="btn pri" id="dHead" style="min-height:50px">Coba sebagai head bar</button>
       <div class="two"><input id="dName" placeholder="Nama barista" value="Rina"><button class="btn" id="dBar">Coba sebagai barista</button></div>
     </div>
-    <div class="feat"><div><b>GPS</b>Absen di kedai</div><div><b>Selfie</b>Anti titip absen</div><div><b>Shift</b>Jadwal &amp; telat</div></div>
+</div>
   </div></div>
 </section>
 
