@@ -134,8 +134,24 @@ addEventListener("hashchange", () => { view = location.hash.slice(1); render(); 
 
 /* ================= sheet ================= */
 const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null;
-function open(html, init) { onClose?.(); onClose = null; lastFocus = document.activeElement; pane.innerHTML = html; sheet.hidden = false; init?.(); (pane.querySelector("[autofocus]") || pane.querySelector("input,select,button,textarea"))?.focus(); }
-function close() { onClose?.(); onClose = null; sheet.hidden = true; pane.innerHTML = ""; lastFocus?.focus?.(); }
+const touch = matchMedia("(pointer: coarse)").matches;
+function open(html, init) {
+  onClose?.(); onClose = null; lastFocus = document.activeElement; pane.innerHTML = html;
+  // tombol kembali (Android) / gesture back menutup lembar, bukan pindah halaman
+  if (!history.state?.sheet) { try { history.pushState({ sheet: 1 }, ""); } catch {} }
+  sheet.hidden = false; init?.();
+  // di HP jangan langsung munculkan keyboard; fokus ke lembar saja
+  const f = pane.querySelector("[autofocus]") || (touch ? null : pane.querySelector("input,select,button,textarea"));
+  if (f) f.focus(); else { pane.tabIndex = -1; pane.focus({ preventScroll: true }); }
+}
+function close() {
+  onClose?.(); onClose = null; sheet.hidden = true; pane.innerHTML = "";
+  if (!touch) lastFocus?.focus?.();
+}
+addEventListener("popstate", () => { if (!sheet.hidden) close(); });
+// keyboard HP terbuka → sembunyikan bar bawah supaya tidak menutupi isian
+document.addEventListener("focusin", (e) => { if (touch && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !/checkbox|radio|date|time|file/.test(e.target.type || "")) document.body.classList.add("kbd"); });
+document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) document.body.classList.remove("kbd"); }, 60));
 sheet.addEventListener("click", (e) => { if (e.target === sheet || e.target.closest("[data-close]")) close(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) close(); });
 async function copy(t, ok) { try { await navigator.clipboard.writeText(t); toast(ok); } catch { open(`<h2>Salin manual</h2><p class="sub">Tekan lama teks di bawah lalu pilih Salin.</p><textarea rows="10" readonly>${esc(t)}</textarea><div class="acts"><button class="btn" data-close>Tutup</button></div>`); } }

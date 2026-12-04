@@ -66,7 +66,7 @@ function sync() {
   if (on && !timer) { last = ""; paint(); load(); timer = setInterval(() => { paint(); if (!wx || Date.now() - wx.t > TTL) load(); }, 60e3); }
   if (!on && timer) {
     clearInterval(timer); timer = 0;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#0F2B2D");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#F6F1E8");
     document.documentElement.style.background = "";
   }
 }

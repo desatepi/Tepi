@@ -3,12 +3,13 @@
   "short_name": "Tepi Absen",
   "description": "Absensi, cuti, jadwal shift dan waste barista Tepi Pangandaran",
   "lang": "id",
+  "id": "/absen/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F3EEE5",
-  "theme_color": "#0F2B2D",
+  "theme_color": "#F6F1E8",
   "icons": [
     { "src": "../icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "../icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

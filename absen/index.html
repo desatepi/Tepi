@@ -2,10 +2,10 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Tepi Absen</title>
 <meta name="description" content="Absensi, cuti, jadwal shift dan waste barista Tepi Pangandaran">
-<meta name="theme-color" content="#0F2B2D">
+<meta name="theme-color" content="#F6F1E8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="../icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="../icon-192.png">
@@ -615,6 +615,14 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 .invrow .st.ok{background:color-mix(in srgb,var(--H) 14%,#fff);color:var(--H)}.invrow .st.wait{background:var(--paper);color:var(--ink-2)}
 .invrow .x{grid-column:3;grid-row:1;width:32px;height:32px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:16px;cursor:pointer;color:var(--mute)}
 .ttl{display:inline-block;font-size:11px;font-weight:800;color:var(--terra);margin-left:6px}
+
+/* layar kecil (iPhone SE, Android 5"): lebih ringkas */
+.brand small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.brand{min-width:0}
+@media(max-width:380px){.brand small{max-width:42vw}}
+@media(max-height:700px) and (max-width:1023px){.clock{padding:14px 14px 20px;gap:8px}.clock .time{font-size:clamp(46px,13vw,64px)}.bgreet{margin:12px 2px 8px}}
+/* keyboard terbuka di HP: bar bawah disembunyikan */
+@media(max-width:1023px){body.kbd .menu{display:none}body.kbd{padding-bottom:16px}}
 </style>
 </head>
 <body>
