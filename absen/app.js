@@ -41,7 +41,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
-let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, sugg = null, cfg = structuredClone(DEF_CFG);
+let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, mates = {}, bWk = null, sugg = null, cfg = structuredClone(DEF_CFG);
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
@@ -49,10 +49,10 @@ const toast = (m) => { const t = $("#toast"); t.textContent = m; t.hidden = fals
 const fail = (e) => { console.error(e); toast(e?.code === "permission-denied" ? "Tidak punya izin untuk itu." : "Gagal: " + (e?.message || e?.code || e)); };
 const isOff = (d) => (cfg.off || []).includes(prs(d).getDay());
 const editing = (el) => el && el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
-const nm = (id) => people[id]?.name || (String(id).startsWith("inv:") ? inv[String(id).slice(4)]?.name : "") || "Barista";
+const nm = (id) => people[id]?.name || mates[id]?.name || (String(id).startsWith("inv:") ? inv[String(id).slice(4)]?.name : "") || "Barista";
 // tim untuk penjadwalan: barista aktif + nama terdaftar yang belum daftar (id "inv:<nama>")
 const isInv = (id) => String(id).startsWith("inv:");
-const schedTeam = () => role === "hb" ? [...team(), ...Object.values(inv).filter((x) => !x.uid).sort((a, b) => a.name.localeCompare(b.name)).map((x) => "inv:" + x.id)] : team();
+const schedTeam = () => role === "bar" ? Object.keys(mates) : role === "hb" ? [...team(), ...Object.values(inv).filter((x) => !x.uid).sort((a, b) => a.name.localeCompare(b.name)).map((x) => "inv:" + x.id)] : team();
 const allTeam = () => Object.keys(people).filter((id) => people[id].role !== "pending").sort((a, b) => (people[a].t || 0) - (people[b].t || 0));
 const pendingStaff = () => Object.keys(people).filter((id) => people[id].role === "pending");
 const team = () => allTeam().filter((id) => hr[id]?.active !== false);
@@ -224,7 +224,7 @@ function renderBAbsen() {
   const ym = ymOf(t), k = count(id, ym);
   $("#bSum").innerHTML = [["H", "Hadir", k.H], ["S", "Telat", k.T], ["I", "Izin/sakit", k.I + k.S], ["C", "Cuti", k.C]].map(([s, l, n]) => `<div style="--c:var(--${s})"><b>${n}</b><span>${l}</span></div>`).join("");
   const mon0 = monday(t);
-  $("#bWeek").innerHTML = range(mon0, addD(mon0, 6)).map((d) => { const s = shiftOf(id, d), dd = prs(d); return `<div class="wd ${d === t ? "now" : ""}"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${s === "off" ? '<i style="--c:var(--L)">Libur</i>' : s ? `<i style="--c:${esc(s.color || "var(--sea)")}">${esc(s.name)}</i><small>${esc(s.start)}</small>` : '<small>–</small>'}</div>`; }).join("");
+  renderBWeek();
   const wa = waMap[id]?.wa;
   $("#bWaBar").hidden = !!wa;
   $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu untuk pengingat belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
@@ -707,29 +707,90 @@ function openCutiEdit(id) {
     $("#cuOk").onclick = () => { const d = { start: $("#cuS").value || today(), saldo: +h.saldo || 0, used0: Math.min(365, Math.max(0, Math.round(+$("#cuU").value || 0))), active: true }; hr[id] = d; render(); api.set("hr/" + id, d).then(() => toast("Cuti tersimpan"), fail); close(); };
   });
 }
-function renderHWeek() {
-  const t = today(), tm = schedTeam(), ds = range(dWeek, addD(dWeek, 6)), sh = cfg.shifts || [];
-  const P = (sh.find((s) => /pagi/i.test(s.name)) || sh[0]), S = (sh.find((s) => /sore/i.test(s.name)) || sh[1]);
-  const d0 = prs(ds[0]), d6 = prs(ds[6]);
-  const title = `${d0.getDate()}${d0.getMonth() !== d6.getMonth() ? " " + BLN[d0.getMonth()].slice(0, 3) : ""} – ${d6.getDate()} ${BLN[d6.getMonth()].slice(0, 3)}`;
-  const chip = (id, d, cls) => { const v = dayOf(id, d), dot = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : "I"})"></i>` : ""; return `<button class="dchip ${cls} ${isInv(id) ? "isinv" : ""}" data-wk="${esc(id)}|${d}">${esc(nm(id).split(" ")[0])}${dot}</button>`; };
+// daftar jadwal per hari (dipakai head bar & barista)
+function shiftPS() { const sh = cfg.shifts || []; return [sh.find((s) => /pagi/i.test(s.name)) || sh[0], sh.find((s) => /sore/i.test(s.name)) || sh[1]]; }
+function weekRows(d, tm) {
+  const [P, S] = shiftPS(), by = { p: [], s: [], o: [], n: [] };
+  for (const id of tm) { const x = shiftOf(id, d); if (x === "off") by.o.push(id); else if (x && P && x.id === P.id) by.p.push(id); else if (x) by.s.push(id); else by.n.push(id); }
+  return { by, ps: P ? shiftAt(P, d) : null, ss: S ? shiftAt(S, d) : null };
+}
+function weekHtml(mon, tm, edit) {
+  const t = today(), ds = range(mon, addD(mon, 6)), me = role === "bar" ? user?.uid : null;
+  const chip = (id, d, cls) => { const v = edit ? dayOf(id, d) : null, dot = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : "I"})"></i>` : ""; const lab = esc(nm(id).split(" ")[0]) + (id === me ? " (kamu)" : ""); return edit ? `<button class="dchip ${cls}" data-wk="${esc(id)}|${d}">${lab}${dot}</button>` : `<span class="dchip ${cls} ${id === me ? "me" : ""}">${lab}</span>`; };
   const row = (d) => {
     const dd = prs(d), now = d === t;
     if (isOff(d)) return `<div class="drow cl"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b></div><div class="dbody"><span class="calc">Kedai tutup</span></div></div>`;
-    const by = { p: [], s: [], o: [], n: [] };
-    for (const id of tm) { const x = shiftOf(id, d); if (x === "off") by.o.push(id); else if (x && P && x.id === P.id) by.p.push(id); else if (x && S && x.id === S.id) by.s.push(id); else if (x) by.s.push(id); else by.n.push(id); }
-    const ps = P ? shiftAt(P, d) : null, ss = S ? shiftAt(S, d) : null;
-    return `<div class="drow ${now ? "now" : ""}"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${now ? "<em>hari ini</em>" : ""}</div><div class="dbody">
+    const { by, ps, ss } = weekRows(d, tm), mine = me && [...by.p, ...by.s].includes(me);
+    return `<div class="drow ${now ? "now" : ""} ${mine ? "mine" : ""}"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${now ? "<em>hari ini</em>" : ""}</div><div class="dbody">
       <div class="dl pg"><span class="lab">Pagi<small>${ps ? esc(ps.start) : ""}</small></span><span class="names">${by.p.map((id) => chip(id, d, "p")).join("") || '<span class="empty">belum ada</span>'}</span></div>
       <div class="dl sr"><span class="lab">Sore<small>${ss ? esc(ss.start) : ""}</small></span><span class="names">${by.s.map((id) => chip(id, d, "s")).join("") || '<span class="empty">belum ada</span>'}</span></div>
-      ${by.o.length || by.n.length ? `<div class="dl lb"><span class="lab">${by.o.length ? "Libur" : "Belum"}</span><span class="names">${by.o.map((id) => chip(id, d, "o")).join("")}${by.n.length ? `${by.o.length ? '<span class="sep">belum diatur:</span>' : ""}${by.n.map((id) => chip(id, d, "n")).join("")}` : ""}</span></div>` : ""}
+      ${by.o.length || (edit && by.n.length) ? `<div class="dl lb"><span class="lab">${by.o.length ? "Libur" : "Belum"}</span><span class="names">${by.o.map((id) => chip(id, d, "o")).join("")}${edit && by.n.length ? `${by.o.length ? '<span class="sep">belum diatur:</span>' : ""}${by.n.map((id) => chip(id, d, "n")).join("")}` : ""}</span></div>` : ""}
     </div></div>`;
   };
-  const wdays = ds.filter((d) => !WEEKEND.includes(prs(d).getDay())), wend = ds.filter((d) => WEEKEND.includes(prs(d).getDay()));
-  const thisWk = dWeek === monday(t);
-  $("#hWeek").innerHTML = `<div class="wkh"><div class="wkt"><h2>Jadwal mingguan</h2><small>${title}${thisWk ? " · minggu ini" : ""}</small></div><div class="wkn">${thisWk ? "" : '<button class="btn sm" id="wkNow">Minggu ini</button>'}<button class="nav" id="wkPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="wkNext" aria-label="Minggu berikutnya">›</button></div></div>` +
-    (tm.length ? `<div class="dgrp"><div class="dgh">Senin–Kamis <small>1 orang pagi, sisanya sore</small></div>${wdays.map(row).join("")}</div><div class="dgrp"><div class="dgh">Jumat–Minggu <small>pagi & sore berdua-berdua</small></div>${wend.map(row).join("")}</div>
-    <div class="wkf"><span class="calc">Ketuk nama untuk ganti shift</span><a class="btn sm" href="#hjadwal" id="wkEdit">Atur & acak</a></div>` : '<p class="calc">Belum ada barista.</p>');
+  const wd = ds.filter((d) => !WEEKEND.includes(prs(d).getDay())), we = ds.filter((d) => WEEKEND.includes(prs(d).getDay()));
+  return `<div class="dgrp"><div class="dgh">Senin–Kamis <small>1 orang pagi, sisanya sore</small></div>${wd.map(row).join("")}</div><div class="dgrp"><div class="dgh">Jumat–Minggu <small>pagi & sore berdua-berdua</small></div>${we.map(row).join("")}</div>`;
+}
+const wkTitle = (mon) => { const d0 = prs(mon), d6 = prs(addD(mon, 6)); return `${d0.getDate()}${d0.getMonth() !== d6.getMonth() ? " " + BLN[d0.getMonth()].slice(0, 3) : ""} – ${d6.getDate()} ${BLN[d6.getMonth()].slice(0, 3)} ${d6.getFullYear()}`; };
+const SHARE_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+function weekHead(mon, isNow, pre) { return `<div class="wkh"><div class="wkt"><h2>Jadwal mingguan</h2><small>${wkTitle(mon)}${isNow ? " · minggu ini" : ""}</small></div><div class="wkn">${isNow ? "" : `<button class="btn sm" id="${pre}Now">Minggu ini</button>`}<button class="nav" id="${pre}Prev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="${pre}Next" aria-label="Minggu berikutnya">›</button></div></div>`; }
+function renderHWeek() {
+  const tm = schedTeam();
+  $("#hWeek").innerHTML = weekHead(dWeek, dWeek === monday(today()), "wk") +
+    (tm.length ? weekHtml(dWeek, tm, true) + `<div class="wkf"><button class="btn sm" data-wkshare="${dWeek}">${SHARE_IC} Bagikan gambar</button><a class="btn sm" href="#hjadwal" id="wkEdit">Atur & acak</a></div>` : '<p class="calc">Belum ada barista.</p>');
+}
+function renderBWeek() {
+  const m0 = monday(today()), w = bWk || m0, tm = schedTeam();
+  $("#bWeekCard").innerHTML = weekHead(w, w === m0, "bw") + (tm.length ? weekHtml(w, tm, false) : '<p class="calc">Jadwal belum tersedia.</p>') + `<div class="wkf"><button class="btn sm" data-wkshare="${w}">${SHARE_IC} Bagikan gambar</button><button class="linkbtn" id="bHistOpen">Riwayat absen</button></div>`;
+}
+document.addEventListener("click", (e) => {
+  const sh = e.target.closest("[data-wkshare]"); if (sh) return shareWeek(sh.dataset.wkshare);
+  const id = e.target.closest("button")?.id; if (!id || !/^bw(Prev|Next|Now)$/.test(id)) return;
+  const m0 = monday(today()), w = bWk || m0;
+  bWk = id === "bwNow" ? null : addD(w, id === "bwPrev" ? -7 : 7); if (bWk === m0) bWk = null;
+  syncSubs(); render();
+});
+/* gambar jadwal untuk dibagikan ke grup WhatsApp */
+async function weekPng(mon) {
+  try { await document.fonts.ready; } catch {}
+  const tm = schedTeam(), ds = range(mon, addD(mon, 6)), W = 1080, pad = 56, rowH = 196, gh = 58;
+  const H = 270 + ds.length * (rowH + 16) + gh * 2 + 110;
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  const F = (w, s, fam = "Figtree") => `${w} ${s}px ${fam}, system-ui, sans-serif`;
+  const rr = (X, Y, w, h, r, fill, stroke) => { x.beginPath(); x.roundRect(X, Y, w, h, r); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = 2; x.stroke(); } };
+  x.fillStyle = "#F3EEE5"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#0F2B2D"; x.fillRect(0, 0, W, 230);
+  x.fillStyle = "#F0A04B"; x.font = "italic 500 64px Fraunces, Georgia, serif"; x.fillText("Tepi", pad, 104);
+  x.fillStyle = "#FFFFFF"; x.font = F(800, 26); x.fillText("PANGANDARAN · JADWAL SHIFT", pad + 150, 98);
+  x.font = "500 52px Fraunces, Georgia, serif"; x.fillText(wkTitle(mon), pad, 178);
+  let y = 262;
+  const chips = (ids, X, Y, bg, fg) => { x.font = F(700, 28); let cx = X; for (const id of ids) { const t = nm(id).split(" ")[0], w = x.measureText(t).width + 40; if (cx + w > W - pad - 16) { cx = X; Y += 52; } rr(cx, Y - 32, w, 46, 23, bg); x.fillStyle = fg; x.fillText(t, cx + 20, Y); cx += w + 10; } };
+  for (const [gi, grp] of [["Senin–Kamis", "1 orang pagi, sisanya sore"], ["Jumat–Minggu", "pagi & sore berdua-berdua"]].entries()) {
+    x.fillStyle = "#4A5553"; x.font = F(800, 24); x.fillText(grp[0].toUpperCase(), pad, y + 30); const gw = x.measureText(grp[0].toUpperCase()).width; x.fillStyle = "#8A928F"; x.font = F(600, 22); x.fillText(grp[1], pad + gw + 16, y + 30); y += gh;
+    for (const d of ds.filter((d) => (gi === 0) !== WEEKEND.includes(prs(d).getDay()))) {
+      const dd = prs(d); rr(pad, y, W - pad * 2, rowH, 24, "#FFFFFF", "#E7E0D4");
+      x.fillStyle = "#8A928F"; x.font = F(800, 24); x.textAlign = "center"; x.fillText(HARI[dd.getDay()].slice(0, 3), pad + 62, y + 70);
+      x.fillStyle = "#1B2524"; x.font = "500 56px Fraunces, Georgia, serif"; x.fillText(String(dd.getDate()), pad + 62, y + 132); x.textAlign = "left";
+      if (isOff(d)) { x.fillStyle = "#8A928F"; x.font = F(700, 28); x.fillText("Kedai tutup", pad + 140, y + 105); y += rowH + 16; continue; }
+      const { by, ps, ss } = weekRows(d, tm), L = pad + 140, N = pad + 290;
+      const line = (lab, tm2, ids, col, bg, fg, Y) => { x.fillStyle = col; x.font = F(800, 28); x.fillText(lab, L, Y); if (tm2) { x.fillStyle = "#8A928F"; x.font = F(600, 22); x.fillText(tm2, L + x.measureText(lab).width * 0 + 0, Y + 26); } if (ids.length) chips(ids, N, Y + 4, bg, fg); else { x.fillStyle = "#B33A2E"; x.font = F(700, 24); x.fillText("belum ada", N, Y + 4); } };
+      line("Pagi", ps?.start, by.p, "#B86E1E", "#FCE9D2", "#6B3E0C", y + 52);
+      line("Sore", ss?.start, by.s, "#1F5C5A", "#D7E8E6", "#123B39", y + 116);
+      if (by.o.length) { x.fillStyle = "#8A928F"; x.font = F(800, 22); x.fillText("Libur: " + by.o.map((id) => nm(id).split(" ")[0]).join(", "), L, y + 178); }
+      y += rowH + 16;
+    }
+    y += 8;
+  }
+  x.fillStyle = "#8A928F"; x.font = F(600, 22); x.fillText("Dibuat dari aplikasi Tepi Absen · tepipangandaran.web.id/absen", pad, H - 40);
+  return await new Promise((r) => c.toBlob(r, "image/png"));
+}
+async function shareWeek(mon) {
+  try {
+    toast("Menyiapkan gambar…");
+    const blob = await weekPng(mon), name = `jadwal-tepi-${mon}.png`, file = new File([blob], name, { type: "image/png" });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: "Jadwal Tepi " + wkTitle(mon), text: "Jadwal shift Tepi Pangandaran " + wkTitle(mon) }); } catch (e) { if (e?.name !== "AbortError") throw e; } return; }
+    const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
+    toast("Gambar jadwal tersimpan, kirim ke grup dari galeri");
+  } catch (e) { fail(e); }
 }
 function openShiftPick(id, d) {
   const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "";
@@ -890,7 +951,7 @@ function genWeek(mon, ids, opt) {
     }
     if (!isWe && work.length) {
       const nPg = Math.min(work.length, Math.max(1, +opt.pagiWd || 1));
-      const sc = (id) => cnt[id].p - cnt[id].s * 0.5 + (prev[id] === S ? 0.8 : 0);
+      const sc = (id) => cnt[id].p + (prev[id] === S ? 0.1 : 0);
       const order = rnd(work).sort((x, y) => sc(x) - sc(y));
       order.forEach((id, i) => { plan[d][id] = i < nPg ? P : S; });
       for (const id of work) plan[d][id] === P ? cnt[id].p++ : cnt[id].s++;
@@ -938,6 +999,7 @@ function openAcak() {
   });
 }
 $("#jAuto").onclick = openAcak;
+$("#jImg").onclick = () => shareWeek(jWeek);
 // otomatis: mulai Kamis, kalau jadwal minggu depan masih kosong, acak dengan pengaturan terakhir
 let autoTried = false;
 function autoSched() {
@@ -1142,7 +1204,7 @@ const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
 function neededYms() {
   const t = ymOf(today()), s = new Set([t, prevYm(t)]);
   if (role === "hb") { const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
-  else { const m0 = monday(today()); s.add(ymOf(m0)); s.add(ymOf(addD(m0, 6))); }
+  else { const m0 = monday(today()), w = bWk || m0; for (const d of [m0, addD(m0, 6), w, addD(w, 6)]) s.add(ymOf(d)); }
   return [...s].sort();
 }
 function syncSubs() {
@@ -1183,6 +1245,7 @@ function startBarista() {
   sub("shop", 1, () => api.listen("shop", [["uid", "==", u]], (a) => { shop = toMap(a); render(); }, onErr));
   sub("piket", 1, () => api.listen("piket", [["ym", "in", [ymOf(today())]]], (a) => { piket = toMap(a); render(); }, onErr));
   sub("so", 1, () => api.listen("so", [["uid", "==", u]], (a) => { soM = toMap(a); render(); }, onErr));
+  sub("mates", 1, () => { const go = () => api.team().then((l) => { mates = Object.fromEntries((l || []).map((p) => [p.id, p])); render(); }).catch(() => {}); go(); const iv = setInterval(go, 600000); return () => clearInterval(iv); });
   sub("wa", 1, () => api.listenDoc("wa/" + u, (d) => { if (d) waMap[u] = d; else delete waMap[u]; render(); }, onErr));
   syncSubs(); render();
 }
@@ -1314,7 +1377,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; sugg = null; menuHtml = "";
+    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; sugg = null; menuHtml = "";
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));

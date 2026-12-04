@@ -208,6 +208,7 @@ function supabaseBackend(C) {
       const j = await r.json().catch(() => ({ ok: false, error: "Respon server tidak valid (" + r.status + ")" }));
       if (!j.ok) throw new Error(j.error || "Gagal"); return j;
     },
+    async team() { return chk(await sb.rpc("absen_team")) || []; },
     async register(name) { const r = chk(await sb.rpc("absen_staff_request", { p_name: name })); refresh("people"); return r; },
     async setRole(uid, role) { chk(await sb.rpc("staff_set", { p_user: uid, p_role: role })); refresh("people"); }
   };
@@ -260,6 +261,7 @@ function demoBackend() {
       if (status === "ok") { const cfg = s["cfg/main"] || {}; for (let d = new Date(r.from + "T00:00"); d <= new Date(r.to + "T00:00"); d.setDate(d.getDate() + 1)) { if ((cfg.off || []).includes(d.getDay())) continue; const t = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); s[`att/${r.uid}_${t}`] = { uid: r.uid, date: t, ym: t.slice(0, 7), y: t.slice(0, 4), s: r.type, n: r.note || "", req: id }; } }
       save(s); fire();
     },
+    async team() { const s = load(); return Object.keys(s).filter((k) => k.startsWith("people/") && s[k].role !== "pending").map((k) => ({ id: k.slice(7), name: s[k].name, title: "" })); },
     async register(name) { const u = curUser(); await api.set("people/" + u.uid, { name, email: u.email, role: "barista", t: Date.now() }); },
     async setRole(uid, role) { if (role === "remove") await api.del("people/" + uid); else await api.set("people/" + uid, { role }, true); },
     async fn(action, payload = {}) {

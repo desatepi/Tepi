@@ -260,3 +260,4 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- absen_hr_cuti_terpakai: absen_hr.used0 = cuti terpakai sebelum aplikasi (0-365 hari)
 -- absen_jadwal_nama_terdaftar: absen_sched_inv(date, inv_key, shift) khusus admin; saat nama diklaim lewat
 -- absen_staff_request, jadwal dipindah ke absen_sched dan piket "inv:<nama>" di absen_cfg diganti user id.
+-- absen_team_names: absen_team() → nama & jabatan rekan tim untuk staf (tanpa email/nomor)

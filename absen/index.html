@@ -662,6 +662,10 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 .wkf{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px}
 .rules{display:grid;gap:6px}.rules div{display:grid;gap:1px;padding:9px 12px;border-radius:12px;background:var(--paper)}
 .rules b{font-size:13px}.rules span{font-size:12.5px;color:var(--ink-2)}
+
+.drow.mine{border-color:color-mix(in srgb,var(--sea) 40%,#fff)}
+.dchip.me{box-shadow:0 0 0 2px var(--sea-deep);font-weight:800}
+.wkf .btn svg{vertical-align:-3px;margin-right:4px}
 </style>
 </head>
 <body>
@@ -749,7 +753,7 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
       <div class="card mstat" id="bSum"></div>
       <div class="card pkcard" id="bPiket" hidden></div>
       <div class="card otrow" id="bOt"></div>
-      <div class="card wcard"><div class="wtop"><h2>Jadwal minggu ini</h2><button class="linkbtn" id="bHistOpen">Riwayat absen</button></div><div class="wstrip" id="bWeek"></div></div>
+      <div class="card pnl" id="bWeekCard"></div>
     </div>
   </div>
 </section>
@@ -852,7 +856,7 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 
 <section id="v-hjadwal" hidden>
   <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Jadwal shift</p><h1 class="big" id="jTitle"></h1></div><button class="nav" id="jPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="jNext" aria-label="Minggu berikutnya">›</button></div>
-  <div class="tools"><button class="btn pri" id="jAuto">🎲 Acak adil</button><button class="btn" id="jCopy">Salin dari minggu lalu</button><button class="btn" id="jShare">Salin jadwal (WhatsApp)</button></div>
+  <div class="tools"><button class="btn pri" id="jAuto">🎲 Acak adil</button><button class="btn" id="jCopy">Salin dari minggu lalu</button><button class="btn" id="jImg">Bagikan gambar</button><button class="btn" id="jShare">Salin jadwal (WhatsApp)</button></div>
   <div class="legend" id="jLegend"></div>
   <div class="card scroll"><table class="sched" id="sched"></table></div>
   <div class="sec"><h2>Piket mingguan</h2></div>
