@@ -261,3 +261,5 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- absen_jadwal_nama_terdaftar: absen_sched_inv(date, inv_key, shift) khusus admin; saat nama diklaim lewat
 -- absen_staff_request, jadwal dipindah ke absen_sched dan piket "inv:<nama>" di absen_cfg diganti user id.
 -- absen_team_names: absen_team() → nama & jabatan rekan tim untuk staf (tanpa email/nomor)
+-- absen_so_piket_mingguan: absen_piket_so_hari_ini() membaca piketW[senin minggu ini].so[dow] dulu, lalu piket tetap;
+-- policy "absen so isi" memakai fungsi itu.
