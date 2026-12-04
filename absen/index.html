@@ -353,7 +353,7 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 .rank .sc i{display:block;width:54px;height:6px;border-radius:99px;background:var(--paper-2);overflow:hidden}
 .rank .sc i::after{content:"";display:block;height:100%;width:var(--w);background:var(--c,var(--H));border-radius:99px}
 .medal{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:800;background:var(--sun);color:#2A160C;margin-right:4px}
-@media(max-width:700px){.rank thead{display:none}.rank tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;padding:12px 0;border-bottom:1px solid var(--line-2)}.rank tr:last-child{border:0}.rank td{border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:1px;font-weight:800;font-size:14px}.rank td:first-child{grid-column:1/-1;margin-bottom:2px}.rank td:not(:first-child)::before{content:attr(data-l);color:var(--mute);font-weight:700;font-size:11px}.rank td:nth-child(5),.rank td:nth-child(7),.rank td:nth-child(8){display:none}.rank .sc i{display:none}.rank .sc{display:block}.rank td small{display:none}}
+@media(max-width:700px){.rank thead{display:none}.rank tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;padding:12px 0;border-bottom:1px solid var(--line-2)}.rank tr:last-child{border:0}.rank td{border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:1px;font-weight:800;font-size:14px}.rank td:first-child{grid-column:1/-1;margin-bottom:2px}.rank td:not(:first-child)::before{content:attr(data-l);color:var(--mute);font-weight:700;font-size:11px}.rank td:nth-child(5),.rank td:nth-child(6),.rank td:nth-child(8),.rank td:nth-child(9){display:none}.rank .sc i{display:none}.rank .sc{display:block}.rank td small{display:none}}
 
 /* tim v2 */
 .tseg{margin:0 0 14px;max-width:340px}
@@ -398,6 +398,31 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 .shday input{min-height:40px;padding:4px 8px}
 .shday .dash{text-align:center;color:var(--mute);line-height:40px}
 #jLegend b{font-weight:800;color:var(--ink);margin-right:2px}
+
+/* belanja & lembur */
+.wabar{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;background:#FFF4E2;border:1px solid rgba(183,121,31,.3);border-radius:16px;padding:12px 14px;margin-bottom:12px;font-size:13.5px;font-weight:700;color:#6B4A12}
+.wabar i{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:#25D366;color:#fff;font-style:normal}
+.otcard{margin-top:12px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.otcard small{display:block;font-size:.76rem;font-weight:800;color:var(--ink-2)}
+.otcard b{font-family:var(--display);font-weight:500;font-size:26px;line-height:1.15;font-variant-numeric:tabular-nums}
+.otcard b span{font-family:var(--body);font-size:13px;font-weight:700;color:var(--mute);margin-left:6px}
+.otcard .meta{font-size:12.5px;color:var(--mute);font-weight:600;grid-column:1}
+.otcard .btn{grid-column:2;grid-row:1/4}
+.otlist{list-style:none;margin:0;padding:0;display:grid}
+.otlist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line-2);font-size:14px}
+.otlist li:last-child{border:0}.otlist small{color:var(--mute);font-size:12.5px}
+.durpick{display:flex;flex-wrap:wrap;gap:6px}
+.durpick button{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:800;font-size:13.5px}
+.durpick button[aria-pressed=true]{border-color:var(--sea);background:#EEF5F3;color:var(--sea-deep);box-shadow:inset 0 0 0 1px var(--sea)}
+.otsum{display:flex;justify-content:space-between;align-items:baseline;background:var(--paper);border-radius:14px;padding:12px 14px;font-weight:700;color:var(--ink-2)}
+.otsum b{font-family:var(--display);font-weight:500;font-size:24px;color:var(--sea-deep)}
+.sbrows{display:grid;gap:8px}
+.sbrow{display:grid;grid-template-columns:minmax(0,1fr) 76px 92px 34px;gap:6px;align-items:center}
+.sbrow input,.sbrow select{min-height:44px;padding:6px 9px}
+@media(max-width:520px){.sbrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px;grid-template-areas:"n n x" "q u .";padding-bottom:8px;border-bottom:1px solid var(--line-2)}.sbrow [data-f=name]{grid-area:n}.sbrow [data-f=qty]{grid-area:q}.sbrow [data-f=unit]{grid-area:u}.sbrow .x{grid-area:x}}
+.sbrow .x{grid-row:auto;grid-column:auto}
+.sent{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.byt{font-size:11px;font-weight:800;color:var(--sea);background:#EEF5F3;border-radius:99px;padding:1px 8px;margin-left:6px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -469,13 +494,31 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
   <div class="cols">
     <div class="clock" id="clock"></div>
     <div>
+      <div class="wabar" id="bWaBar" hidden></div>
       <div class="sum" id="bSum"></div>
+      <div class="card otcard" id="bOt"></div>
       <div class="sec"><h2>Jadwal minggu ini</h2></div>
       <ul class="week" id="bWeek"></ul>
       <div class="sec"><h2>Riwayat bulan ini</h2></div>
       <ul class="hist" id="bHist"></ul>
-      <p class="sub" style="margin:16px 0 32px">Terdaftar sebagai <b id="bName"></b> · <button class="btn ghost" id="bRename" style="min-height:34px;padding:0 10px">Ubah nama</button></p>
+      <p class="sub" style="margin:16px 0 32px">Terdaftar sebagai <b id="bName"></b> · <button class="btn ghost" id="bRename" style="min-height:34px;padding:0 10px">Ubah nama</button> · WA <b id="bWaNum">-</b> <button class="btn ghost" id="bWaEdit" style="min-height:34px;padding:0 10px">Ubah</button></p>
     </div>
+  </div>
+</section>
+
+<section id="v-bbelanja" hidden>
+  <div class="hello"><div><h1 class="big">List <em>belanja</em></h1><p class="sub" id="sbSub">Terkirim otomatis ke head bar &amp; grup vendor.</p></div></div>
+  <div class="cols">
+    <div class="card form">
+      <div class="two"><label>Untuk tanggal<input type="date" id="sbDate"></label><span></span></div>
+      <div><span class="calc">Sering dibeli · ketuk untuk menambah</span><div class="pills" id="sbSug"></div></div>
+      <div id="sbRows" class="sbrows"></div>
+      <button class="btn" id="sbAdd">+ Tambah barang</button>
+      <label>Catatan untuk head bar / vendor<input id="sbNote" placeholder="opsional, mis. susu yang full cream"></label>
+      <button class="btn pri" id="sbSend" style="min-height:52px">Kirim list belanja</button>
+      <p class="calc" id="sbInfo"></p>
+    </div>
+    <div><div class="sec" style="margin-top:0"><h2>Kirimanku</h2></div><ul class="items" id="sbHist"></ul></div>
   </div>
 </section>
 
@@ -564,10 +607,10 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
       <div class="two"><label>Jumlah<input id="oQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="oUnit"></select></label></div>
       <div class="two"><label>Beli di<input id="oWhere" list="dlWhere" placeholder="mis. Pasar, Indogrosir"></label><label>Harga total (Rp)<input id="oPrice" type="number" min="0" inputmode="numeric" placeholder="0"></label></div>
       <button class="btn pri" id="oAdd">Tambah ke daftar</button>
-      <div class="tools" style="margin:0"><button class="btn" id="oCopy">Salin daftar (WhatsApp)</button><button class="btn" id="oPrev">Ambil yang belum dibeli kemarin</button></div>
+      <div class="tools" style="margin:0"><button class="btn pri" id="oVendor">Kirim ke grup vendor</button><button class="btn" id="oCopy">Salin daftar (WhatsApp)</button><button class="btn" id="oPrev">Ambil yang belum dibeli kemarin</button></div>
       <label>Tanggal lain<input type="date" id="oPick"></label>
     </div>
-    <div><div class="kpis" id="oKpi" style="margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div><div id="oList"></div><div class="card panel2" id="oMonth"></div></div>
+    <div><div class="kpis" id="oKpi" style="margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div><div class="card pnl" id="oShop" hidden style="margin-bottom:12px"></div><div id="oList"></div><div class="card panel2" id="oMonth"></div></div>
   </div>
 </section>
 
@@ -591,6 +634,17 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
       <div class="srow"><button class="linkbtn" id="shAdd">+ Tambah shift</button></div>
       <label class="srow"><span>Jam masuk tanpa jadwal<small>Dipakai kalau barista belum dijadwalkan</small></span><input type="time" id="cfgJam"></label>
       <label class="srow"><span>Toleransi telat<small>Belum dihitung telat sampai</small></span><span class="unit"><input type="number" min="0" max="120" id="cfgTol" inputmode="numeric"> mnt</span></label>
+    </div></div>
+    <div class="sgroup"><h3>WhatsApp &amp; belanja harian</h3><div class="card">
+      <label class="srow"><span>Nomor WA head bar<small>Penerima list belanja dari barista</small></span><input id="cfgHbWa" type="tel" inputmode="tel" placeholder="08…" style="width:160px;text-align:right"></label>
+      <div class="srow"><span>Grup WA vendor<small id="cfgVgName">belum dipilih</small></span><button class="btn sm" id="cfgVgPick">Pilih grup</button></div>
+      <label class="toggle"><span>Kirim otomatis ke grup vendor<small>Begitu barista mengirim list</small></span><input type="checkbox" id="cfgVendorAuto"></label>
+      <label class="toggle"><span>Pengingat belanja otomatis<small>WA ke barista yang sedang bertugas</small></span><input type="checkbox" id="cfgRemindOn"></label>
+      <label class="srow"><span>Jam pengingat<small>Setiap hari, waktu Indonesia Barat</small></span><input type="time" id="cfgRemindAt"></label>
+      <div class="srow" style="flex-wrap:wrap"><button class="btn sm" id="cfgWaTest">Kirim tes</button><button class="btn sm" id="cfgRemindNow">Kirim pengingat sekarang</button></div>
+    </div></div>
+    <div class="sgroup"><h3>Lembur</h3><div class="card">
+      <label class="srow"><span>Tarif lembur<small>Per jam, dihitung per menit</small></span><span class="unit">Rp <input type="number" min="0" step="500" id="cfgOtRate" inputmode="numeric" style="width:110px"></span></label>
     </div></div>
     <div class="sgroup"><h3>Hari tutup rutin</h3><div class="card" style="padding:14px 16px"><div class="days" id="cfgOff"></div><p class="calc" style="margin-top:10px">Dilewati saat menghitung hari cuti.</p></div></div>
     <div class="sgroup"><h3>Tombol waste cepat</h3><div class="card">

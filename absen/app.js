@@ -13,7 +13,7 @@ const DEF_CFG = {
   off: [], jam: "08:00", tol: 5, geoOn: false, loc: null, rad: 100, picOn: false,
   shifts: [{ id: "pagi", name: "Pagi", start: "09:30", end: "17:30", days: { 6: { start: "08:30", end: "16:30" }, 0: { start: "08:30", end: "16:30" } }, color: "#F0A04B" }, { id: "sore", name: "Sore", start: "14:30", end: "22:00", days: { 6: { start: "15:30", end: "23:00" }, 0: { start: "14:30", end: "22:00" } }, color: "#1F5C5A" }],
   presets: [{ name: "Shot espresso", unit: "shot", reason: "Kalibrasi" }, { name: "Ice cream", unit: "scoop", reason: "Icing / tester" }],
-  price: {}
+  price: {}, otRate: 10000, remindAt: "20:00", remindOn: true, vendorAuto: true, hbWa: "", vendorGroup: "", vendorGroupName: ""
 };
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -39,7 +39,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
-let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, cfg = structuredClone(DEF_CFG);
+let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, sugg = null, cfg = structuredClone(DEF_CFG);
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
@@ -77,6 +77,13 @@ function cuti(id) {
   let used = 0; for (const v of Object.values(attC)) if (v.uid === id && v.s === "C" && v.date >= start) used++;
   return { start, earned, saldo, used, sisa: saldo + earned - used, next: plusMonths(start, earned + 1) };
 }
+/* ---------- lembur ---------- */
+const otRate = () => +cfg.otRate || 10000;
+const otAmt = (o) => Math.round(((+o.minutes || 0) / 60) * (+o.rate || otRate()));
+const otOf = (id, ym) => { const r = { okMin: 0, okRp: 0, waitMin: 0, waitRp: 0, n: 0 }; for (const o of Object.values(ot)) { if (o.uid !== id || (ym && o.ym !== ym)) continue; if (o.status === "ok") { r.okMin += +o.minutes; r.okRp += otAmt(o); } else if (o.status === "wait") { r.waitMin += +o.minutes; r.waitRp += otAmt(o); r.n++; } } return r; };
+const jamTxt = (m) => { const h = Math.floor(m / 60), r = m % 60; return (h ? h + " j" : "") + (h && r ? " " : "") + (r || !h ? r + " m" : ""); };
+const normWa = (s) => { let d = String(s || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "62" + d.slice(1); else if (d.startsWith("8")) d = "62" + d; return /^62\d{8,14}$/.test(d) ? d : null; };
+const showWa = (d) => (d ? "0" + String(d).slice(2) : "");
 const workDays = (a, b) => range(a, b).filter((d) => !isOff(d));
 const reqsOf = (id) => Object.values(req).filter((r) => !id || r.uid === id).sort((a, b) => (b.t || 0) - (a.t || 0));
 const ST_TXT = { wait: "Menunggu", ok: "Disetujui", no: "Ditolak", x: "Dibatalkan" };
@@ -88,14 +95,14 @@ function count(id, ym) {
 
 /* ================= menu & render ================= */
 const IC = { absen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', cuti: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', waste: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>', belanja: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', tim: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6"/>', jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 13h3M13 13h3M8 17h3"/>' };
-const MENUS = { bar: [["babsen", "Absen", "absen"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
+const MENUS = { bar: [["babsen", "Absen", "absen"], ["bbelanja", "Belanja", "belanja"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
 let menuHtml = "";
 function renderMenu() {
   const m = MENUS[role] || [], pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
   const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg>${l}${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
   if (html !== menuHtml) { menuHtml = html; $("#menu").innerHTML = html; }
 }
-const VIEWS = { bar: ["babsen", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim"] };
+const VIEWS = { bar: ["babsen", "bbelanja", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim"] };
 let rq = 0;
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
 function doRender() {
@@ -107,7 +114,7 @@ function doRender() {
   $("#sideFoot").hidden = !user;
   $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" ? "Barista · " + nm(user.uid) : "Absensi & operasional";
   try {
-    ({ babsen: renderBAbsen, bcuti: renderBCuti, bwaste: renderBWaste, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim }[view] || (() => {}))();
+    ({ babsen: renderBAbsen, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim }[view] || (() => {}))();
   } catch (e) { console.error(e); }
   const names = new Set((cfg.presets || []).map((p) => p.name)), wh = new Set();
   for (const i of Object.values(wst)) names.add(i.name);
@@ -181,7 +188,7 @@ function renderBAbsen() {
   else {
     const lm = lateMin(v, id, t);
     b += `<div class="stampbox"><div class="stp ${stampNext === "in" ? "stamp" : ""}" style="--c:${lm ? "#F0A04B" : "#7FD3A8"}">Masuk<b>${esc(tIn(v))}</b></div>${tOut(v) ? `<div class="stp ${stampNext === "out" ? "stamp" : ""}" style="--c:#FFE2B8">Pulang<b>${esc(tOut(v))}</b></div>` : ""}</div>
-    <p class="calc">${lm ? `Telat ${lm} menit dari jam ${esc(startTime(id, t))}` : "Tepat waktu. Semangat!"}${v.geo?.dist != null ? ` · ${meters(v.geo.dist)} dari kedai` : ""}</p>${tOut(v) ? "" : '<button class="punch out" id="pOut">Absen pulang</button>'}`;
+    <p class="calc">${lm ? `Telat ${lm} menit dari jam ${esc(startTime(id, t))}` : "Tepat waktu. Semangat!"}${v.geo?.dist != null ? ` · ${meters(v.geo.dist)} dari kedai` : ""}</p>${tOut(v) ? otPrompt(id, t, v, sh) : '<button class="punch out" id="pOut">Absen pulang</button>'}`;
   }
   c.innerHTML = b; stampNext = "";
   const ym = ymOf(t), k = count(id, ym);
@@ -191,7 +198,108 @@ function renderBAbsen() {
   const rows = Object.values(attM).filter((x) => x.uid === id && x.ym === ym).sort((a, b) => (b.date < a.date ? -1 : 1));
   $("#bHist").innerHTML = rows.length ? rows.map((x) => `<li style="--sc:var(--${x.s})"><b>${short(x.date)}</b><span>${SL[x.s]}${x.n ? ` <small>· ${esc(x.n)}</small>` : ""}</span><span class="num">${tIn(x) ? esc(tIn(x)) + (tOut(x) ? "–" + esc(tOut(x)) : "") : ""}${lateMin(x, id, x.date) ? ' <span class="tag" style="--c:var(--acc)">telat</span>' : ""}</span></li>`).join("") : '<li class="empty" style="display:block">Belum ada absen bulan ini.</li>';
   $("#bName").textContent = nm(id);
+  const wa = waMap[id]?.wa; $("#bWaNum").textContent = wa ? showWa(wa) : "belum diisi";
+  $("#bWaBar").hidden = !!wa;
+  $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu supaya dapat pengingat list belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
+  const o = otOf(id, ym);
+  $("#bOt").innerHTML = `<small>Lembur bulan ini</small><b>${rp(o.okRp)}<span>${jamTxt(o.okMin)}</span></b><span class="meta">${o.n ? `${o.n} menunggu persetujuan · ${jamTxt(o.waitMin)} (${rp(o.waitRp)})` : `Tarif ${rp(otRate())}/jam`}</span><button class="btn sm" id="bOtOpen">Lembur</button>`;
 }
+function otPrompt(id, t, v, sh) {
+  const mine = Object.values(ot).filter((o) => o.uid === id && o.date === t && o.status !== "x" && o.status !== "no");
+  if (mine.length) return `<p class="calc">Lembur hari ini: ${mine.map((o) => jamTxt(+o.minutes) + (o.status === "wait" ? " (menunggu)" : " ✓")).join(", ")}</p>`;
+  const over = sh && sh !== "off" && tOut(v) ? mins(tOut(v)) - mins(sh.end) : 0;
+  return over >= 15 ? `<button class="punch out" id="pOt" style="min-height:52px;font-size:15px">Pulang ${jamTxt(over)} setelah shift · Ajukan lembur</button>` : `<button class="linkbtn" id="pOt" style="color:#FFE2B8">Ajukan lembur</button>`;
+}
+function openOt(prefill) {
+  const id = user.uid, t = today(), y = addD(t, -1);
+  let m = prefill || 60;
+  const drawSum = () => { $("#otSum").innerHTML = `<span>${jamTxt(m)} × ${rp(otRate())}/jam</span><b>${rp(Math.round((m / 60) * otRate()))}</b>`; };
+  open(`<h2>Ajukan lembur</h2>
+  <div class="two"><label>Tanggal<select id="otD"><option value="${t}">Hari ini · ${short(t)}</option><option value="${y}">Kemarin · ${short(y)}</option></select></label><span></span></div>
+  <div><span class="calc">Lama lembur</span><div class="durpick" id="otPick">${[30, 60, 90, 120, 180, 240].map((x) => `<button data-m="${x}" aria-pressed="${x === m}">${jamTxt(x)}</button>`).join("")}</div></div>
+  <div class="two"><label>Jam<input id="otH" type="number" min="0" max="12" inputmode="numeric" value="${Math.floor(m / 60)}"></label><label>Menit<input id="otM" type="number" min="0" max="59" step="5" inputmode="numeric" value="${m % 60}"></label></div>
+  <div class="otsum" id="otSum"></div>
+  <label>Keterangan<input id="otN" placeholder="mis. bantu closing & stok opname"></label>
+  <p class="calc">Dihitung setelah disetujui head bar.</p>
+  <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="otOk">Ajukan</button></div>`, () => {
+    const set = (x) => { m = Math.max(0, Math.min(720, x)); $("#otH").value = Math.floor(m / 60); $("#otM").value = m % 60; $("#otPick").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.m === m)); drawSum(); };
+    $("#otPick").onclick = (e) => { const b = e.target.closest("[data-m]"); if (b) set(+b.dataset.m); };
+    ["otH", "otM"].forEach((i) => $("#" + i).addEventListener("input", () => set((+$("#otH").value || 0) * 60 + (+$("#otM").value || 0))));
+    drawSum();
+    $("#otOk").onclick = async () => {
+      if (m < 15) { toast("Minimal 15 menit"); return; }
+      $("#otOk").disabled = true;
+      try { await api.set("ot/" + newId(), { uid: id, date: $("#otD").value, ym: $("#otD").value.slice(0, 7), minutes: m, note: $("#otN").value.trim(), rate: otRate(), status: "wait", t: Date.now() }); close(); toast("Lembur diajukan ke head bar"); }
+      catch (e) { $("#otOk").disabled = false; fail(e); }
+    };
+  });
+}
+function openOtList() {
+  const id = user.uid, list = Object.values(ot).filter((o) => o.uid === id).sort((a, b) => (b.date + b.t > a.date + a.t ? 1 : -1)).slice(0, 30), o = otOf(id, ymOf(today()));
+  open(`<h2>Lemburku</h2><div class="otsum"><span>Disetujui bulan ini · ${jamTxt(o.okMin)}</span><b>${rp(o.okRp)}</b></div>
+  <ul class="otlist">${list.length ? list.map((x) => `<li><span><b>${short(x.date)} · ${jamTxt(+x.minutes)}</b><br><small>${esc(x.note || "—")}${x.hnote ? " · head bar: " + esc(x.hnote) : ""}</small></span><span style="text-align:right"><b class="num">${rp(otAmt(x))}</b><br><span class="tag st-${x.status}">${ST_TXT[x.status]}</span>${x.status === "wait" ? `<br><button class="linkbtn" data-otx="${esc(x.id)}" style="font-size:12.5px">Batalkan</button>` : ""}</span></li>`).join("") : '<li class="calc">Belum ada lembur.</li>'}</ul>
+  <div class="acts"><button class="btn" data-close>Tutup</button><button class="btn pri" id="otNew">Ajukan lembur</button></div>`, () => {
+    $("#otNew").onclick = () => openOt();
+    pane.querySelector(".otlist").onclick = (e) => { const b = e.target.closest("[data-otx]"); if (b) api.set("ot/" + b.dataset.otx, { status: "x" }, true).then(() => { toast("Dibatalkan"); openOtList(); }, fail); };
+  });
+}
+function openWa() {
+  const id = user.uid;
+  open(`<h2>Nomor WhatsApp</h2><p class="sub" style="margin-top:-6px">Untuk pengingat list belanja jam ${esc(cfg.remindAt || "20:00")} saat kamu bertugas.</p><label>Nomor WA<input id="waN" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(showWa(waMap[id]?.wa))}" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="waOk">Simpan</button></div>`, () => {
+    $("#waOk").onclick = async () => { const w = normWa($("#waN").value); if (!w) { toast("Nomor WA belum benar, contoh 081234567890"); return; } try { await api.set("wa/" + id, { wa: w }); waMap[id] = { wa: w }; close(); toast("Nomor WA tersimpan"); render(); } catch (e) { fail(e); } };
+  });
+}
+document.addEventListener("click", (e) => {
+  const id = e.target.closest("button")?.id;
+  if (id === "pOt") { const v = dayOf(user.uid, today()), sh = shiftOf(user.uid, today()), over = sh && sh !== "off" && tOut(v) ? mins(tOut(v)) - mins(sh.end) : 0; openOt(over >= 15 ? Math.round(over / 15) * 15 : 60); }
+  if (id === "bOtOpen") openOtList();
+  if (id === "bWaSet" || id === "bWaEdit") openWa();
+});
+
+/* ---------- list belanja barista ---------- */
+const SB_KEY = () => "tepi-sb-" + (user?.uid || "");
+let sbRows = null;
+const sbLoad = () => { if (sbRows) return; try { sbRows = JSON.parse(localStorage.getItem(SB_KEY()) || "null"); } catch {} if (!Array.isArray(sbRows) || !sbRows.length) sbRows = [{ name: "", qty: 1, unit: "pcs" }]; };
+const sbSave = () => { try { localStorage.setItem(SB_KEY(), JSON.stringify(sbRows)); } catch {} };
+const SB_UNITS = ["pcs", "kg", "gr", "liter", "ml", "pack", "dus", "botol", "sachet", "ikat", "karung", "galon"];
+function sbDraw() {
+  const R = $("#sbRows"); if (editing(R)) return;
+  R.innerHTML = sbRows.map((r, i) => `<div class="sbrow" data-i="${i}"><input data-f="name" list="dlItems" placeholder="Nama barang" value="${esc(r.name)}" aria-label="Nama barang"><input data-f="qty" type="number" step="any" min="0" inputmode="decimal" value="${esc(r.qty)}" aria-label="Jumlah"><select data-f="unit" aria-label="Satuan">${[...new Set([...SB_UNITS, r.unit].filter(Boolean))].map((u) => `<option ${u === r.unit ? "selected" : ""}>${esc(u)}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus">×</button></div>`).join("");
+  const n = sbRows.filter((r) => r.name.trim()).length; $("#sbSend").textContent = n ? `Kirim ${n} barang` : "Kirim list belanja";
+}
+function renderBBelanja() {
+  sbLoad();
+  if (!$("#sbDate").value) $("#sbDate").value = addD(today(), 1);
+  const d = $("#sbDate").value;
+  $("#sbSub").textContent = `Untuk ${longD(d)}. ` + (cfg.vendorGroup && cfg.vendorAuto !== false ? "Terkirim otomatis ke WA head bar & grup vendor." : "Terkirim otomatis ke WA head bar.");
+  if (sugg === null) { sugg = []; api.fn("shop_items").then((j) => { sugg = j.items || []; $("#dlItems").innerHTML += sugg.map((s) => `<option value="${esc(s.name)}">`).join(""); render(); }).catch(() => {}); }
+  const have = new Set(sbRows.map((r) => r.name.trim().toLowerCase()));
+  $("#sbSug").innerHTML = (sugg || []).filter((s) => !have.has(s.name.toLowerCase())).slice(0, 14).map((s, i) => `<button data-s="${i}">${esc(s.name)}</button>`).join("") || '<span class="calc">Muncul setelah ada riwayat belanja.</span>';
+  sbDraw();
+  const mine = Object.values(shop).filter((s) => s.uid === user.uid).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 8);
+  const st = (v) => v === "ok" ? '<span class="tag st-ok">terkirim</span>' : `<span class="tag st-wait" title="${esc(v || "")}">${esc(v === "menunggu head bar" ? "menunggu head bar" : "belum terkirim")}</span>`;
+  $("#sbHist").innerHTML = mine.length ? mine.map((s) => `<li class="it"><div style="grid-column:1/-1"><b>${longD(s.date)} · ${s.items.length} barang</b><small style="display:block">${esc(s.items.map((i) => i.name + " " + qn(i.qty) + " " + i.unit).join(", "))}</small><div class="sent"><span class="calc">Head bar</span>${st(s.sent?.head)}<span class="calc">Vendor</span>${st(s.sent?.vendor)}</div></div></li>`).join("") : '<li class="empty">Belum ada kiriman.</li>';
+}
+$("#sbRows").addEventListener("input", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const x = sbRows[+r.dataset.i]; x[e.target.dataset.f] = e.target.dataset.f === "qty" ? e.target.value : e.target.value; if (e.target.dataset.f === "name") { const s = (sugg || []).find((s) => s.name.toLowerCase() === e.target.value.trim().toLowerCase()); if (s) { x.unit = s.unit || x.unit; r.querySelector("[data-f=unit]").value = x.unit; } } sbSave(); const n = sbRows.filter((r) => r.name.trim()).length; $("#sbSend").textContent = n ? `Kirim ${n} barang` : "Kirim list belanja"; });
+$("#sbRows").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (r) { sbRows[+r.dataset.i][e.target.dataset.f] = e.target.value; sbSave(); } });
+$("#sbRows").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; sbRows.splice(+b.dataset.rm, 1); if (!sbRows.length) sbRows.push({ name: "", qty: 1, unit: "pcs" }); sbSave(); render(); });
+$("#sbAdd").onclick = () => { sbRows.push({ name: "", qty: 1, unit: "pcs" }); sbSave(); render(); setTimeout(() => $("#sbRows").querySelector(".sbrow:last-child [data-f=name]")?.focus(), 50); };
+$("#sbSug").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; const s = (sugg || []).filter((s) => !new Set(sbRows.map((r) => r.name.trim().toLowerCase())).has(s.name.toLowerCase()))[+b.dataset.s]; if (!s) return; const empty = sbRows.findIndex((r) => !r.name.trim()); const row = { name: s.name, qty: s.qty || 1, unit: s.unit || "pcs" }; if (empty >= 0) sbRows[empty] = row; else sbRows.push(row); sbSave(); render(); };
+$("#sbDate").onchange = () => render();
+$("#sbSend").onclick = async () => {
+  const items = sbRows.filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), qty: +r.qty || 0, unit: r.unit, note: "" }));
+  if (!items.length) { toast("Isi minimal 1 barang"); return; }
+  const b = $("#sbSend"); b.disabled = true; b.textContent = "Mengirim…"; $("#sbInfo").textContent = "";
+  try {
+    const j = await api.fn("shop_submit", { items, note: $("#sbNote").value.trim(), date: $("#sbDate").value });
+    sbRows = [{ name: "", qty: 1, unit: "pcs" }]; sbSave(); $("#sbNote").value = "";
+    const ok = (v) => v === "ok";
+    $("#sbInfo").innerHTML = `<b style="color:var(--H)">✓ List untuk ${esc(longD(j.date))} tersimpan.</b> Head bar: ${ok(j.sent?.head) ? "terkirim" : esc(j.sent?.head || "-")} · Vendor: ${ok(j.sent?.vendor) ? "terkirim" : esc(j.sent?.vendor || "-")}`;
+    toast("List belanja terkirim");
+  } catch (e) { $("#sbInfo").textContent = e.message; fail(e); }
+  b.disabled = false; render();
+};
+
 $("#clock").addEventListener("click", (e) => { if (e.target.id === "pIn") punch("in"); if (e.target.id === "pOut") punch("out"); });
 setInterval(() => { const t = $("#tick"); if (t) t.textContent = hm(Date.now()); }, 10000);
 
@@ -292,7 +400,7 @@ const workMin = (v) => { const i = tIn(v), o = tOut(v); if (!i || !o) return 0; 
 const fmtH = (m) => (m / 60).toLocaleString("id-ID", { maximumFractionDigits: 1 });
 const durTxt = (m) => (m >= 60 ? Math.floor(m / 60) + " j " : "") + (m % 60) + " m";
 const rpShort = (n) => n >= 1e6 ? "Rp " + (n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " jt" : n >= 1e3 ? "Rp " + Math.round(n / 1e3) + " rb" : rp(n);
-const AL_IC = { req: ["var(--C)", "cal"], staff: ["var(--sea)", "list"], noshow: ["var(--A)", "clock"], noout: ["var(--S)", "clock"], minus: ["var(--A)", "warn"], price: ["var(--terra)", "tag"], setup: ["var(--sea)", "pin"], sched: ["var(--sea)", "cal"] };
+const AL_IC = { ot: ["var(--sun)", "clock"], req: ["var(--C)", "cal"], staff: ["var(--sea)", "list"], noshow: ["var(--A)", "clock"], noout: ["var(--S)", "clock"], minus: ["var(--A)", "warn"], price: ["var(--terra)", "tag"], setup: ["var(--sea)", "pin"], sched: ["var(--sea)", "cal"] };
 function monthStats(id, ym) {
   let H = 0, T = 0, tMin = 0, work = 0, inSum = 0, inN = 0; const c = { I: 0, S: 0, C: 0, L: 0, A: 0 };
   for (const v of Object.values(attM)) {
@@ -324,6 +432,7 @@ function renderHDash() {
   const al = [];
   for (const r of reqsOf().filter((r) => r.status === "wait")) { const n = workDays(r.from, r.to).length, cu = cuti(r.uid);
     al.push(["req", `${esc(nm(r.uid))} minta ${SL[r.type].toLowerCase()} ${n} hari`, `${r.from === r.to ? nice(r.from) : nice(r.from) + " – " + nice(r.to)}${r.note ? " · " + esc(r.note) : ""}${r.type === "C" ? ` · jatah ${cu.sisa} → ${cu.sisa - n}` : ""}`, `<button class="btn sm danger" data-no="${esc(r.id)}">Tolak</button><button class="btn sm pri" data-ok="${esc(r.id)}">Setujui</button>`]); }
+  for (const o of Object.values(ot).filter((o) => o.status === "wait").sort((a, b) => (a.t || 0) - (b.t || 0))) al.push(["ot", `${esc(nm(o.uid))} lembur ${jamTxt(+o.minutes)} · ${rp(otAmt(o))}`, `${short(o.date)}${o.note ? " · " + esc(o.note) : ""}${(() => { const v = dayOf(o.uid, o.date); return v && tOut(v) ? " · pulang " + esc(tOut(v)) : ""; })()}`, `<button class="btn sm danger" data-otno="${esc(o.id)}">Tolak</button><button class="btn sm pri" data-otok="${esc(o.id)}">Setujui</button>`]);
   for (const id of pendingStaff()) al.push(["staff", `${esc(nm(id))} mendaftar sebagai staf`, esc(people[id]?.email || ""), `<button class="btn sm danger" data-role="${esc(id)}|remove">Tolak</button><button class="btn sm pri" data-role="${esc(id)}|barista">Setujui</button>`]);
   for (const id of tm) { const s = shiftOf(id, t), v = dayOf(id, t); if (s && s !== "off" && !v) { const late = nowMin - mins(s.start); if (late > (+cfg.tol || 0) && nowMin < mins(s.end)) al.push(["noshow", `${esc(nm(id))} belum absen`, `Shift ${esc(s.name)} mulai ${esc(s.start)} · lewat ${durTxt(late)}`, `<button class="btn sm" data-cell="${esc(id)}|${t}">Tandai</button>`]); } }
   const y = addD(t, -1); for (const id of tm) { const v = dayOf(id, y); if (v?.s === "H" && tIn(v) && !tOut(v)) al.push(["noout", `${esc(nm(id))} lupa absen pulang`, `Kemarin, masuk ${esc(tIn(v))}`, `<button class="btn sm" data-cell="${esc(id)}|${y}">Isi jam</button>`]); }
@@ -353,12 +462,12 @@ function renderHDash() {
   // Rapor
   const rows = allTeam().map((id) => ({ id, ...monthStats(id, ym), sisa: cuti(id).sisa })).sort((a, b) => (b.ontime ?? -1) - (a.ontime ?? -1) || b.H - a.H);
   const [yy, mm] = ym.split("-").map(Number);
-  $("#hRank").innerHTML = `<h2>Rapor kedisiplinan <small>${BLN[mm - 1]} ${yy}</small></h2><div class="scroll"><table class="rank"><thead><tr><th>Barista</th><th>Hadir</th><th>Telat</th><th>Tepat waktu</th><th title="Rata-rata selisih jam datang dari jam mulai shift">Rata-rata datang</th><th>Jam kerja</th><th>Izin/sakit</th><th>Sisa cuti</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td><span class="who">${i < 3 && r.ontime != null && r.H ? `<span class="medal">${i + 1}</span>` : ""}${avatar(r.id, 1)}<b>${esc(nm(r.id))}</b></span></td><td data-l="Hadir">${r.H}</td><td data-l="Telat">${r.T}${r.tMin ? ` <small style="color:var(--mute)">(${r.tMin}m)</small>` : ""}</td><td data-l="Tepat waktu"><span class="sc" style="--w:${r.ontime ?? 0}%;--c:${(r.ontime ?? 0) >= 90 ? "var(--H)" : (r.ontime ?? 0) >= 75 ? "var(--sun)" : "var(--A)"}"><i></i>${r.ontime ?? "-"}${r.ontime != null ? "%" : ""}</span></td><td data-l="Rata-rata datang" style="${String(r.avgIn).startsWith("+") ? "color:var(--terra);font-weight:800" : ""}">${r.avgIn}</td><td data-l="Jam kerja">${fmtH(r.work)} j</td><td data-l="Izin/sakit">${r.I + r.S}</td><td data-l="Sisa cuti" style="${r.sisa < 0 ? "color:var(--A);font-weight:800" : ""}">${r.sisa}</td></tr>`).join("")}</tbody></table></div>`;
+  $("#hRank").innerHTML = `<h2>Rapor kedisiplinan <small>${BLN[mm - 1]} ${yy}</small></h2><div class="scroll"><table class="rank"><thead><tr><th>Barista</th><th>Hadir</th><th>Telat</th><th>Tepat waktu</th><th title="Rata-rata selisih jam datang dari jam mulai shift">Rata-rata datang</th><th>Jam kerja</th><th>Lembur</th><th>Izin/sakit</th><th>Sisa cuti</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td><span class="who">${i < 3 && r.ontime != null && r.H ? `<span class="medal">${i + 1}</span>` : ""}${avatar(r.id, 1)}<b>${esc(nm(r.id))}</b></span></td><td data-l="Hadir">${r.H}</td><td data-l="Telat">${r.T}${r.tMin ? ` <small style="color:var(--mute)">(${r.tMin}m)</small>` : ""}</td><td data-l="Tepat waktu"><span class="sc" style="--w:${r.ontime ?? 0}%;--c:${(r.ontime ?? 0) >= 90 ? "var(--H)" : (r.ontime ?? 0) >= 75 ? "var(--sun)" : "var(--A)"}"><i></i>${r.ontime ?? "-"}${r.ontime != null ? "%" : ""}</span></td><td data-l="Rata-rata datang" style="${String(r.avgIn).startsWith("+") ? "color:var(--terra);font-weight:800" : ""}">${r.avgIn}</td><td data-l="Jam kerja">${fmtH(r.work)} j</td><td data-l="Lembur">${(() => { const o = otOf(r.id, ym); return o.okMin ? `${jamTxt(o.okMin)} <small style="color:var(--mute)">${rp(o.okRp)}</small>` : "-"; })()}</td><td data-l="Izin/sakit">${r.I + r.S}</td><td data-l="Sisa cuti" style="${r.sisa < 0 ? "color:var(--A);font-weight:800" : ""}">${r.sisa}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function payrollCsv() {
   const ym = ymOf(today()), q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
-  const out = [["Nama", "Email", "Hadir", "Telat (kali)", "Total telat (menit)", "Tepat waktu (%)", "Rata-rata datang vs jam shift", "Jam kerja", "Izin", "Sakit", "Cuti", "Libur", "Alpa", "Sisa cuti"].join(",")];
-  for (const id of allTeam()) { const s = monthStats(id, ym); out.push([nm(id), people[id]?.email || "", s.H, s.T, s.tMin, s.ontime ?? "", s.avgIn, fmtH(s.work).replace(",", "."), s.I, s.S, s.C, s.L, s.A, cuti(id).sisa].map(q).join(",")); }
+  const out = [["Nama", "Email", "Hadir", "Telat (kali)", "Total telat (menit)", "Tepat waktu (%)", "Rata-rata datang vs jam shift", "Jam kerja", "Lembur (jam)", "Lembur (Rp)", "Izin", "Sakit", "Cuti", "Libur", "Alpa", "Sisa cuti"].join(",")];
+  for (const id of allTeam()) { const s = monthStats(id, ym); out.push([nm(id), people[id]?.email || "", s.H, s.T, s.tMin, s.ontime ?? "", s.avgIn, fmtH(s.work).replace(",", "."), (otOf(id, ym).okMin / 60).toFixed(2), otOf(id, ym).okRp, s.I, s.S, s.C, s.L, s.A, cuti(id).sisa].map(q).join(",")); }
   return out.join("\n");
 }
 $("#hExport").onclick = () => { download(`rekap-gaji-${ymOf(today())}.csv`, "﻿" + payrollCsv()); toast("Rekap bulan ini diunduh"); };
@@ -367,6 +476,9 @@ $("#hAct").addEventListener("click", (e) => {
   if (ok) decide(ok.dataset.ok, "ok"); if (no) decide(no.dataset.no, "no");
   if (rl) { const [id, r] = rl.dataset.role.split("|"); api.setRole(id, r).then(() => toast(r === "remove" ? "Pendaftaran ditolak" : nm(id) + " disetujui"), fail); }
   if (c) openCell(...c.dataset.cell.split("|").reverse());
+  const ok2 = e.target.closest("[data-otok]"), no2 = e.target.closest("[data-otno]");
+  if (ok2) api.set("ot/" + ok2.dataset.otok, { status: "ok", at: api.now() }, true).then(() => toast("Lembur disetujui"), fail);
+  if (no2) open(`<h2>Tolak lembur?</h2><label>Alasan (dilihat barista)<input id="otNoN" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="otNoOk">Tolak</button></div>`, () => { $("#otNoOk").onclick = () => { api.set("ot/" + no2.dataset.otno, { status: "no", hnote: $("#otNoN").value.trim(), at: api.now() }, true).then(() => toast("Lembur ditolak"), fail); close(); }; });
 });
 $("#hNow").addEventListener("click", (e) => { const r = e.target.closest("[data-cell]"); if (r) openCell(...r.dataset.cell.split("|").reverse()); });
 setInterval(() => { if (view === "hdash" && sheet.hidden) render(); }, 60000);
@@ -483,6 +595,10 @@ $("#hwNext").onclick = () => { wMon = shiftYm(wMon, 1); syncSubs(); render(); };
 const putOrder = (d, items) => { order[d] = { ...(order[d] || {}), items }; render(); api.set("order/" + d, { y: d.slice(0, 4), ym: ymOf(d), items }).catch(fail); };
 const oItems = () => structuredClone(order[oDay]?.items || []);
 function renderHBelanja() {
+  const subs2 = Object.values(shop).filter((s) => s.date === oDay).sort((a, b) => (a.t || 0) - (b.t || 0));
+  $("#oShop").hidden = !subs2.length;
+  $("#oShop").innerHTML = `<h2>Kiriman barista <small>${subs2.length} list</small></h2>` + subs2.map((s) => `<div class="al" style="grid-template-columns:36px minmax(0,1fr)"><span>${avatar(s.uid, 1)}</span><div><b>${esc(nm(s.uid))} · ${s.items.length} barang · ${s.t ? hm(s.t) : ""}</b><small>${s.sent?.head === "ok" ? "✓ WA head bar" : "✗ WA head bar"} · ${s.sent?.vendor === "ok" ? "✓ grup vendor" : esc(s.sent?.vendor || "")}${s.note ? " · " + esc(s.note) : ""}</small></div></div>`).join("");
+  $("#oVendor").hidden = !cfg.vendorGroup;
   $("#oTitle").textContent = longD(oDay); const diff = Math.round((prs(oDay) - prs(today())) / 864e5);
   $("#oRel").textContent = "Belanja · " + (diff === 0 ? "hari ini" : diff === -1 ? "kemarin" : diff === 1 ? "besok" : diff < 0 ? -diff + " hari lalu" : diff + " hari lagi"); $("#oPick").value = oDay;
   const items = order[oDay]?.items || [], done = items.filter((i) => i.done), tot = items.reduce((a, i) => a + (+i.price || 0), 0), totD = done.reduce((a, i) => a + (+i.price || 0), 0);
@@ -491,7 +607,7 @@ function renderHBelanja() {
   if (!editing(L)) {
     if (!items.length) L.innerHTML = '<p class="empty">Belum ada belanjaan untuk tanggal ini.</p>';
     else { const g = {}; for (const i of items) (g[i.where || "Lainnya"] = g[i.where || "Lainnya"] || []).push(i);
-      L.innerHTML = Object.entries(g).map(([w, arr]) => `<div class="grp"><h3><span>${esc(w)}</span><span class="num">${rp(arr.reduce((a, i) => a + (+i.price || 0), 0))}</span></h3><ul class="items" style="margin:0">${arr.map((i) => `<li class="it ob ${i.done ? "done" : ""}" data-id="${esc(i.id)}"><input type="checkbox" class="ck" ${i.done ? "checked" : ""} aria-label="Sudah dibeli ${esc(i.name)}"><b>${esc(i.name)}</b><small>${qn(i.qty)} ${esc(i.unit)}</small><input class="pr num" type="number" min="0" inputmode="numeric" value="${+i.price || ""}" placeholder="Rp" aria-label="Harga ${esc(i.name)}"><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("")}</ul></div>`).join(""); }
+      L.innerHTML = Object.entries(g).map(([w, arr]) => `<div class="grp"><h3><span>${esc(w)}</span><span class="num">${rp(arr.reduce((a, i) => a + (+i.price || 0), 0))}</span></h3><ul class="items" style="margin:0">${arr.map((i) => `<li class="it ob ${i.done ? "done" : ""}" data-id="${esc(i.id)}"><input type="checkbox" class="ck" ${i.done ? "checked" : ""} aria-label="Sudah dibeli ${esc(i.name)}"><b>${esc(i.name)}${i.by ? `<span class="byt">${esc(i.by)}</span>` : ""}</b><small>${qn(i.qty)} ${esc(i.unit)}${i.note ? " · " + esc(i.note) : ""}</small><input class="pr num" type="number" min="0" inputmode="numeric" value="${+i.price || ""}" placeholder="Rp" aria-label="Harga ${esc(i.name)}"><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("")}</ul></div>`).join(""); }
   }
   const ym = ymOf(oDay), [y, m] = ym.split("-").map(Number); let sum = 0, cnt = 0; const byW = {};
   for (const d in order) if (d.startsWith(ym)) for (const i of order[d].items || []) if (i.done) { sum += +i.price || 0; cnt++; byW[i.where || "Lainnya"] = (byW[i.where || "Lainnya"] || 0) + (+i.price || 0); }
@@ -506,6 +622,7 @@ $("#oList").addEventListener("click", (e) => { const b = e.target.closest("[data
 $("#oList").addEventListener("change", (e) => { const r = e.target.closest("[data-id]"); if (!r) return; const items = oItems(), it = items.find((i) => i.id === r.dataset.id); if (!it) return; if (e.target.classList.contains("ck")) it.done = e.target.checked; else it.price = +e.target.value || 0; e.target.blur(); putOrder(oDay, items); });
 $("#oPrev").onclick = () => { const prev = Object.keys(order).filter((d) => d < oDay).sort().pop(), src = prev ? (order[prev].items || []).filter((i) => !i.done) : []; if (!src.length) { toast("Tidak ada sisa belanjaan sebelumnya"); return; }
   const items = oItems(), have = new Set(items.map((i) => i.name.toLowerCase())); let n = 0; for (const i of src) if (!have.has(i.name.toLowerCase())) { items.push({ ...i, id: newId(), done: false, t: Date.now() }); n++; } putOrder(oDay, items); toast(n + " barang diambil dari " + nice(prev)); };
+$("#oVendor").onclick = async () => { const b = $("#oVendor"); b.disabled = true; try { const j = await api.fn("vendor_send", { date: oDay }); toast(`${j.count} barang terkirim ke ${cfg.vendorGroupName || "grup vendor"}`); } catch (e) { toast(e.message); } b.disabled = false; };
 $("#oCopy").onclick = () => { const items = order[oDay]?.items || []; if (!items.length) { toast("Daftar masih kosong"); return; } const g = {}; for (const i of items) (g[i.where || "Lainnya"] = g[i.where || "Lainnya"] || []).push(i);
   let t = `*Belanja ${NAMA_KEDAI}*\n${longD(oDay)}\n`; for (const w in g) t += `\n*${w}*\n` + g[w].map((i) => `${i.done ? "✓" : "-"} ${i.name} ${qn(i.qty)} ${i.unit}${i.price ? " (" + rp(i.price) + ")" : ""}`).join("\n") + "\n";
   copy(t + `\nTotal perkiraan: ${rp(items.reduce((a, i) => a + (+i.price || 0), 0))}`, "Daftar tersalin. Tempel di WhatsApp."); };
@@ -529,6 +646,11 @@ function renderHTim() {
   if (document.activeElement !== $("#cfgTol")) $("#cfgTol").value = cfg.tol ?? 5;
   if (document.activeElement !== $("#cfgRad")) $("#cfgRad").value = cfg.rad || 100;
   $("#cfgGeoOn").checked = !!cfg.geoOn; $("#cfgPicOn").checked = !!cfg.picOn;
+  if (document.activeElement !== $("#cfgHbWa")) $("#cfgHbWa").value = showWa(cfg.hbWa);
+  if (document.activeElement !== $("#cfgOtRate")) $("#cfgOtRate").value = otRate();
+  if (document.activeElement !== $("#cfgRemindAt")) $("#cfgRemindAt").value = cfg.remindAt || "20:00";
+  $("#cfgVgName").textContent = cfg.vendorGroup ? (cfg.vendorGroupName || cfg.vendorGroup) : "belum dipilih";
+  $("#cfgVendorAuto").checked = cfg.vendorAuto !== false; $("#cfgRemindOn").checked = cfg.remindOn !== false;
   $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
   $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
   const tm2 = (s, k, f) => esc(k === "w" ? s[f] : s.days?.[k]?.[f] || s[f]);
@@ -539,6 +661,20 @@ document.querySelectorAll("#tSeg [data-t]").forEach((b) => b.addEventListener("c
 $("#tList").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openHr(b.dataset.edit); });
 $("#tPending").addEventListener("click", (e) => { const b = e.target.closest("[data-role]"); if (!b) return; const [id, r] = b.dataset.role.split("|"); api.setRole(id, r).then(() => toast(r === "remove" ? "Pendaftaran ditolak" : nm(id) + " disetujui sebagai barista"), fail); });
 function saveCfg() { render(); api.set("cfg/main", cfg).catch(fail); }
+$("#cfgHbWa").onchange = (e) => { const w = normWa(e.target.value); if (e.target.value && !w) { toast("Nomor WA belum benar, contoh 081234567890"); return; } cfg.hbWa = w || ""; saveCfg(); toast("Nomor WA head bar tersimpan"); };
+$("#cfgOtRate").onchange = (e) => { cfg.otRate = Math.max(0, Math.round(+e.target.value || 0)); saveCfg(); };
+$("#cfgRemindAt").onchange = (e) => { cfg.remindAt = e.target.value || "20:00"; saveCfg(); };
+$("#cfgVendorAuto").onchange = (e) => { cfg.vendorAuto = e.target.checked; saveCfg(); };
+$("#cfgRemindOn").onchange = (e) => { cfg.remindOn = e.target.checked; saveCfg(); };
+$("#cfgWaTest").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("test"); toast(`WA head bar: ${j.head === "ok" ? "terkirim ✓" : j.head} · Grup vendor: ${j.vendor === "ok" ? "terkirim ✓" : j.vendor}`); } catch (er) { toast(er.message); } e.target.disabled = false; };
+$("#cfgRemindNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("remind_now"); const s = Object.entries(j.sent || {}); toast(s.length ? s.map(([k, v]) => k + ": " + v).join(" · ") : "Tidak ada barista yang bertugas di jam pengingat"); } catch (er) { toast(er.message); } e.target.disabled = false; };
+$("#cfgVgPick").onclick = () => {
+  const load = async (refresh) => { $("#vgList").innerHTML = '<p class="calc">Memuat grup dari WhatsApp…</p>'; try { const j = await api.fn("groups", { refresh }); $("#vgList").innerHTML = (j.groups || []).map((g) => `<button class="mrow" data-g="${esc(g.id)}" data-n="${esc(g.name)}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(g.name)}</b><small>${esc(g.id)}</small></span>${g.id === cfg.vendorGroup ? '<span class="tag st-ok">dipilih</span>' : "<span></span>"}</button>`).join("") || '<p class="calc">Belum ada grup. Pastikan nomor WA Fonnte sudah masuk grup vendor, lalu ketuk Muat ulang.</p>'; } catch (e) { $("#vgList").innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
+  open(`<h2>Pilih grup vendor</h2><p class="sub" style="margin-top:-6px">Daftar grup WhatsApp yang diikuti nomor pengirim Fonnte Tepi.</p><div id="vgList" class="mlist" style="padding:0"></div><div class="acts"><button class="btn" id="vgRef">Muat ulang</button><button class="btn" data-close>Tutup</button></div>`, () => {
+    load(false); $("#vgRef").onclick = () => load(true);
+    $("#vgList").onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; cfg.vendorGroup = b.dataset.g; cfg.vendorGroupName = b.dataset.n; saveCfg(); close(); toast("Grup vendor: " + b.dataset.n); };
+  });
+};
 $("#cfgJam").onchange = (e) => { cfg.jam = e.target.value; saveCfg(); };
 $("#cfgTol").onchange = (e) => { cfg.tol = Math.max(0, +e.target.value || 0); saveCfg(); };
 $("#cfgRad").onchange = (e) => { cfg.rad = Math.max(20, +e.target.value || 100); saveCfg(); };
@@ -559,8 +695,8 @@ $("#preAdd").onclick = () => open(`<h2>Tombol waste cepat</h2><label>Item<input 
 function openHr(id) {
   const h = hr[id] || {};
   const cu = cuti(id), c = count(id, ymOf(today()));
-  open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0;word-break:break-all">${esc(people[id]?.email || "")}</p></div></div>
-  <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div>
+  open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0;word-break:break-all">${esc(people[id]?.email || "")}${waMap[id]?.wa ? " · WA " + esc(showWa(waMap[id].wa)) : " · WA belum diisi"}</p></div></div>
+  <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div><div class="otsum" style="padding:10px 12px"><span>Lembur disetujui bulan ini · ${jamTxt(otOf(id, ymOf(today())).okMin)}</span><b style="font-size:20px">${rp(otOf(id, ymOf(today())).okRp)}</b></div>
   <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + saldo ${cu.saldo}` : ""} − terpakai ${cu.used}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
   <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Saldo cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
   <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, saldo awal = sisa cuti sekarang.</p>
@@ -591,6 +727,8 @@ function syncSubs() {
     sub("attM", k, () => api.listen("att", [["ym", "in", yms]], (a) => { attM = toMap(a); render(); }, onErr));
     sub("wst", k, () => api.listen("wst", [["ym", "in", yms]], (a) => { wst = toMap(a); render(); }, onErr));
     sub("order", k, () => api.listen("order", [["ym", "in", yms]], (a) => { order = toMap(a); render(); }, onErr));
+    sub("ot", k, () => api.listen("ot", [["ym", "in", yms]], (a) => { ot = toMap(a); render(); }, onErr));
+    sub("shop", k, () => api.listen("shop", [["ym", "in", yms]], (a) => { shop = toMap(a); render(); }, onErr));
   }
   if (role === "bar") {
     const u = user.uid;
@@ -603,6 +741,7 @@ function startHead() {
   sub("hr", 1, () => api.listen("hr", [], (a) => { hr = toMap(a); render(); }, onErr));
   sub("req", 1, () => api.listen("req", [], (a) => { req = toMap(a); render(); }, onErr));
   sub("attC", 1, () => api.listen("att", [["s", "==", "C"]], (a) => { attC = toMap(a); render(); }, onErr));
+  sub("wa", 1, () => api.listen("wa", [], (a) => { waMap = toMap(a); render(); }, onErr));
   syncSubs(); render();
 }
 function startBarista() {
@@ -611,6 +750,9 @@ function startBarista() {
   sub("req", 1, () => api.listen("req", [["uid", "==", u]], (a) => { req = toMap(a); render(); }, onErr));
   sub("attC", 1, () => api.listen("att", [["uid", "==", u], ["s", "==", "C"]], (a) => { attC = toMap(a); render(); }, onErr));
   sub("wst", 1, () => api.listen("wst", [["uid", "==", u], ["date", "==", today()]], (a) => { wst = toMap(a); render(); }, onErr));
+  sub("ot", 1, () => api.listen("ot", [["uid", "==", u]], (a) => { ot = toMap(a); render(); }, onErr));
+  sub("shop", 1, () => api.listen("shop", [["uid", "==", u]], (a) => { shop = toMap(a); render(); }, onErr));
+  sub("wa", 1, () => api.listenDoc("wa/" + u, (d) => { if (d) waMap[u] = d; else delete waMap[u]; render(); }, onErr));
   syncSubs(); render();
 }
 const isHeadUser = (u) => !!u.head;
@@ -668,7 +810,7 @@ render();
   $("#gLogin").hidden = true; $("#orLine").hidden = true;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; menuHtml = "";
+    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; sugg = null; menuHtml = "";
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));

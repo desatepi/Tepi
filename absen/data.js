@@ -28,7 +28,7 @@ function supabaseBackend(C) {
   const isNow = (v) => v && v.__now === true;
   const iso = () => new Date().toISOString();
   const ms = (t) => (t ? Date.parse(t) : null);
-  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg" };
+  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg", ot: "absen_ot", shop: "absen_shop", wa: "absen_wa" };
   const STAFF = ["kasir", "dapur", "barista", "pending"];
   const err = (e) => { const x = new Error(e?.message || String(e)); x.code = e?.code; return x; };
   const chk = (r) => { if (r.error) throw err(r.error); return r.data; };
@@ -38,25 +38,30 @@ function supabaseBackend(C) {
     req: (r) => ({ id: r.id, uid: r.user_id, type: r.type, from: r.d_from, to: r.d_to, note: r.note, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     wst: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), y: r.date.slice(0, 4), name: r.name, qty: +r.qty, unit: r.unit, reason: r.reason, note: r.note, t: ms(r.created_at) }),
     order: (r) => ({ id: r.date, ym: r.date.slice(0, 7), items: r.items || [] }),
-    hr: (r) => ({ id: r.user_id, start: r.start, saldo: r.saldo, active: r.active })
+    hr: (r) => ({ id: r.user_id, start: r.start, saldo: r.saldo, active: r.active }),
+    ot: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), minutes: r.minutes, note: r.note, rate: r.rate, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
+    shop: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), items: r.items || [], note: r.note, sent: r.sent || {}, t: ms(r.created_at) }),
+    wa: (r) => ({ id: r.user_id, wa: r.wa })
   };
   const MAP = {
     att: { uid: "user_id", date: "date", s: "s", ts: "ts", outTs: "out_ts", in: "in_txt", out: "out_txt", n: "note", req: "req_id", edited: "edited_at", geo: "geo", outGeo: "out_geo", pic: "pic", outPic: "out_pic" },
     req: { uid: "user_id", type: "type", from: "d_from", to: "d_to", note: "note", status: "status", hnote: "hnote", at: "decided_at" },
-    wst: { uid: "user_id", date: "date", name: "name", qty: "qty", unit: "unit", reason: "reason", note: "note" }
+    wst: { uid: "user_id", date: "date", name: "name", qty: "qty", unit: "unit", reason: "reason", note: "note" },
+    ot: { uid: "user_id", date: "date", minutes: "minutes", note: "note", rate: "rate", status: "status", hnote: "hnote", at: "decided_at" },
+    shop: { uid: "user_id", date: "date" }
   };
   const toRow = (col, data) => { const m = MAP[col], o = {}; for (const k in data) if (m[k]) o[m[k]] = isNow(data[k]) ? iso() : data[k]; return o; };
   const splitAtt = (id) => { const i = id.lastIndexOf("_"); return [id.slice(0, i), id.slice(i + 1)]; };
 
   /* ---------- listener + realtime ---------- */
-  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set() };
+  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set(), ot: new Set(), shop: new Set(), wa: new Set() };
   const timers = {};
   const refresh = (col) => { clearTimeout(timers[col]); timers[col] = setTimeout(() => L[col]?.forEach((l) => l.run()), 250); };
   let chan = null;
   const realtime = () => {
     if (chan) return;
     chan = sb.channel("absen-" + Date.now());
-    for (const [col, table] of Object.entries(T)) if (col !== "pics") chan.on("postgres_changes", { event: "*", schema: "public", table }, () => refresh(col));
+    for (const [col, table] of Object.entries(T)) if (col !== "pics" && col !== "wa") chan.on("postgres_changes", { event: "*", schema: "public", table }, () => refresh(col));
     chan.subscribe((st) => { if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { const c = chan; chan = null; try { sb.removeChannel(c); } catch {} setTimeout(() => { realtime(); Object.keys(L).forEach(refresh); }, 4000); } });
   };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") Object.keys(L).forEach(refresh); });
@@ -92,6 +97,7 @@ function supabaseBackend(C) {
       const rows = chk(await sb.from(T.sched).select("date,user_id,shift").gte("date", id + "-01").lte("date", monthEnd(id))) || [];
       if (!rows.length) return null; const d = {}; for (const r of rows) (d[r.date] = d[r.date] || {})[r.user_id] = r.shift; return { d };
     }
+    if (col === "wa") { const r = chk(await sb.from(T.wa).select("*").eq("user_id", id).maybeSingle()); return r ? fromRow.wa(r) : null; }
     if (col === "people") {
       const m = chk(await sb.rpc("staff_me")) || {};
       if (!m.role || m.role === "owner") return null;
@@ -106,6 +112,8 @@ function supabaseBackend(C) {
     if (col === "att") { const [uid, date] = splitAtt(id); chk(await sb.from(T.att).upsert({ ...toRow("att", data), user_id: uid, date }, { onConflict: "user_id,date" })); }
     else if (col === "req") { if (merge) chk(await sb.from(T.req).update(toRow("req", data)).eq("id", id)); else chk(await sb.from(T.req).insert({ ...toRow("req", data), id })); }
     else if (col === "wst") chk(await sb.from(T.wst).insert({ ...toRow("wst", data), id }));
+    else if (col === "ot") { if (merge) chk(await sb.from(T.ot).update(toRow("ot", data)).eq("id", id)); else chk(await sb.from(T.ot).insert({ ...toRow("ot", data), id })); }
+    else if (col === "wa") chk(await sb.from(T.wa).upsert({ user_id: id, wa: data.wa, updated_at: iso() }));
     else if (col === "order") chk(await sb.from(T.order).upsert({ date: id, items: data.items || [], updated_at: iso() }));
     else if (col === "hr") chk(await sb.from(T.hr).upsert({ user_id: id, start: data.start || null, saldo: +data.saldo || 0, active: data.active !== false, updated_at: iso() }));
     else if (col === "cfg") chk(await sb.from(T.cfg).upsert({ id: 1, data, updated_at: iso() }));
@@ -168,6 +176,13 @@ function supabaseBackend(C) {
     async batch(ops) { for (const o of ops) o.del ? await del(o.del) : await set(o.set, o.data, o.merge); },
     async punch(kind, geo, pic) { chk(await sb.rpc("absen_punch", { p_kind: kind, p_lat: geo?.lat ?? null, p_lng: geo?.lng ?? null, p_acc: geo?.acc ?? null, p_pic: pic || null })); refresh("att"); },
     async decide(id, status, hnote) { chk(await sb.rpc("absen_decide", { p_id: id, p_status: status, p_hnote: hnote || "" })); refresh("req"); refresh("att"); },
+    async fn(action, payload = {}) {
+      const s = (await sb.auth.getSession()).data.session;
+      let r; try { r = await fetch(url + "/functions/v1/tepi-absen", { method: "POST", headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + (s?.access_token || C.SUPABASE_ANON_KEY) }, body: JSON.stringify({ action, ...payload }) }); }
+      catch { throw new Error("Server tidak bisa dihubungi. Cek koneksi internet."); }
+      const j = await r.json().catch(() => ({ ok: false, error: "Respon server tidak valid (" + r.status + ")" }));
+      if (!j.ok) throw new Error(j.error || "Gagal"); return j;
+    },
     async register(name) { chk(await sb.rpc("staff_request", { p_name: name })); refresh("people"); },
     async setRole(uid, role) { chk(await sb.rpc("staff_set", { p_user: uid, p_role: role })); refresh("people"); }
   };
@@ -221,6 +236,17 @@ function demoBackend() {
     },
     async register(name) { const u = curUser(); await api.set("people/" + u.uid, { name, email: u.email, role: "barista", t: Date.now() }); },
     async setRole(uid, role) { if (role === "remove") await api.del("people/" + uid); else await api.set("people/" + uid, { role }, true); },
+    async fn(action, payload = {}) {
+      if (action === "shop_items") return { ok: true, items: [{ name: "Susu UHT", unit: "liter", qty: 12 }, { name: "Es batu", unit: "pack", qty: 4 }, { name: "Gula aren", unit: "kg", qty: 2 }, { name: "Biji kopi house blend", unit: "kg", qty: 2 }, { name: "Cup 16oz", unit: "pack", qty: 2 }] };
+      if (action === "shop_submit") {
+        const u = curUser(), s = load(), d = payload.date, cur = s["order/" + d]?.items || [], id = Date.now().toString(36);
+        s["order/" + d] = { y: d.slice(0, 4), ym: d.slice(0, 7), items: [...cur, ...payload.items.map((i, k) => ({ id: id + k, ...i, where: "", price: 0, done: false, t: Date.now(), by: u.name }))] };
+        s["shop/" + id] = { uid: u.uid, date: d, ym: d.slice(0, 7), items: payload.items, note: payload.note || "", sent: { head: "ok", vendor: "ok" }, t: Date.now() };
+        save(s); fire(); return { ok: true, date: d, sent: { head: "ok", vendor: "ok" } };
+      }
+      if (action === "groups") return { ok: true, groups: [{ id: "120363000000000001@g.us", name: "Vendor Belanja Tepi (demo)" }] };
+      return { ok: true, head: "ok (demo)", vendor: "ok (demo)", sent: {}, count: 0 };
+    },
     reset() { localStorage.removeItem(KEY); fire(); }
   };
   return api;

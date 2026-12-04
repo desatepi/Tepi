@@ -225,3 +225,10 @@ revoke all on public.absen_cfg, public.absen_hr, public.absen_att, public.absen_
 alter function public.absen_today() set search_path to 'public';
 revoke execute on function public.absen_is_staff() from public, anon;
 grant execute on function public.absen_is_staff() to authenticated;
+
+-- =====================================================================
+--  Belanja harian via WhatsApp & lembur (lihat juga supabase/functions/tepi-absen)
+--  Tabel: absen_wa (nomor WA staf), absen_shop (kiriman list belanja), absen_ot (lembur)
+--  Penjadwal: pg_cron "tepi-absen-tick" tiap 5 menit memanggil fungsi tepi-absen,
+--  fungsi yang memutuskan kapan mengirim pengingat (absen_cfg.remindAt, default 20:00 WIB).
+-- =====================================================================
