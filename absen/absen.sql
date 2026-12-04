@@ -236,3 +236,6 @@ grant select, insert, update, delete on public.absen_cfg, public.absen_hr, publi
 -- Lembur hanya per jam penuh
 alter table public.absen_ot drop constraint if exists absen_ot_minutes_check;
 alter table public.absen_ot add constraint absen_ot_minutes_check check (minutes between 60 and 720 and minutes % 60 = 0);
+
+-- Pendaftaran barista lewat WhatsApp OTP (akun nomor HP), nomor otomatis jadi nomor WA pengingat
+-- fungsi public.absen_staff_request(p_name text) — lihat migrasi absen_staff_request_wa

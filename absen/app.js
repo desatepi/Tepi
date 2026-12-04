@@ -755,22 +755,50 @@ function startBarista() {
 const isHeadUser = (u) => !!u.head;
 
 /* ================= login ================= */
-let signUp = false;
-const setMode = (up) => { signUp = up; $("#lNameWrap").hidden = !up; $("#lGo").textContent = up ? "Daftar staf" : "Masuk"; $("#segIn").setAttribute("aria-selected", !up); $("#segUp").setAttribute("aria-selected", up); $("#lPass").autocomplete = up ? "new-password" : "current-password"; $("#lErr").textContent = ""; };
+let signUp = false, otpPhone = "", resendAt = 0;
+const SB_MSG = [[/invalid login credentials/i, "Email atau kata sandi salah."], [/email not confirmed/i, "Email belum dikonfirmasi."], [/token has expired|otp.*expired|expired/i, "Kode sudah kedaluwarsa. Kirim ulang kode."], [/invalid.*(token|otp)|token.*invalid/i, "Kode salah. Cek lagi kode di WhatsApp."], [/signups not allowed|user not found/i, "Nomor ini belum terdaftar. Pilih Daftar barista."], [/rate limit|too many|security purposes/i, "Terlalu sering. Tunggu sebentar lalu coba lagi."], [/phone.*invalid|invalid.*phone/i, "Nomor WhatsApp belum benar."], [/failed to fetch|network/i, "Koneksi internet bermasalah."], [/whatsapp|fonnte|sms/i, "Kode belum bisa dikirim ke WhatsApp. Coba lagi sebentar."]];
+const authMsg = (e) => { const m = SB_MSG.find(([r]) => r.test(e?.message || "")); return m ? m[1] : (e?.message || "Gagal, coba lagi."); };
+const setMode = (up) => { signUp = up; $("#lNameWrap").hidden = !up; $("#segIn").setAttribute("aria-selected", !up); $("#segUp").setAttribute("aria-selected", up); $("#waHint").textContent = up ? "Daftar dengan nomor WhatsApp. Kode akan dikirim otomatis ke WhatsApp-mu, lalu head bar menyetujui akunmu." : "Masuk dengan nomor WhatsApp. Kode akan dikirim otomatis ke WhatsApp-mu."; $("#lErr").textContent = ""; };
 $("#segIn").onclick = () => setMode(false); $("#segUp").onclick = () => setMode(true);
-const SB_MSG = [[/invalid login credentials/i, "Email atau kata sandi salah."], [/email not confirmed/i, "Email belum dikonfirmasi. Buka email kamu dan klik link konfirmasinya."], [/already registered|already been registered/i, "Email sudah terdaftar. Silakan masuk."], [/at least 6|password should/i, "Kata sandi minimal 6 karakter."], [/rate limit|too many/i, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi."], [/invalid.*email|unable to validate email/i, "Format email belum benar."], [/failed to fetch|network/i, "Koneksi internet bermasalah."]];
-const authMsg = (e) => { const m = SB_MSG.find(([r]) => r.test(e?.message || "")); return m ? m[1] : authMsg0(e); };
-const authMsg0 = (e) => ({ "auth/invalid-credential": "Email atau kata sandi salah.", "auth/wrong-password": "Email atau kata sandi salah.", "auth/user-not-found": "Akun belum terdaftar. Tekan Daftar.", "auth/email-already-in-use": "Email sudah terdaftar. Silakan masuk.", "auth/weak-password": "Kata sandi minimal 6 karakter.", "auth/invalid-email": "Format email belum benar.", "auth/popup-closed-by-user": "Login dibatalkan.", "auth/unauthorized-domain": "Domain ini belum diizinkan di Firebase (PANDUAN langkah 7).", "auth/too-many-requests": "Terlalu banyak percobaan. Coba lagi nanti.", "auth/network-request-failed": "Koneksi internet bermasalah." }[e?.code] || e?.message || "Gagal masuk.");
-$("#gLogin").onclick = async () => { $("#lErr").textContent = ""; try { await api.signInGoogle(); } catch (e) { $("#lErr").textContent = authMsg(e); } };
+const e164 = (v) => { const w = normWa(v); return w ? "+" + w : null; };
+const resendTick = () => { const s = Math.ceil((resendAt - Date.now()) / 1000), b = $("#lResend"); if (!b) return; if (s > 0) { b.disabled = true; b.textContent = `Kirim ulang (${s} dtk)`; setTimeout(resendTick, 1000); } else { b.disabled = false; b.textContent = "Kirim ulang kode"; } };
+async function sendCode() {
+  const ph = e164($("#lWa").value); $("#lErr").textContent = ""; $("#lErr2").textContent = "";
+  if (signUp && !$("#lName").value.trim()) { $("#lErr").textContent = "Isi nama dulu."; $("#lName").focus(); return; }
+  if (!ph) { $("#lErr").textContent = "Nomor WhatsApp belum benar, contoh 0812 3456 7890."; $("#lWa").focus(); return; }
+  const b = $("#lSend"); b.disabled = true; const t0 = b.innerHTML; b.textContent = "Mengirim kode…";
+  try {
+    await api.sendOtp(ph);
+    otpPhone = ph; try { if (signUp) sessionStorage.setItem("tepi-reg-name", $("#lName").value.trim()); else sessionStorage.removeItem("tepi-reg-name"); } catch {}
+    $("#lWaShow").textContent = "0" + ph.slice(3).replace(/(\d{3})(\d{4})(\d+)/, "$1 $2 $3");
+    $("#waStep1").hidden = true; $("#waStep2").hidden = false; $("#lOtp").value = ""; $("#lOtp").focus();
+    resendAt = Date.now() + 60000; resendTick();
+  } catch (e) { $("#lErr").textContent = authMsg(e); }
+  b.disabled = false; b.innerHTML = t0;
+}
+$("#lSend").onclick = sendCode;
+$("#lWa").addEventListener("keydown", (e) => { if (e.key === "Enter") sendCode(); });
+$("#lResend").onclick = async () => { try { await api.sendOtp(otpPhone); toast("Kode baru dikirim ke WhatsApp"); resendAt = Date.now() + 60000; resendTick(); } catch (e) { $("#lErr2").textContent = authMsg(e); } };
+$("#lBack").onclick = () => { $("#waStep2").hidden = true; $("#waStep1").hidden = false; };
+const verify = async () => {
+  const code = $("#lOtp").value.replace(/\D/g, ""); $("#lErr2").textContent = "";
+  if (code.length < 6) { $("#lErr2").textContent = "Masukkan 6 angka kode dari WhatsApp."; return; }
+  $("#lVerify").disabled = true; $("#lVerify").textContent = "Memeriksa…";
+  try { await api.verifyOtp(otpPhone, code); } catch (e) { $("#lErr2").textContent = authMsg(e); }
+  $("#lVerify").disabled = false; $("#lVerify").textContent = "Masuk";
+};
+$("#lVerify").onclick = verify;
+$("#lOtp").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) verify(); });
+$("#lEmailToggle").onclick = () => { $("#emailLogin").hidden = !$("#emailLogin").hidden; };
 $("#lGo").onclick = async () => {
-  const e = $("#lEmail").value.trim(), p = $("#lPass").value; $("#lErr").textContent = "";
-  if (!e || !p) { $("#lErr").textContent = "Isi email dan kata sandi."; return; }
+  const e = $("#lEmail").value.trim(), p = $("#lPass").value; $("#lErr3").textContent = "";
+  if (!e || !p) { $("#lErr3").textContent = "Isi email dan password."; return; }
   $("#lGo").disabled = true;
-  try { signUp ? await api.signUpEmail(e, p, $("#lName").value.trim()) : await api.signInEmail(e, p); } catch (er) { $("#lErr").textContent = authMsg(er); }
+  try { await api.signInEmail(e, p); } catch (er) { $("#lErr3").textContent = authMsg(er); }
   $("#lGo").disabled = false;
 };
 $("#lPass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lGo").click(); });
-$("#lReset").onclick = async () => { const e = $("#lEmail").value.trim(); if (!e) { $("#lErr").textContent = "Tulis email kamu dulu, lalu tekan Lupa kata sandi."; return; } try { await api.resetPassword(e); $("#lErr").textContent = ""; toast("Link reset kata sandi dikirim ke " + e); } catch (er) { $("#lErr").textContent = authMsg(er); } };
+$("#lReset").onclick = async () => { const e = $("#lEmail").value.trim(); if (!e) { $("#lErr3").textContent = "Tulis email kamu dulu, lalu tekan Lupa password."; return; } try { await api.resetPassword(e); toast("Link reset password dikirim ke " + e); } catch (er) { $("#lErr3").textContent = authMsg(er); } };
 $("#dHead").onclick = () => api.signInDemo("head");
 $("#dBar").onclick = () => api.signInDemo("bar", $("#dName").value.trim() || "Rina");
 $("#demoReset").onclick = () => { if (api?.reset) { api.reset(); toast("Data demo dihapus"); } };
@@ -804,7 +832,6 @@ render();
   catch (e) { console.error(e); role = "load"; $("#v-load").innerHTML = `<h1>Tidak bisa terhubung</h1><p class="sub">Periksa koneksi internet lalu muat ulang. (${esc(e.message || e)})</p>`; render(); return; }
   const demo = api.mode === "demo";
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
-  $("#gLogin").hidden = true; $("#orLine").hidden = true;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
     unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; sugg = null; menuHtml = "";
@@ -816,7 +843,11 @@ render();
     sub("me", 1, () => api.listenDoc("people/" + u.uid, (d) => {
       if (d && d.pending) { people[u.uid] = d; role = "wait"; render(); }
       else if (d) { people[u.uid] = d; if (role !== "bar" && role !== "off") startBarista(); else render(); }
-      else { role = "reg"; if (!$("#regName").value) $("#regName").value = u.name || ""; render(); }
+      else {
+        let pend = ""; try { pend = sessionStorage.getItem("tepi-reg-name") || ""; } catch {}
+        if (pend) { try { sessionStorage.removeItem("tepi-reg-name"); } catch {} api.register(pend).then(() => toast("Pendaftaran terkirim ke head bar"), (e) => { role = "reg"; $("#regName").value = pend; $("#regMsg").textContent = e.message; render(); }); role = "load"; render(); return; }
+        role = "reg"; if (!$("#regName").value) $("#regName").value = u.name || ""; render();
+      }
     }, onErr));
   });
 })();

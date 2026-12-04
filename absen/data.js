@@ -76,7 +76,7 @@ function supabaseBackend(C) {
   async function queryCol(col, wh) {
     if (col === "people") {
       const list = chk(await sb.rpc("staff_list")) || [];
-      return list.filter((p) => STAFF.includes(p.role)).map((p, i) => ({ id: p.id, name: p.name || (p.email || "").split("@")[0], email: p.email, role: p.role, t: i }));
+      return list.filter((p) => STAFF.includes(p.role)).map((p, i) => ({ id: p.id, name: p.name || (p.email || "").split("@")[0] || "Barista", email: p.email || "", role: p.role, t: i }));
     }
     let q = sb.from(T[col]).select(col === "order" ? "date,items" : "*");
     let yms = null;
@@ -123,7 +123,7 @@ function supabaseBackend(C) {
       if (ups.length) chk(await sb.from(T.sched).upsert(ups, { onConflict: "date,user_id" }));
       for (const r of dels) chk(await sb.from(T.sched).delete().eq("date", r.date).eq("user_id", r.user_id));
     }
-    else if (col === "people") { if (merge) chk(await sb.rpc("absen_set_name", { p_name: data.name })); else chk(await sb.rpc("staff_request", { p_name: data.name })); }
+    else if (col === "people") { if (merge) chk(await sb.rpc("absen_set_name", { p_name: data.name })); else chk(await sb.rpc("absen_staff_request", { p_name: data.name })); }
     refresh(col === "people" ? "people" : col);
   }
   async function del(path) {
@@ -156,6 +156,8 @@ function supabaseBackend(C) {
     },
     onRecovery(cb) { recoveryCb = cb; },
     async signInEmail(e, p) { const r = await sb.auth.signInWithPassword({ email: e, password: p }); if (r.error) throw err(r.error); },
+    async sendOtp(phone) { const r = await sb.auth.signInWithOtp({ phone, options: { shouldCreateUser: true } }); if (r.error) throw err(r.error); },
+    async verifyOtp(phone, token) { const r = await sb.auth.verifyOtp({ phone, token, type: "sms" }); if (r.error) throw err(r.error); },
     async signUpEmail(e, p, name) {
       const r = await sb.auth.signUp({ email: e, password: p, options: { data: { name }, emailRedirectTo: location.origin + location.pathname } });
       if (r.error) throw err(r.error);
@@ -183,7 +185,7 @@ function supabaseBackend(C) {
       const j = await r.json().catch(() => ({ ok: false, error: "Respon server tidak valid (" + r.status + ")" }));
       if (!j.ok) throw new Error(j.error || "Gagal"); return j;
     },
-    async register(name) { chk(await sb.rpc("staff_request", { p_name: name })); refresh("people"); },
+    async register(name) { chk(await sb.rpc("absen_staff_request", { p_name: name })); refresh("people"); },
     async setRole(uid, role) { chk(await sb.rpc("staff_set", { p_user: uid, p_role: role })); refresh("people"); }
   };
 }
@@ -212,6 +214,7 @@ function demoBackend() {
       setUser(role === "head" ? { uid: "demo-head", email: "headbar@demo", name: "Head Bar", head: true } : { uid: "demo-" + slug, email: slug + "@demo", name });
     },
     async signInEmail() { throw { message: "Mode demo: pilih peran di bawah." }; },
+    async sendOtp() {}, async verifyOtp() { api.signInDemo("bar", "Barista WA"); },
     async signUpEmail() { throw { message: "Mode demo: pilih peran di bawah." }; },
     async resetPassword() {}, async setPassword() {},
     async signOut() { setUser(null); },
