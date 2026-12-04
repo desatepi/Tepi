@@ -76,8 +76,10 @@ function plusMonths(a, n) { const A = prs(a), y = A.getFullYear(), m = A.getMont
 const startOf = (id) => hr[id]?.start || (people[id]?.t > 1e12 ? fmt(new Date(people[id].t)) : today());
 function cuti(id) {
   const start = startOf(id), t = today(), earned = start <= t ? months(start, t) : 0, saldo = +hr[id]?.saldo || 0;
-  let used = 0; for (const v of Object.values(attC)) if (v.uid === id && v.s === "C" && v.date >= start) used++;
-  return { start, earned, saldo, used, sisa: saldo + earned - used, next: plusMonths(start, earned + 1) };
+  const used0 = +hr[id]?.used0 || 0;
+  let usedApp = 0; for (const v of Object.values(attC)) if (v.uid === id && v.s === "C" && v.date >= start) usedApp++;
+  const used = usedApp + used0;
+  return { start, earned, saldo, used, used0, usedApp, quota: saldo + earned, sisa: saldo + earned - used, next: plusMonths(start, earned + 1) };
 }
 /* ---------- lembur ---------- */
 const otRate = () => +cfg.otRate || 10000;
@@ -425,7 +427,7 @@ function reqLine(r, mine) {
 function renderBCuti() {
   const cu = cuti(user.uid);
   $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span>hari jatah cuti tersedia</span>`;
-  $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}. Tambah 1 hari pada ${nice(cu.next)}.`;
+  $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sebelum aplikasi)` : ""}. Tambah 1 hari pada ${nice(cu.next)}.`;
   if (!$("#cA").value) $("#cA").value = $("#cB").value = addD(today(), 1);
   cInfo();
   const rs = reqsOf(user.uid); $("#cList").innerHTML = rs.length ? rs.map((r) => reqLine(r, true)).join("") : '<li class="empty">Belum ada pengajuan.</li>';
@@ -511,7 +513,7 @@ function renderHDash() {
     (notYet.length ? `<div class="grp2"><h3>Belum datang</h3><div class="chipset">${notYet.map((id) => { const s = shiftOf(id, t); return chip(id, s ? s.start : ""); }).join("")}</div></div>` : "") +
     (done.length ? `<div class="grp2"><h3>Sudah pulang</h3><div class="chipset">${done.map((id) => chip(id, durTxt(workMin(dayOf(id, t))))).join("")}</div></div>` : "") +
     (away.length ? `<div class="grp2"><h3>Libur / cuti / izin</h3><div class="chipset">${away.map((id) => { const v = dayOf(id, t); return chip(id, v ? SL[v.s] : "libur"); }).join("")}</div></div>` : "");
-  renderHWeek(); renderHPiket(); renderHSo();
+  renderHWeek(); renderHPiket(); renderHSo(); renderHCuti();
   // Tren 14 hari
   const days = range(addD(t, -13), t), n = Math.max(1, tm.length);
   let cols = "", labs = "";
@@ -679,7 +681,29 @@ function renderHSo() {
   <div class="pki ${low.length ? "" : "done"}" style="cursor:pointer" data-sopen="${esc(s.id)}"><span class="ic">📋</span><span><b>${s.kind === "m" ? "Bulanan" : "Mingguan"} · ${Object.keys(s.items).length} barang</b><small>${low.length ? `<span style="color:var(--A)">${low.length} di bawah min stock</span>` : "Semua di atas minimum"}</small></span><span class="ok" style="color:var(--sea-deep)">Lihat ›</span></div>
   ${low.length ? `<div class="chipset" style="margin-top:4px">${low.slice(0, 8).map((i) => `<span class="pchip" style="cursor:default">${esc(i.name)} <small>${soNumTxt(+s.items[i.name])} ${esc(i.unit)}</small></span>`).join("")}${low.length > 8 ? `<span class="calc">+${low.length - 8} lagi</span>` : ""}</div>` : ""}`;
 }
+$("#hCuti").addEventListener("click", (e) => { const r = e.target.closest("[data-cuti]"); if (r) openCutiEdit(r.dataset.cuti); });
 $("#hSo").addEventListener("click", (e) => { const b = e.target.closest("[data-sopen]"); if (b) openSo(b.dataset.sopen); });
+function renderHCuti() {
+  const ids = team();
+  if (!ids.length) { $("#hCuti").hidden = true; return; }
+  $("#hCuti").hidden = false;
+  $("#hCuti").innerHTML = `<h2>Kuota cuti <small>ketuk untuk isi cuti terpakai</small></h2><div class="cug"><span></span><span>Kuota</span><span>Terpakai</span><span>Sisa</span>${ids.map((id) => { const c = cuti(id); return `<button class="cur" data-cuti="${esc(id)}"><span class="who">${avatar(id, 1)}<span><b>${esc(nm(id).split(" ").slice(0, 2).join(" "))}</b>${hr[id]?.start ? "" : '<small class="need">atur tanggal mulai</small>'}</span></span><span>${c.quota}</span><span>${c.used}${c.used0 ? `<small>${c.used0} sblm app</small>` : ""}</span><span><b style="color:${c.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${c.sisa}</b></span></button>`; }).join("")}</div>`;
+}
+function openCutiEdit(id) {
+  const h = hr[id] || {}, c = cuti(id);
+  open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0">Kuota ${c.quota} · terpakai ${c.used} · sisa ${c.sisa} hari</p></div></div>
+  <label>Mulai kerja<input type="date" id="cuS" value="${startOf(id)}"></label>
+  <label>Cuti terpakai sebelum aplikasi (hari)<div class="qstp" style="grid-template-columns:44px 1fr 44px"><button type="button" data-vm="1" style="width:44px;height:44px">−</button><input id="cuU" inputmode="numeric" value="${+h.used0 || 0}" style="height:44px"><button type="button" data-vp="1" style="width:44px;height:44px">+</button></div></label>
+  <p class="calc" id="cuCalc"></p>
+  <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="cuOk">Simpan</button></div>`, () => {
+    const calc = () => { const u = Math.max(0, Math.round(+$("#cuU").value || 0)), s = $("#cuS").value || today(), e = s <= today() ? months(s, today()) : 0, q = (+h.saldo || 0) + e; $("#cuCalc").textContent = `Kuota ${q} hari (${e} bulan kerja${+h.saldo ? ` + ${+h.saldo} kuota awal` : ""}) − terpakai ${u + c.usedApp} (${u} sebelum aplikasi + ${c.usedApp} di aplikasi) = sisa ${q - u - c.usedApp} hari.`; };
+    calc();
+    $("#cuS").oninput = calc; $("#cuU").oninput = calc;
+    pane.querySelector("[data-vm]").onclick = () => { $("#cuU").value = Math.max(0, (+$("#cuU").value || 0) - 1); calc(); };
+    pane.querySelector("[data-vp]").onclick = () => { $("#cuU").value = (+$("#cuU").value || 0) + 1; calc(); };
+    $("#cuOk").onclick = () => { const d = { start: $("#cuS").value || today(), saldo: +h.saldo || 0, used0: Math.min(365, Math.max(0, Math.round(+$("#cuU").value || 0))), active: true }; hr[id] = d; render(); api.set("hr/" + id, d).then(() => toast("Cuti tersimpan"), fail); close(); };
+  });
+}
 function renderHWeek() {
   const t = today(), tm = team(), ds = range(dWeek, addD(dWeek, 6)), sh = cfg.shifts || [];
   const d0 = prs(ds[0]), d6 = prs(ds[6]);
@@ -973,19 +997,20 @@ function openHr(id) {
   const cu = cuti(id), c = count(id, ymOf(today()));
   open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0;word-break:break-all">${esc(people[id]?.email || "")}${waMap[id]?.wa ? " · WA " + esc(showWa(waMap[id].wa)) : " · WA belum diisi"}</p></div></div>
   <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div><div class="otsum" style="padding:10px 12px"><span>Lembur disetujui bulan ini · ${jamTxt(otOf(id, ymOf(today())).okMin)}</span><b style="font-size:20px">${rp(otOf(id, ymOf(today())).okRp)}</b></div>
-  <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
+  <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sebelum aplikasi)` : ""}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
   <div class="two"><label>Nama<input id="hN" value="${esc(nm(id))}" maxlength="60"></label><label>No. WhatsApp<input id="hW" inputmode="tel" value="${esc(waMap[id]?.wa ? showWa(waMap[id].wa) : "")}" placeholder="08…"></label></div>
   <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Kuota cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
+  <label>Cuti terpakai sebelum aplikasi (hari)<input type="number" step="1" min="0" id="hU" value="${+h.used0 || 0}" inputmode="numeric"></label>
   <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, kuota cuti awal = sisa cuti sekarang.</p>
   <div class="acts"><button class="btn danger" id="hDel">Hapus</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
-    const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, active: true, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
+    const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, used0: +h.used0 || 0, active: true, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
     $("#hOk").onclick = () => {
       const n = $("#hN").value.trim(), wv = $("#hW").value.trim(), w = wv ? normWa(wv) : "";
       if (!n) { toast("Nama tidak boleh kosong"); return; }
       if (wv && !w) { toast("Nomor WA belum benar"); return; }
       if (n !== nm(id)) { people[id] = { ...(people[id] || {}), name: n }; api.set("people/" + id, { name: n }, true).catch(fail); }
       if (w && w !== waMap[id]?.wa) { waMap[id] = { wa: w }; api.set("wa/" + id, { wa: w }).catch(fail); }
-      save({ start: $("#hS").value || today(), saldo: Math.round(+$("#hQ").value || 0) }); close(); toast("Tersimpan"); };
+      save({ start: $("#hS").value || today(), saldo: Math.round(+$("#hQ").value || 0), used0: Math.max(0, Math.round(+$("#hU").value || 0)) }); close(); toast("Tersimpan"); };
     $("#hDel").onclick = () => open(`<h2>Hapus ${esc(nm(id))}?</h2><p class="sub" style="margin-top:-6px">Akun barista ini dihapus dari tim dan tidak bisa absen lagi. Kalau mendaftar ulang, harus disetujui lagi.</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="hDelOk">Hapus barista</button></div>`, () => {
       $("#hDelOk").onclick = async () => { const b = $("#hDelOk"), n0 = nm(id); b.disabled = true; try { await api.setRole(id, "remove"); api.del("wa/" + id).catch(() => {}); api.del("hr/" + id).catch(() => {}); delete people[id]; delete waMap[id]; close(); toast(`${n0} dihapus`); render(); } catch (e) { b.disabled = false; fail(e); } };
     });

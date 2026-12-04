@@ -257,3 +257,4 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- absen_invite_nama: absen_invite(key=nama dinormalisasi, name, title, claimed_by) khusus admin.
 -- absen_staff_request: nama cocok (huruf besar/kecil & spasi bebas) & belum diklaim → staff role barista langsung aktif.
 -- Isi awal: Dandi Reynaldi (Senior Barista), Arival Gunawan & Nabil Kherilysca Permana (Junior Barista), Randi (Head Bar)
+-- absen_hr_cuti_terpakai: absen_hr.used0 = cuti terpakai sebelum aplikasi (0-365 hari)
