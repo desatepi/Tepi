@@ -352,6 +352,43 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 .rank .sc i::after{content:"";display:block;height:100%;width:var(--w);background:var(--c,var(--H));border-radius:99px}
 .medal{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:800;background:var(--sun);color:#2A160C;margin-right:4px}
 @media(max-width:700px){.rank thead{display:none}.rank tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;padding:12px 0;border-bottom:1px solid var(--line-2)}.rank tr:last-child{border:0}.rank td{border:0;padding:0;text-align:left;display:flex;flex-direction:column;gap:1px;font-weight:800;font-size:14px}.rank td:first-child{grid-column:1/-1;margin-bottom:2px}.rank td:not(:first-child)::before{content:attr(data-l);color:var(--mute);font-weight:700;font-size:11px}.rank td:nth-child(5),.rank td:nth-child(7),.rank td:nth-child(8){display:none}.rank .sc i{display:none}.rank .sc{display:block}.rank td small{display:none}}
+
+/* tim v2 */
+.tseg{margin:0 0 14px;max-width:340px}
+.mlist{padding:2px 16px}
+.mrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto 14px;gap:12px;align-items:center;padding:12px 0;border:0;border-bottom:1px solid var(--line-2);background:none;width:100%;text-align:left;cursor:pointer;color:var(--ink)}
+.mrow:last-child{border-bottom:0}
+.mrow b{display:block;font-weight:800;font-size:15px}
+.mrow small{display:block;font-size:12.5px;color:var(--mute);font-weight:600}
+.mrow small.need{color:var(--terra);font-weight:800}
+.mrow .q{text-align:right;font-family:var(--display);font-weight:500;font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
+.mrow .q small{font-family:var(--body);font-size:11px;font-weight:700;margin-top:3px}
+.mrow .q.neg{color:var(--A)}
+.mrow svg.chev{color:var(--mute)}
+.mrow.off{opacity:.5}
+.sets{display:grid;gap:4px;margin-bottom:32px}
+@media(min-width:900px){.sets{grid-template-columns:1fr 1fr;gap:16px;align-items:start}}
+.sgroup h3{font-size:.74rem;font-weight:800;color:var(--mute);margin:10px 4px 8px;letter-spacing:.06em;text-transform:uppercase}
+.sgroup .card{padding:0 16px}
+.srow,.sgroup .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border:0;border-bottom:1px solid var(--line-2);border-radius:0;background:none;font-size:14.5px;font-weight:700;color:var(--ink);min-height:56px}
+.sgroup .card>:last-child,.sgroup .card>#cfgShifts:last-child>:last-child{border-bottom:0}
+.srow small,.sgroup .toggle small{display:block;color:var(--mute);font-weight:500;font-size:12.5px}
+.srow input[type=time]{width:120px;min-height:40px;flex:none}
+.unit{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);font-weight:700;flex:none}
+.unit input{width:84px;min-height:40px;text-align:right}
+.srow .linkbtn{text-decoration:none;padding:0}
+#cfgShifts .shrow,#cfgPre .prow{padding:12px 0;border-bottom:1px solid var(--line-2)}
+#cfgShifts .shrow{grid-template-columns:minmax(0,1.3fr) 104px 104px 44px 34px;grid-template-areas:"n s e c x"}
+#cfgShifts [data-f=name]{grid-area:n}#cfgShifts [data-f=start]{grid-area:s}#cfgShifts [data-f=end]{grid-area:e}#cfgShifts [data-f=color]{grid-area:c}#cfgShifts .x{grid-area:x}
+#cfgPre .prow{grid-template-columns:minmax(0,1.4fr) 92px minmax(0,1.2fr) 34px;grid-template-areas:"n u r x"}
+#cfgPre [data-f=name]{grid-area:n}#cfgPre [data-f=unit]{grid-area:u}#cfgPre [data-f=reason]{grid-area:r}#cfgPre .x{grid-area:x}
+@media(max-width:640px){#cfgShifts .shrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px 34px;grid-template-areas:"n n n x" "s e c ."}#cfgPre .prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px;grid-template-areas:"n n x" "u r ."}}
+.srow .btn{white-space:nowrap;flex:none}
+.hrhead{display:flex;align-items:center;gap:12px}
+.hrhead .av{width:48px;height:48px;font-size:16px}
+.hrstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hrstats div{background:var(--paper);border-radius:12px;padding:8px 10px;font-size:11.5px;font-weight:700;color:var(--ink-2)}
+.hrstats b{display:block;font-family:var(--display);font-weight:500;font-size:20px;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -526,33 +563,31 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 </section>
 
 <section id="v-htim" hidden>
-  <div class="hello"><div><h1 class="big">Tim &amp; <em>pengaturan</em></h1><p class="sub">Jatah cuti: 1 hari tiap genap 1 bulan kerja, menumpuk sampai dipakai.</p></div><button class="btn" id="inviteHelp">Cara mengajak barista</button></div>
-  <div class="card panel2" id="tPending" hidden style="margin-bottom:14px"></div>
-  <div class="cards" id="tList"></div>
-  <div class="dash" style="margin-top:22px">
-    <div class="card set" style="margin:0">
-      <h2 style="font-size:18px">Absen GPS &amp; selfie</h2>
-      <label class="toggle"><span>Wajib di lokasi kedai<small>Absen ditolak kalau barista di luar radius</small></span><input type="checkbox" id="cfgGeoOn"></label>
-      <div class="two"><label>Radius (meter)<input type="number" min="20" max="2000" id="cfgRad" inputmode="numeric"></label><label>Lokasi kedai<input id="cfgLoc" readonly placeholder="belum diatur"></label></div>
-      <button class="btn" id="cfgHere">Pakai lokasi saya sekarang sebagai lokasi kedai</button>
-      <label class="toggle"><span>Wajib selfie saat absen<small>Foto kecil tersimpan bersama jam masuk/pulang</small></span><input type="checkbox" id="cfgPicOn"></label>
-    </div>
-    <div class="card set" style="margin:0">
-      <h2 style="font-size:18px">Jenis shift</h2>
-      <div id="cfgShifts" style="display:grid;gap:7px"></div>
-      <button class="btn" id="shAdd">+ Tambah shift</button>
-      <div class="two"><label>Jam masuk tanpa jadwal<input type="time" id="cfgJam"></label><label>Toleransi telat (menit)<input type="number" min="0" max="120" id="cfgTol" inputmode="numeric"></label></div>
-    </div>
-    <div class="card set" style="margin:0">
-      <h2 style="font-size:18px">Hari tutup rutin</h2>
-      <p class="calc">Dilewati saat menghitung hari cuti.</p>
-      <div class="days" id="cfgOff"></div>
-    </div>
-    <div class="card set" style="margin:0">
-      <h2 style="font-size:18px">Tombol waste cepat</h2>
-      <div id="cfgPre" style="display:grid;gap:6px"></div>
-      <button class="btn" id="preAdd">+ Tambah tombol</button>
-    </div>
+  <div class="dh"><div><h1 class="big">Tim</h1><p class="sub" id="tSub"></p></div><div class="dh-act"><button class="btn sm" id="inviteHelp">+ Ajak barista</button></div></div>
+  <div class="seg2 tseg" role="tablist" id="tSeg"><button role="tab" data-t="tim" aria-selected="true">Barista</button><button role="tab" data-t="set" aria-selected="false">Pengaturan</button></div>
+  <div id="tPaneTim">
+    <div class="card pnl" id="tPending" hidden style="margin-bottom:14px"></div>
+    <div class="card mlist" id="tList"></div>
+    <p class="calc" style="margin:10px 4px 32px">Jatah cuti bertambah 1 hari tiap genap 1 bulan kerja dan menumpuk sampai dipakai. Ketuk nama untuk mengatur tanggal mulai, saldo cuti, atau menonaktifkan.</p>
+  </div>
+  <div id="tPaneSet" class="sets" hidden>
+    <div class="sgroup"><h3>Absen</h3><div class="card">
+      <label class="toggle"><span>Wajib di lokasi kedai<small>Absen ditolak di luar radius</small></span><input type="checkbox" id="cfgGeoOn"></label>
+      <div class="srow"><span>Lokasi kedai<small id="cfgLoc">belum diatur</small></span><button class="btn sm" id="cfgHere">Atur di sini</button></div>
+      <label class="srow"><span>Radius<small>Jarak maksimal dari kedai</small></span><span class="unit"><input type="number" min="20" max="2000" id="cfgRad" inputmode="numeric"> m</span></label>
+      <label class="toggle"><span>Wajib selfie<small>Foto saat absen masuk &amp; pulang</small></span><input type="checkbox" id="cfgPicOn"></label>
+    </div></div>
+    <div class="sgroup"><h3>Shift &amp; jam masuk</h3><div class="card">
+      <div id="cfgShifts"></div>
+      <div class="srow"><button class="linkbtn" id="shAdd">+ Tambah shift</button></div>
+      <label class="srow"><span>Jam masuk tanpa jadwal<small>Dipakai kalau barista belum dijadwalkan</small></span><input type="time" id="cfgJam"></label>
+      <label class="srow"><span>Toleransi telat<small>Belum dihitung telat sampai</small></span><span class="unit"><input type="number" min="0" max="120" id="cfgTol" inputmode="numeric"> mnt</span></label>
+    </div></div>
+    <div class="sgroup"><h3>Hari tutup rutin</h3><div class="card" style="padding:14px 16px"><div class="days" id="cfgOff"></div><p class="calc" style="margin-top:10px">Dilewati saat menghitung hari cuti.</p></div></div>
+    <div class="sgroup"><h3>Tombol waste cepat</h3><div class="card">
+      <div id="cfgPre"></div>
+      <div class="srow"><button class="linkbtn" id="preAdd">+ Tambah tombol</button></div>
+    </div></div>
   </div>
 </section>
 </main>

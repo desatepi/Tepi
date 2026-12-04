@@ -41,7 +41,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 let api = null, user = null, role = "load", view = "";
 let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, cfg = structuredClone(DEF_CFG);
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), wReason = REASONS[0], cType = "C";
-let installEvt = null;
+let installEvt = null, tTab = "tim";
 
 const toast = (m) => { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3200); };
 const fail = (e) => { console.error(e); toast(e?.code === "permission-denied" ? "Tidak punya izin untuk itu." : "Gagal: " + (e?.message || e?.code || e)); };
@@ -516,19 +516,22 @@ function renderHTim() {
   const pend = pendingStaff();
   $("#tPending").hidden = !pend.length;
   $("#tPending").innerHTML = `<h2>Menunggu persetujuan <small>${pend.length} orang</small></h2><ul class="team">${pend.map((id) => `<li><div class="who">${avatar(id)}<div><b>${esc(nm(id))}</b><br><small>${esc(people[id]?.email || "")}</small></div></div><span style="display:flex;gap:6px"><button class="btn danger" data-role="${esc(id)}|remove" style="min-height:38px">Tolak</button><button class="btn pri" data-role="${esc(id)}|barista" style="min-height:38px">Setujui</button></span></li>`).join("")}</ul>`;
-  $("#tList").innerHTML = ids.length ? ids.map((id) => { const cu = cuti(id), c = count(id, ym), off = hr[id]?.active === false;
-    return `<div class="card sc ${off ? "inactive" : ""}"><div class="t"><div class="who">${avatar(id)}<div><h3>${esc(nm(id))}</h3><span>${hr[id]?.start ? "Mulai " + nice(cu.start) : '<span class="tag" style="--c:var(--acc)">Tanggal mulai belum diatur</span>'}${off ? " · nonaktif" : ""}</span></div></div><button class="btn ghost" data-edit="${esc(id)}">Atur</button></div>
-    <div class="mini"><b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span>hari jatah cuti</span></div><p class="calc">${cu.earned} bulan = ${cu.earned} hari${cu.saldo ? ` + saldo ${cu.saldo}` : ""} − terpakai ${cu.used} · +1 pada ${nice(cu.next)}</p>
-    <p class="calc">Bulan ini: hadir ${c.H} · telat ${c.T} · izin ${c.I} · sakit ${c.S} · cuti ${c.C} · alpa ${c.A}</p><p class="calc" style="word-break:break-all">${esc(people[id]?.email || "")}</p></div>`; }).join("") : `<div class="card panel2">${inviteHtml()}</div>`;
+  $("#tSub").textContent = `${ids.filter((id) => hr[id]?.active !== false).length} aktif` + (pend.length ? ` · ${pend.length} menunggu persetujuan` : "") + (ids.some((id) => hr[id]?.active === false) ? ` · ${ids.filter((id) => hr[id]?.active === false).length} nonaktif` : "");
+  $("#tPaneTim").hidden = tTab !== "tim"; $("#tPaneSet").hidden = tTab !== "set";
+  $("#tSeg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === tTab));
+  $("#tList").hidden = !ids.length && !!pend.length;
+  $("#tList").innerHTML = ids.length ? ids.map((id) => { const cu = cuti(id), off = hr[id]?.active === false;
+    return `<button class="mrow ${off ? "off" : ""}" data-edit="${esc(id)}">${avatar(id)}<span><b>${esc(nm(id))}</b>${hr[id]?.start ? `<small>Mulai ${nice(cu.start)}${off ? " · nonaktif" : ""}</small>` : '<small class="need">Atur tanggal mulai kerja</small>'}</span><span class="q ${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}<small>hari cuti</small></span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`; }).join("") : `<div style="padding:14px 0">${inviteHtml()}</div>`;
   if (document.activeElement !== $("#cfgJam")) $("#cfgJam").value = cfg.jam || "";
   if (document.activeElement !== $("#cfgTol")) $("#cfgTol").value = cfg.tol ?? 5;
   if (document.activeElement !== $("#cfgRad")) $("#cfgRad").value = cfg.rad || 100;
   $("#cfgGeoOn").checked = !!cfg.geoOn; $("#cfgPicOn").checked = !!cfg.picOn;
-  $("#cfgLoc").value = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)}` : "";
+  $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
   $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
   const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shrow" data-i="${i}"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><input type="time" data-f="start" value="${esc(s.start)}" aria-label="Mulai"><input type="time" data-f="end" value="${esc(s.end)}" aria-label="Selesai"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>`).join("") || '<p class="calc">Belum ada shift.</p>';
   const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === p.reason ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
 }
+$("#tSeg").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { tTab = b.dataset.t; render(); } };
 $("#tList").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openHr(b.dataset.edit); });
 $("#tPending").addEventListener("click", (e) => { const b = e.target.closest("[data-role]"); if (!b) return; const [id, r] = b.dataset.role.split("|"); api.setRole(id, r).then(() => toast(r === "remove" ? "Pendaftaran ditolak" : nm(id) + " disetujui sebagai barista"), fail); });
 function saveCfg() { render(); api.set("cfg/main", cfg).catch(fail); }
@@ -537,7 +540,7 @@ $("#cfgTol").onchange = (e) => { cfg.tol = Math.max(0, +e.target.value || 0); sa
 $("#cfgRad").onchange = (e) => { cfg.rad = Math.max(20, +e.target.value || 100); saveCfg(); };
 $("#cfgGeoOn").onchange = (e) => { if (e.target.checked && !cfg.loc) { e.target.checked = false; toast("Atur lokasi kedai dulu: tekan tombol di bawahnya saat kamu berada di kedai"); return; } cfg.geoOn = e.target.checked; saveCfg(); };
 $("#cfgPicOn").onchange = (e) => { cfg.picOn = e.target.checked; saveCfg(); };
-$("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else toast(e.message); } b.disabled = false; b.textContent = "Pakai lokasi saya sekarang sebagai lokasi kedai"; };
+$("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else toast(e.message); } b.disabled = false; b.textContent = "Atur di sini"; };
 $("#cfgOff").addEventListener("change", () => { cfg.off = [...$("#cfgOff").querySelectorAll("input:checked")].map((i) => +i.value); saveCfg(); });
 $("#cfgShifts").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const s = structuredClone(cfg.shifts || []); s[+r.dataset.i][e.target.dataset.f] = e.target.value.trim(); cfg.shifts = s.filter((x) => x.name); e.target.blur(); saveCfg(); });
 $("#cfgShifts").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const s = structuredClone(cfg.shifts || []); s.splice(+b.dataset.rm, 1); cfg.shifts = s; saveCfg(); });
@@ -549,9 +552,12 @@ $("#preAdd").onclick = () => open(`<h2>Tombol waste cepat</h2><label>Item<input 
 });
 function openHr(id) {
   const h = hr[id] || {};
-  open(`<h2>${esc(nm(id))}</h2>
+  const cu = cuti(id), c = count(id, ymOf(today()));
+  open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0;word-break:break-all">${esc(people[id]?.email || "")}</p></div></div>
+  <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div>
+  <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + saldo ${cu.saldo}` : ""} − terpakai ${cu.used}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
   <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Saldo cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
-  <p class="sub">Jatah = 1 hari per genap 1 bulan sejak tanggal mulai + saldo awal − cuti yang tercatat sejak tanggal itu. Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, saldo awal = sisa cuti sekarang.</p>
+  <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, saldo awal = sisa cuti sekarang.</p>
   <div class="acts"><button class="btn" id="hAct">${h.active === false ? "Aktifkan lagi" : "Nonaktifkan"}</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
     const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, active: h.active !== false, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
     $("#hOk").onclick = () => { save({ start: $("#hS").value || today(), saldo: Math.round(+$("#hQ").value || 0) }); close(); toast("Tersimpan"); };
