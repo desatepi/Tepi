@@ -35,7 +35,7 @@ html{-webkit-text-size-adjust:100%;touch-action:pan-x pan-y}
 body{touch-action:pan-x pan-y}
 *{touch-action:pan-x pan-y}
 input,select,textarea{font-size:16px!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);overflow-x:clip;padding-bottom:calc(76px + var(--nb));-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 h1,h2,h3{font-family:var(--body);line-height:1.15;margin:0;text-wrap:balance;font-weight:800}
 .serif,.big{font-family:var(--display);font-variation-settings:"SOFT" 60,"opsz" 144;font-weight:500;letter-spacing:-.015em}
 .big em,.serif em{font-style:italic;font-variation-settings:"SOFT" 100,"opsz" 144;color:var(--terra)}
@@ -57,9 +57,9 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}a{
 .menu .badge{background:var(--terra);color:#fff;border-radius:99px;font-size:.68rem;font-weight:800;min-width:20px;height:20px;display:grid;place-items:center;padding:0 6px;margin-left:auto}
 main.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px) 40px}
 @media(max-width:1023px){
- .menu{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(250,247,241,.74));-webkit-backdrop-filter:blur(28px) saturate(200%);backdrop-filter:blur(28px) saturate(200%);border-top:1px solid var(--line);padding:0 4px env(safe-area-inset-bottom);justify-content:space-around;z-index:6}
- .menu a{flex:1;flex-direction:column;gap:3px;height:66px;padding:0 2px;justify-content:center;font-size:.7rem;color:#6A7470;border-radius:0}
- .menu a svg{width:23px;height:23px}
+ .menu{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(250,247,241,.74));-webkit-backdrop-filter:blur(28px) saturate(200%);backdrop-filter:blur(28px) saturate(200%);border-top:1px solid var(--line);padding:0 4px var(--nb);justify-content:space-around;z-index:6}
+ .menu a{flex:1;flex-direction:column;gap:2px;height:58px;padding:0 2px;justify-content:center;font-size:.7rem;color:#6A7470;border-radius:0}
+ .menu a svg{width:22px;height:22px}
  .menu a[aria-current=page]{color:var(--sea-deep);font-weight:800}
  .menu a[aria-current=page]::before{content:"";position:absolute;top:0;width:28px;height:3px;border-radius:0 0 3px 3px;background:var(--terra)}
  .menu .badge{position:absolute;top:8px;left:calc(50% + 6px);margin:0;min-width:17px;height:17px;font-size:.62rem;padding:0 4px}
@@ -293,7 +293,7 @@ table.sched{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
 .chip{height:50px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--c) 35%,var(--line));background:#fff;color:var(--c);font-weight:800;font-size:14px;display:grid;place-items:center;line-height:1.1}
 .chip small{display:block;font-weight:600;font-size:10px}
 .chip[aria-pressed=true]{background:var(--c);color:#fff;border-color:var(--c)}
-.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--sea-deep);color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;font-weight:700;z-index:30;max-width:90vw;box-shadow:0 12px 30px rgba(0,0,0,.25);animation:up .2s ease-out}
+.toast{position:fixed;left:50%;bottom:calc(72px + var(--nb));transform:translateX(-50%);background:var(--sea-deep);color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;font-weight:700;z-index:30;max-width:90vw;box-shadow:0 12px 30px rgba(0,0,0,.25);animation:up .2s ease-out}
 @media(min-width:1024px){.toast{bottom:28px;left:calc(50% + 118px)}}
 
 /* dashboard head bar v2 */
@@ -540,7 +540,10 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
  html{height:100%;overflow:hidden;overscroll-behavior:none}
  body{position:fixed;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
  .menu{transform:translateZ(0)}
+ html{background:#FAF7F1}
 }
+:root{--nb:4px}
+@media (display-mode:standalone){:root{--nb:max(8px, calc(env(safe-area-inset-bottom) - 12px))}}
 </style>
 </head>
 <body>
