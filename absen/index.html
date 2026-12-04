@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Tepi Absen</title>
 <meta name="description" content="Absensi, cuti, jadwal shift dan waste barista Tepi Pangandaran">
 <meta name="theme-color" content="#0F2B2D">
@@ -31,7 +31,9 @@
 --sh:0 1px 2px rgba(15,43,45,.04),0 8px 24px -12px rgba(15,43,45,.18);--sh2:0 24px 50px -20px rgba(15,43,45,.55);
 --H:#2E7D5B;--I:#2F6690;--S:#B7791F;--C:#7A4FA8;--L:#7A827E;--A:#B33A2E}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+button,a,label,input,select,textarea,[data-cell],[data-edit]{touch-action:manipulation}
+input,select,textarea{font-size:16px!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 h1,h2,h3{font-family:var(--body);line-height:1.15;margin:0;text-wrap:balance;font-weight:800}
 .serif,.big{font-family:var(--display);font-variation-settings:"SOFT" 60,"opsz" 144;font-weight:500;letter-spacing:-.015em}
@@ -253,19 +255,19 @@ table.grid{border-collapse:separate;border-spacing:0;font-size:13px;font-variant
 .days label:has(input:checked){border-color:var(--sea);background:#EEF5F3;box-shadow:inset 0 0 0 1px var(--sea)}
 .days input{width:17px;height:17px;accent-color:var(--sea)}
 .prow{display:grid;grid-template-columns:minmax(0,1.4fr) 92px minmax(0,1.2fr) 38px;gap:7px;align-items:center}
-.prow input,.prow select{min-height:40px;padding:6px 9px;font-size:14px}
+.prow input,.prow select{min-height:40px;padding:6px 9px;font-size:16px}
 table.sched{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
 .sched th,.sched td{border-bottom:1px solid var(--line-2);padding:6px;text-align:center;white-space:nowrap}
 .sched thead th{font-size:12px;color:var(--ink-2);font-weight:800;background:var(--paper);padding:10px 6px}
 .sched .nm{position:sticky;left:0;background:var(--card);text-align:left;font-weight:800;min-width:130px;z-index:1;border-right:1px solid var(--line-2)}
 .sched thead .nm{background:var(--paper)}
 .sched .today{background:#FFF6EA}
-.sched select{min-height:38px;padding:4px 6px;font-size:13px;font-weight:800;min-width:96px;border-radius:10px;background:color-mix(in srgb,var(--c,transparent) 14%,#fff);border-color:color-mix(in srgb,var(--c,var(--line)) 40%,var(--line));color:var(--ink)}
+.sched select{min-height:38px;padding:4px 6px;font-size:16px;font-weight:800;min-width:96px;border-radius:10px;background:color-mix(in srgb,var(--c,transparent) 14%,#fff);border-color:color-mix(in srgb,var(--c,var(--line)) 40%,var(--line));color:var(--ink)}
 .shrow{display:grid;grid-template-columns:minmax(0,1.3fr) 104px 104px 44px 38px;gap:7px;align-items:center}
-.shrow input{min-height:40px;padding:6px 9px;font-size:14px}.shrow input[type=color]{padding:3px}
+.shrow input{min-height:40px;padding:6px 9px;font-size:16px}.shrow input[type=color]{padding:3px}
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;color:var(--ink);font-size:14.5px;font-weight:700;background:#fff}
 .toggle small{display:block;color:var(--mute);font-weight:500;font-size:12.5px}
-.toggle input{appearance:none;width:46px;height:28px;border-radius:99px;background:#D9D3C7;position:relative;flex:none;cursor:pointer;transition:background .2s;border:0;padding:0}
+.toggle input{-webkit-appearance:none;appearance:none;width:46px;height:28px;border-radius:99px;background:#D9D3C7;position:relative;flex:none;cursor:pointer;transition:background .2s;border:0;padding:0}
 .toggle input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
 .toggle input:checked{background:var(--sea)}.toggle input:checked::after{transform:translateX(18px)}
 .photo{width:100%;max-width:220px;border-radius:14px;display:block}
@@ -414,7 +416,7 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
     <div class="logo"><b>Tepi</b><h1>Absen staf</h1><p class="sub" style="margin:0">Absensi, cuti, jadwal shift &amp; waste. Khusus staf Tepi.</p></div>
     <div id="realLogin">
       <div style="display:grid;gap:14px">
-        <div class="seg2" role="tablist"><button role="tab" id="segIn" aria-selected="true">Masuk</button><button role="tab" id="segUp" aria-selected="false">Daftar staf</button></div>
+        <div class="seg2" role="tablist"><button type="button" role="tab" id="segIn" aria-selected="true">Masuk</button><button type="button" role="tab" id="segUp" aria-selected="false">Daftar staf</button></div>
         <button class="gbtn" id="gLogin"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Masuk dengan Google</button>
         <div class="or" id="orLine">atau pakai email</div>
         <p class="sub" style="margin:0">Pakai email &amp; password yang sama dengan Backoffice Tepi.</p>
@@ -564,7 +566,7 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 
 <section id="v-htim" hidden>
   <div class="dh"><div><h1 class="big">Tim</h1><p class="sub" id="tSub"></p></div><div class="dh-act"><button class="btn sm" id="inviteHelp">+ Ajak barista</button></div></div>
-  <div class="seg2 tseg" role="tablist" id="tSeg"><button role="tab" data-t="tim" aria-selected="true">Barista</button><button role="tab" data-t="set" aria-selected="false">Pengaturan</button></div>
+  <div class="seg2 tseg" role="tablist" id="tSeg"><button type="button" role="tab" data-t="tim" aria-selected="true">Barista</button><button type="button" role="tab" data-t="set" aria-selected="false">Pengaturan</button></div>
   <div id="tPaneTim">
     <div class="card pnl" id="tPending" hidden style="margin-bottom:14px"></div>
     <div class="card mlist" id="tList"></div>
