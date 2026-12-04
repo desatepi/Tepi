@@ -408,7 +408,7 @@ function reqLine(r, mine) {
 function renderBCuti() {
   const cu = cuti(user.uid);
   $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span>hari jatah cuti tersedia</span>`;
-  $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + saldo awal ${cu.saldo}` : ""} − terpakai ${cu.used}. Tambah 1 hari pada ${nice(cu.next)}.`;
+  $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}. Tambah 1 hari pada ${nice(cu.next)}.`;
   if (!$("#cA").value) $("#cA").value = $("#cB").value = addD(today(), 1);
   cInfo();
   const rs = reqsOf(user.uid); $("#cList").innerHTML = rs.length ? rs.map((r) => reqLine(r, true)).join("") : '<li class="empty">Belum ada pengajuan.</li>';
@@ -479,7 +479,7 @@ function renderHDash() {
   for (const id of tm) { const s = shiftOf(id, t), v = dayOf(id, t); if (s && s !== "off" && !v) { const late = nowMin - mins(s.start); if (late > (+cfg.tol || 0) && nowMin < mins(s.end)) al.push(["noshow", `${esc(nm(id))} belum absen`, `Shift ${esc(s.name)} mulai ${esc(s.start)} · lewat ${durTxt(late)}`, `<button class="btn sm" data-cell="${esc(id)}|${t}">Tandai</button>`]); } }
   const y = addD(t, -1); for (const id of tm) { const v = dayOf(id, y); if (v?.s === "H" && tIn(v) && !tOut(v)) al.push(["noout", `${esc(nm(id))} lupa absen pulang`, `Kemarin, masuk ${esc(tIn(v))}`, `<button class="btn sm" data-cell="${esc(id)}|${y}">Isi jam</button>`]); }
   const noStart = tm.filter((id) => !hr[id]?.start); if (noStart.length) al.push(["setup", `${noStart.length} barista belum diatur tanggal mulai kerja`, "Jatah cuti baru dihitung setelah tanggal mulai diisi", `<a class="btn sm" href="#htim">Atur</a>`]);
-  for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa saldo di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
+  for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa kuota cuti di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
   const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
   if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
   if (!cfg.loc) al.push(["setup", "Lokasi kedai belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
@@ -956,10 +956,10 @@ function openHr(id) {
   const cu = cuti(id), c = count(id, ymOf(today()));
   open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0;word-break:break-all">${esc(people[id]?.email || "")}${waMap[id]?.wa ? " · WA " + esc(showWa(waMap[id].wa)) : " · WA belum diisi"}</p></div></div>
   <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div><div class="otsum" style="padding:10px 12px"><span>Lembur disetujui bulan ini · ${jamTxt(otOf(id, ymOf(today())).okMin)}</span><b style="font-size:20px">${rp(otOf(id, ymOf(today())).okRp)}</b></div>
-  <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + saldo ${cu.saldo}` : ""} − terpakai ${cu.used}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
+  <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
   <div class="two"><label>Nama<input id="hN" value="${esc(nm(id))}" maxlength="60"></label><label>No. WhatsApp<input id="hW" inputmode="tel" value="${esc(waMap[id]?.wa ? showWa(waMap[id].wa) : "")}" placeholder="08…"></label></div>
-  <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Saldo cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
-  <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, saldo awal = sisa cuti sekarang.</p>
+  <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Kuota cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
+  <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, kuota cuti awal = sisa cuti sekarang.</p>
   <div class="acts"><button class="btn danger" id="hDel">Hapus</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
     const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, active: true, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
     $("#hOk").onclick = () => {
