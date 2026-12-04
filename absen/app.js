@@ -11,7 +11,7 @@ const UNITS = ["shot", "cup", "porsi", "scoop", "pcs", "gr", "kg", "ml", "liter"
 const REASONS = ["Kalibrasi", "Icing / tester", "Salah buat", "Tumpah / jatuh", "Kadaluarsa", "Basi / rusak", "Sisa tak terjual", "Lainnya"];
 const DEF_CFG = {
   off: [], jam: "08:00", tol: 5, geoOn: false, loc: null, rad: 100, picOn: false,
-  shifts: [{ id: "pagi", name: "Pagi", start: "07:00", end: "15:00", color: "#16a05a" }, { id: "siang", name: "Siang", start: "14:00", end: "22:00", color: "#2f6bed" }],
+  shifts: [{ id: "pagi", name: "Pagi", start: "07:00", end: "15:00", color: "#F0A04B" }, { id: "siang", name: "Siang", start: "14:00", end: "22:00", color: "#1F5C5A" }],
   presets: [{ name: "Shot espresso", unit: "shot", reason: "Kalibrasi" }, { name: "Ice cream", unit: "scoop", reason: "Icing / tester" }],
   price: {}
 };
@@ -177,7 +177,7 @@ function renderBAbsen() {
   else if (!tIn(v)) b += `<button class="punch" id="pIn">Absen masuk</button>`;
   else {
     const lm = lateMin(v, id, t);
-    b += `<div class="stampbox"><div class="stp ${stampNext === "in" ? "stamp" : ""}" style="--c:${lm ? "#ffb199" : "#7ef0b0"}">Masuk<b>${esc(tIn(v))}</b></div>${tOut(v) ? `<div class="stp ${stampNext === "out" ? "stamp" : ""}" style="--c:#9fe3ee">Pulang<b>${esc(tOut(v))}</b></div>` : ""}</div>
+    b += `<div class="stampbox"><div class="stp ${stampNext === "in" ? "stamp" : ""}" style="--c:${lm ? "#F0A04B" : "#7FD3A8"}">Masuk<b>${esc(tIn(v))}</b></div>${tOut(v) ? `<div class="stp ${stampNext === "out" ? "stamp" : ""}" style="--c:#FFE2B8">Pulang<b>${esc(tOut(v))}</b></div>` : ""}</div>
     <p class="calc">${lm ? `Telat ${lm} menit dari jam ${esc(startTime(id, t))}` : "Tepat waktu. Semangat!"}${v.geo?.dist != null ? ` · ${meters(v.geo.dist)} dari kedai` : ""}</p>${tOut(v) ? "" : '<button class="punch out" id="pOut">Absen pulang</button>'}`;
   }
   c.innerHTML = b; stampNext = "";
@@ -462,7 +462,7 @@ function renderHTim() {
   $("#cfgGeoOn").checked = !!cfg.geoOn; $("#cfgPicOn").checked = !!cfg.picOn;
   $("#cfgLoc").value = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)}` : "";
   $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
-  const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shrow" data-i="${i}"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><input type="time" data-f="start" value="${esc(s.start)}" aria-label="Mulai"><input type="time" data-f="end" value="${esc(s.end)}" aria-label="Selesai"><input type="color" data-f="color" value="${esc(s.color || "#0b5563")}" aria-label="Warna"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>`).join("") || '<p class="calc">Belum ada shift.</p>';
+  const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shrow" data-i="${i}"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><input type="time" data-f="start" value="${esc(s.start)}" aria-label="Mulai"><input type="time" data-f="end" value="${esc(s.end)}" aria-label="Selesai"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>`).join("") || '<p class="calc">Belum ada shift.</p>';
   const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === p.reason ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
 }
 $("#tList").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openHr(b.dataset.edit); });
@@ -541,7 +541,8 @@ const isHeadUser = (u) => !!u.head;
 
 /* ================= login ================= */
 let signUp = false;
-$("#lToggle").onclick = () => { signUp = !signUp; $("#lNameWrap").hidden = !signUp; $("#lGo").textContent = signUp ? "Daftar" : "Masuk"; $("#lToggle").textContent = signUp ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar"; $("#lPass").autocomplete = signUp ? "new-password" : "current-password"; $("#lErr").textContent = ""; };
+const setMode = (up) => { signUp = up; $("#lNameWrap").hidden = !up; $("#lGo").textContent = up ? "Daftar staf" : "Masuk"; $("#segIn").setAttribute("aria-selected", !up); $("#segUp").setAttribute("aria-selected", up); $("#lPass").autocomplete = up ? "new-password" : "current-password"; $("#lErr").textContent = ""; };
+$("#segIn").onclick = () => setMode(false); $("#segUp").onclick = () => setMode(true);
 const SB_MSG = [[/invalid login credentials/i, "Email atau kata sandi salah."], [/email not confirmed/i, "Email belum dikonfirmasi. Buka email kamu dan klik link konfirmasinya."], [/already registered|already been registered/i, "Email sudah terdaftar. Silakan masuk."], [/at least 6|password should/i, "Kata sandi minimal 6 karakter."], [/rate limit|too many/i, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi."], [/invalid.*email|unable to validate email/i, "Format email belum benar."], [/failed to fetch|network/i, "Koneksi internet bermasalah."]];
 const authMsg = (e) => { const m = SB_MSG.find(([r]) => r.test(e?.message || "")); return m ? m[1] : authMsg0(e); };
 const authMsg0 = (e) => ({ "auth/invalid-credential": "Email atau kata sandi salah.", "auth/wrong-password": "Email atau kata sandi salah.", "auth/user-not-found": "Akun belum terdaftar. Tekan Daftar.", "auth/email-already-in-use": "Email sudah terdaftar. Silakan masuk.", "auth/weak-password": "Kata sandi minimal 6 karakter.", "auth/invalid-email": "Format email belum benar.", "auth/popup-closed-by-user": "Login dibatalkan.", "auth/unauthorized-domain": "Domain ini belum diizinkan di Firebase (PANDUAN langkah 7).", "auth/too-many-requests": "Terlalu banyak percobaan. Coba lagi nanti.", "auth/network-request-failed": "Koneksi internet bermasalah." }[e?.code] || e?.message || "Gagal masuk.");
