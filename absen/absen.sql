@@ -1,0 +1,227 @@
+-- =====================================================================
+--  Tepi Absen: tabel & aturan keamanan untuk absensi barista
+--  Sudah dipasang di proyek Supabase "Tepi". File ini hanya catatan.
+-- =====================================================================
+
+-- Peran baru "barista" di tabel staf yang sudah ada
+alter table public.staff drop constraint if exists staff_role_check;
+alter table public.staff add constraint staff_role_check check (role = any (array['pending','kasir','dapur','barista']));
+
+create or replace function public.staff_set(p_user uuid, p_role text)
+returns boolean language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public.is_admin() then raise exception 'khusus pemilik'; end if;
+  if p_user = auth.uid() then raise exception 'Tidak bisa mengubah peranmu sendiri'; end if;
+  if p_role = 'remove' then
+    delete from public.staff where user_id = p_user;
+    delete from public.admins where user_id = p_user;
+    return true;
+  end if;
+  if p_role = 'owner' then
+    insert into public.admins(user_id) values (p_user) on conflict do nothing;
+    delete from public.staff where user_id = p_user;
+    return true;
+  end if;
+  if p_role not in ('pending','kasir','dapur','barista') then raise exception 'peran tidak dikenal'; end if;
+  update public.staff set role = p_role where user_id = p_user;
+  return found;
+end $$;
+
+-- Helper
+create or replace function public.absen_today() returns date language sql stable as $$
+  select (now() at time zone 'Asia/Jakarta')::date
+$$;
+
+
+-- Tabel
+create table if not exists public.absen_cfg (
+  id int primary key default 1 check (id = 1),
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.absen_hr (
+  user_id uuid primary key references auth.users on delete cascade,
+  start date, saldo int not null default 0, active boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.absen_att (
+  user_id uuid not null references auth.users on delete cascade,
+  date date not null,
+  s text not null check (s in ('H','I','S','C','L','A')),
+  ts timestamptz, out_ts timestamptz, in_txt text, out_txt text,
+  geo jsonb, out_geo jsonb, pic boolean not null default false, out_pic boolean not null default false,
+  note text not null default '', req_id text, edited_at timestamptz,
+  primary key (user_id, date)
+);
+create index if not exists absen_att_date on public.absen_att(date);
+create index if not exists absen_att_user_s on public.absen_att(user_id, s);
+create table if not exists public.absen_pics (
+  user_id uuid not null references auth.users on delete cascade,
+  date date not null, kind text not null check (kind in ('in','out')),
+  data text not null check (length(data) < 200000),
+  created_at timestamptz not null default now(),
+  primary key (user_id, date, kind)
+);
+create table if not exists public.absen_req (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  type text not null check (type in ('C','I','S')),
+  d_from date not null, d_to date not null,
+  note text not null default '' check (length(note) <= 300),
+  status text not null default 'wait' check (status in ('wait','ok','no','x')),
+  hnote text not null default '',
+  created_at timestamptz not null default now(), decided_at timestamptz
+);
+create index if not exists absen_req_user on public.absen_req(user_id);
+create table if not exists public.absen_wst (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  date date not null default ((now() at time zone 'Asia/Jakarta')::date),
+  name text not null check (length(name) <= 80),
+  qty numeric not null default 0, unit text not null default '', reason text not null default '',
+  note text not null default '' check (length(note) <= 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists absen_wst_date on public.absen_wst(date);
+create table if not exists public.absen_order (
+  date date primary key, items jsonb not null default '[]'::jsonb, updated_at timestamptz not null default now()
+);
+create table if not exists public.absen_sched (
+  date date not null, user_id uuid not null references auth.users on delete cascade, shift text not null,
+  primary key (date, user_id)
+);
+
+create or replace function public.absen_is_staff() returns boolean language sql stable security definer set search_path to 'public' as $$
+  select coalesce(public.my_role() in ('kasir','dapur','barista'), false)
+     and coalesce((select active from public.absen_hr where user_id = auth.uid()), true)
+$$;
+
+-- Keamanan (RLS)
+alter table public.absen_cfg enable row level security;
+alter table public.absen_hr enable row level security;
+alter table public.absen_att enable row level security;
+alter table public.absen_pics enable row level security;
+alter table public.absen_req enable row level security;
+alter table public.absen_wst enable row level security;
+alter table public.absen_order enable row level security;
+alter table public.absen_sched enable row level security;
+
+create policy "absen cfg baca" on public.absen_cfg for select to authenticated using (public.is_admin() or public.absen_is_staff());
+create policy "absen cfg admin" on public.absen_cfg for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "absen hr baca" on public.absen_hr for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy "absen hr admin" on public.absen_hr for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "absen att baca" on public.absen_att for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy "absen att admin" on public.absen_att for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "absen pics baca" on public.absen_pics for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy "absen pics admin" on public.absen_pics for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "absen req baca" on public.absen_req for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy "absen req ajukan" on public.absen_req for insert to authenticated
+  with check (user_id = auth.uid() and public.absen_is_staff() and status = 'wait' and hnote = '' and decided_at is null and d_to >= d_from and d_to - d_from < 60);
+create policy "absen req batal" on public.absen_req for update to authenticated
+  using (user_id = auth.uid() and status = 'wait') with check (user_id = auth.uid() and status = 'x');
+create policy "absen req admin" on public.absen_req for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "absen wst baca" on public.absen_wst for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy "absen wst catat" on public.absen_wst for insert to authenticated
+  with check (user_id = auth.uid() and public.absen_is_staff() and date = public.absen_today());
+create policy "absen wst hapus" on public.absen_wst for delete to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy "absen wst admin" on public.absen_wst for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "absen order admin" on public.absen_order for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "absen sched baca" on public.absen_sched for select to authenticated using (public.is_admin() or public.absen_is_staff());
+create policy "absen sched admin" on public.absen_sched for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Absen masuk/pulang: jam & lokasi diperiksa di server
+create or replace function public.absen_punch(p_kind text, p_lat double precision default null, p_lng double precision default null, p_acc double precision default null, p_pic text default null)
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  uid uuid := auth.uid(); d date := public.absen_today(); c jsonb; dist double precision; g jsonb; r public.absen_att; lat0 double precision; lng0 double precision;
+begin
+  if uid is null or not public.absen_is_staff() then raise exception 'Akun ini belum terdaftar sebagai staf aktif'; end if;
+  select data into c from public.absen_cfg where id = 1;
+  if c is not null and jsonb_typeof(c->'loc') = 'object' then lat0 := (c->'loc'->>'lat')::float8; lng0 := (c->'loc'->>'lng')::float8; end if;
+  if p_lat is not null and p_lng is not null then
+    if lat0 is not null then
+      dist := 2 * 6371000 * asin(sqrt(power(sin(radians(p_lat - lat0) / 2), 2) + cos(radians(lat0)) * cos(radians(p_lat)) * power(sin(radians(p_lng - lng0) / 2), 2)));
+      g := jsonb_build_object('lat', p_lat, 'lng', p_lng, 'acc', round(coalesce(p_acc, 0)), 'dist', round(dist));
+    else
+      g := jsonb_build_object('lat', p_lat, 'lng', p_lng, 'acc', round(coalesce(p_acc, 0)));
+    end if;
+  end if;
+  if coalesce((c->>'geoOn')::boolean, false) and lat0 is not null then
+    if dist is null then raise exception 'Lokasi wajib diaktifkan untuk absen'; end if;
+    if dist - least(coalesce(p_acc, 0), 60) > coalesce((c->>'rad')::float8, 100) then
+      raise exception 'Kamu sekitar % m dari kedai. Absen hanya bisa di kedai.', round(dist);
+    end if;
+  end if;
+  if coalesce((c->>'picOn')::boolean, false) and coalesce(p_pic, '') = '' then raise exception 'Selfie wajib untuk absen'; end if;
+  if p_pic is not null and (length(p_pic) > 150000 or p_pic not like 'data:image/jpeg;base64,%') then raise exception 'Foto tidak valid'; end if;
+  select * into r from public.absen_att where user_id = uid and date = d;
+  if p_kind = 'in' then
+    if found then raise exception 'Kamu sudah tercatat hari ini'; end if;
+    insert into public.absen_att(user_id, date, s, ts, geo, pic) values (uid, d, 'H', now(), g, p_pic is not null);
+  elsif p_kind = 'out' then
+    if not found or r.s <> 'H' or (r.ts is null and r.in_txt is null) then raise exception 'Belum absen masuk hari ini'; end if;
+    if r.out_ts is not null or r.out_txt is not null then raise exception 'Kamu sudah absen pulang'; end if;
+    update public.absen_att set out_ts = now(), out_geo = g, out_pic = p_pic is not null where user_id = uid and date = d;
+  else
+    raise exception 'Jenis absen tidak dikenal';
+  end if;
+  if p_pic is not null then
+    insert into public.absen_pics(user_id, date, kind, data) values (uid, d, p_kind, p_pic)
+    on conflict (user_id, date, kind) do update set data = excluded.data, created_at = now();
+  end if;
+  return jsonb_build_object('ok', true, 'at', now(), 'dist', round(dist));
+end $$;
+
+-- Head bar menyetujui/menolak pengajuan
+create or replace function public.absen_decide(p_id text, p_status text, p_hnote text default '')
+returns boolean language plpgsql security definer set search_path to 'public' as $$
+declare r public.absen_req; offd int[];
+begin
+  if not public.is_admin() then raise exception 'Khusus head bar'; end if;
+  if p_status not in ('ok','no') then raise exception 'Status tidak dikenal'; end if;
+  select * into r from public.absen_req where id = p_id for update;
+  if not found then raise exception 'Pengajuan tidak ditemukan'; end if;
+  if r.status <> 'wait' then raise exception 'Pengajuan sudah diputuskan'; end if;
+  update public.absen_req set status = p_status, hnote = coalesce(p_hnote, ''), decided_at = now() where id = p_id;
+  if p_status = 'ok' then
+    select coalesce(array_agg(x::int), '{}') into offd from public.absen_cfg, jsonb_array_elements_text(coalesce(data->'off', '[]'::jsonb)) x where id = 1;
+    insert into public.absen_att(user_id, date, s, note, req_id)
+      select r.user_id, g::date, r.type, r.note, r.id from generate_series(r.d_from, r.d_to, interval '1 day') g
+      where not (extract(dow from g)::int = any(coalesce(offd, '{}')))
+    on conflict (user_id, date) do update set s = excluded.s, note = excluded.note, req_id = excluded.req_id,
+      ts = null, out_ts = null, in_txt = null, out_txt = null;
+  end if;
+  return true;
+end $$;
+
+-- Staf mengganti nama tampilannya sendiri
+create or replace function public.absen_set_name(p_name text)
+returns boolean language sql security definer set search_path to 'public' as $$
+  update public.staff set name = left(trim(p_name), 60) where user_id = auth.uid() and trim(p_name) <> '' returning true
+$$;
+
+revoke execute on function public.absen_punch(text, double precision, double precision, double precision, text) from public, anon;
+revoke execute on function public.absen_decide(text, text, text) from public, anon;
+revoke execute on function public.absen_set_name(text) from public, anon;
+grant execute on function public.absen_punch(text, double precision, double precision, double precision, text) to authenticated;
+grant execute on function public.absen_decide(text, text, text) to authenticated;
+grant execute on function public.absen_set_name(text) to authenticated;
+
+-- Realtime untuk dashboard
+alter publication supabase_realtime add table public.absen_att, public.absen_req, public.absen_wst, public.absen_sched, public.absen_cfg, public.absen_hr, public.absen_order;
+
+-- Izin dasar (RLS di atas yang membatasi baris)
+grant select, insert, update, delete on public.absen_cfg, public.absen_hr, public.absen_att, public.absen_pics, public.absen_req, public.absen_wst, public.absen_order, public.absen_sched to authenticated;
+revoke all on public.absen_cfg, public.absen_hr, public.absen_att, public.absen_pics, public.absen_req, public.absen_wst, public.absen_order, public.absen_sched from anon;
+
+-- Pengetatan
+alter function public.absen_today() set search_path to 'public';
+revoke execute on function public.absen_is_staff() from public, anon;
+grant execute on function public.absen_is_staff() to authenticated;

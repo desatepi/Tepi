@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tepi Pangandaran</title>
+<meta name="description" content="Absensi, cuti, jadwal shift dan waste barista Tepi Pangandaran">
+<meta name="theme-color" content="#0b5563">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tepi">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: aplikasi absensi kelas brand besar: rapi, tenang, percaya diri; barista cukup satu ketukan, head bar melihat semuanya sekilas.
+   IDEA: kartu jam kerja Tepi Pangandaran: kartu waktu bergradasi laut, cap masuk/pulang, papan status tim.
+   PICTURE: kartu jam besar bergradasi di layar barista; dashboard head bar = baris KPI berikon + papan tim dengan avatar.
+   COLOUR+TYPE: laut dalam #0b5563 (sidebar & tombol utama), permukaan putih di atas abu kebiruan, aksen jingga senja #ff6a3d; Plus Jakarta Sans.
+   LAYOUT: sidebar kiri di layar lebar, bar atas + menu bawah putih di HP; konten maks 1180px dalam kartu berbayang halus. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f5f7,#0b1114);--card:light-dark(#ffffff,#131b1f);--soft:light-dark(#f6f8fa,#18222700);--ink:light-dark(#0f1a1f,#eef3f4);--mute:light-dark(#62717a,#97a6ad);--line:light-dark(#e3e9ed,#233037);
+--band:light-dark(#0b5563,#0e6676);--band2:light-dark(#073d48,#0a4652);--acc:#ff6a3d;--ring:color-mix(in srgb,var(--band) 22%,transparent);
+--sh:0 1px 2px rgb(16 24 40/.04),0 6px 20px rgb(16 24 40/.06);--sh2:0 2px 4px rgb(16 24 40/.06),0 18px 40px rgb(11 85 99/.18);
+--H:light-dark(#16a05a,#3fca7f);--I:light-dark(#2f6bed,#78a2ff);--S:light-dark(#d08a00,#f4bd3a);--C:light-dark(#7148ec,#ab8dff);--L:light-dark(#76808c,#a6aeb8);--A:light-dark(#e0412c,#ff6d58)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:inherit;line-height:1.15;margin:0;text-wrap:balance;letter-spacing:-.02em}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}a{color:var(--band);font-weight:600}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* shell */
+.top{background:var(--band2);background:linear-gradient(135deg,var(--band),var(--band2));color:#fff;position:sticky;top:0;z-index:5;padding-top:env(safe-area-inset-top)}
+.top .wrap{display:flex;align-items:center;gap:16px;min-height:60px;max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto}
+.brand svg{flex:none;filter:drop-shadow(0 4px 10px rgb(0 0 0/.18))}
+.brand b{font-weight:800;font-size:17px;letter-spacing:-.01em;display:block;line-height:1.2}
+.brand small{opacity:.78;font-size:12.5px;font-weight:500}
+.wave{display:none}
+.menu{display:flex;gap:4px}
+.menu a{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;padding:9px 14px;font-weight:600;font-size:14.5px;opacity:.8;border-radius:10px;transition:background .15s,opacity .15s;position:relative}
+.menu a:hover{opacity:1;background:rgb(255 255 255/.08)}
+.menu a[aria-current=page]{opacity:1;background:rgb(255 255 255/.14)}
+.menu svg{width:20px;height:20px;flex:none;stroke-width:1.9}
+.menu .badge{background:var(--acc);color:#fff;border-radius:99px;font-size:11px;font-weight:700;padding:0 6px;line-height:18px;margin-left:auto}
+main.wrap{max-width:1180px;margin:0 auto;padding:4px max(4vw,16px) 40px}
+@media(max-width:759px){
+ .top .wrap{min-height:58px}
+ .menu{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;box-shadow:0 -8px 24px rgb(16 24 40/.07)}
+ .menu a{flex:1;flex-direction:column;gap:3px;padding:7px 2px;font-size:11.5px;color:var(--mute);opacity:1;min-height:54px;justify-content:center}
+ .menu a:hover{background:transparent}
+ .menu a[aria-current=page]{background:transparent;color:var(--band)}
+ .menu a[aria-current=page] svg{background:color-mix(in srgb,var(--band) 12%,transparent);border-radius:99px;padding:3px 14px;width:52px;height:28px;color:var(--band)}
+ .menu .badge{position:absolute;top:2px;left:calc(50% + 6px);margin:0}
+}
+@media(min-width:1024px){
+ body{padding:0 0 0 264px}
+ .top{position:fixed;inset:0 auto 0 0;width:264px;padding:0}
+ .top .wrap{flex-direction:column;align-items:stretch;gap:28px;padding:26px 16px;height:100%;min-height:0}
+ .brand{margin:0;padding:0 8px}
+ .menu{flex-direction:column;gap:4px}
+ .menu a{padding:12px 14px}
+ main.wrap{padding:18px 40px 48px;margin:0}
+}
+.warn{background:color-mix(in srgb,var(--S) 14%,var(--card));border:1px solid color-mix(in srgb,var(--S) 35%,var(--line));padding:12px 14px;border-radius:12px;margin:14px 0 0;font-size:14px}
+
+/* type & primitives */
+.hello{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;padding:22px 0 16px}
+.big{font-size:clamp(24px,4vw,34px);font-weight:800}
+.sub{color:var(--mute);font-size:14px;margin:4px 0 0}
+.calc{font-size:13px;color:var(--mute);margin:0;line-height:1.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh)}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14.5px;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,border-color .15s,box-shadow .15s,transform .1s}
+.btn:hover{border-color:color-mix(in srgb,var(--band) 35%,var(--line));background:color-mix(in srgb,var(--band) 4%,var(--card))}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:var(--band);color:#fff;border-color:transparent;box-shadow:0 6px 16px color-mix(in srgb,var(--band) 28%,transparent)}
+.btn.pri:hover{background:var(--band2)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--band)}
+.btn.ghost:hover{background:color-mix(in srgb,var(--band) 8%,transparent)}
+.btn:disabled{opacity:.45;cursor:default}
+.danger{color:var(--A)!important;border-color:color-mix(in srgb,var(--A) 35%,var(--line))!important;background:var(--card)!important;box-shadow:none!important}
+input,select,textarea{min-height:46px;font-size:16px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:light-dark(#f8fafb,#0f171b);width:100%;transition:border-color .15s,box-shadow .15s,background .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--band);box-shadow:0 0 0 4px var(--ring);background:var(--card)}
+input[type=checkbox]{min-height:0;box-shadow:none}
+label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--c,var(--band)) 13%,transparent);color:var(--c,var(--band));white-space:nowrap}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st-wait{--c:var(--S)}.st-ok{--c:var(--H)}.st-no{--c:var(--A)}.st-x{--c:var(--L)}
+.av{flex:none;width:38px;height:38px;border-radius:50%;display:inline-grid;place-items:center;font-weight:800;font-size:13.5px;color:#fff;background:hsl(var(--h) 52% 46%);letter-spacing:.02em}
+.av.sm{width:30px;height:30px;font-size:11.5px}
+.who{display:flex;align-items:center;gap:11px;min-width:0}.who>div{min-width:0}
+.empty{background:var(--card);border:1.5px dashed var(--line);border-radius:16px;padding:22px;text-align:center;color:var(--mute);list-style:none;margin:0 0 16px;font-size:14px}
+
+/* gates */
+.gate{max-width:480px;margin:40px auto;padding:30px;display:grid;gap:16px}
+.gate h1{font-size:28px;font-weight:800}
+.steps{margin:0;padding-left:22px;display:grid;gap:8px;color:var(--mute);font-size:14.5px}
+.steps b{color:var(--ink)}
+
+/* barista: kartu jam */
+.cols{display:grid;gap:18px;margin-bottom:32px}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+.clock{padding:26px 22px 24px;display:grid;gap:18px;justify-items:center;text-align:center;border-radius:24px;position:relative;overflow:hidden;color:#fff;background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--acc) 38%,transparent),transparent 55%),linear-gradient(150deg,#0e6a7a,#0b5563 45%,#062f38);box-shadow:var(--sh2)}
+.clock::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-60px;height:120px;border-radius:50%;background:rgb(255 255 255/.06)}
+.clock>*{position:relative;z-index:1}
+.clock .sub{color:rgb(255 255 255/.8)}
+.clock .calc{color:rgb(255 255 255/.82)}
+.clock .time{font-weight:800;font-size:clamp(58px,15vw,88px);line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.punch{width:min(320px,100%);min-height:62px;border-radius:16px;border:0;background:var(--acc);color:#fff;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgb(255 106 61/.4);transition:transform .1s,box-shadow .1s}
+.punch:active{transform:scale(.98)}
+.punch.out{background:#fff;color:#0b5563;box-shadow:0 10px 24px rgb(0 0 0/.18)}
+.stampbox{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.stp{background:rgb(255 255 255/.12);border:1px solid rgb(255 255 255/.22);backdrop-filter:blur(6px);border-radius:14px;padding:10px 18px;font-weight:600;font-size:13px;color:#fff;min-width:118px;position:relative}
+.stp::before{content:"";position:absolute;left:12px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.stp b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stamp{animation:stamp .45s cubic-bezier(.2,1.5,.4,1)}
+@keyframes stamp{0%{transform:scale(1.25);opacity:0}100%{transform:none;opacity:1}}
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:var(--sh);position:relative}
+.tile::before{content:"";display:block;width:8px;height:8px;border-radius:50%;background:var(--sc,var(--line));margin-bottom:8px}
+.tile b{display:block;font-weight:800;font-size:clamp(20px,5vw,26px);line-height:1.1;font-variant-numeric:tabular-nums}
+.tile span{font-size:12px;color:var(--mute);font-weight:600}
+.sec{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:24px 0 10px}
+.sec h2{font-size:18px;font-weight:800}.sec b{font-weight:800;font-size:15px;color:var(--mute)}
+.hist{list-style:none;margin:0;padding:6px;display:grid;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh)}
+.hist li{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 12px;border-radius:12px;font-size:14.5px}
+.hist li:not(.empty):hover{background:var(--bg)}
+.hist li b{font-weight:700}
+.hist li>span:nth-child(2)::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sc,var(--line));margin-right:8px}
+.hist small{color:var(--mute)}
+.hist .empty{border:0;box-shadow:none;margin:0}
+
+/* forms */
+.form{padding:20px;display:grid;gap:14px}.form h2{font-size:19px;font-weight:800}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pills{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+.pills button{min-height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13.5px;font-weight:600;color:var(--ink);transition:all .15s}
+.pills button:hover{border-color:color-mix(in srgb,var(--band) 40%,var(--line))}
+.pills button[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--band) 25%,transparent)}
+#wPre button{background:color-mix(in srgb,var(--acc) 9%,var(--card));border-color:color-mix(in srgb,var(--acc) 30%,var(--line));color:light-dark(#b8431f,#ff9a78)}
+#wPre button::before{content:"+ "}
+.jatah{display:flex;align-items:center;gap:16px;padding:20px;border-radius:22px;color:#fff;background:radial-gradient(100% 120% at 100% 0%,rgb(255 255 255/.18),transparent 60%),linear-gradient(140deg,#7a55f0,#5534c9);box-shadow:0 18px 40px rgb(85 52 201/.25)}
+.jatah b{font-weight:800;font-size:60px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.jatah b.neg{color:#ffd2c7}
+.jatah span{font-size:15px;font-weight:600;opacity:.92;max-width:12ch;line-height:1.3}
+
+/* lists */
+.items{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
+.it{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:3px 12px;align-items:center;box-shadow:var(--sh)}
+.it b{font-weight:700;font-size:14.5px}.it small{color:var(--mute);font-size:12.5px;grid-column:1}
+.it .rp{font-weight:800;grid-row:1/3;grid-column:2;font-size:14.5px}
+.x{width:38px;height:38px;border-radius:10px;border:0;background:transparent;color:var(--mute);font-size:20px;grid-row:1/3;grid-column:3;transition:all .15s}
+.x:hover{color:var(--A);background:color-mix(in srgb,var(--A) 10%,transparent)}
+.req{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.req .acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding-top:4px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+/* head bar */
+.dash{display:grid;gap:18px;margin-bottom:32px}
+@media(min-width:900px){.dash{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dash .wide{grid-column:1/-1}}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:760px){.kpis{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.kpi{border-radius:18px;padding:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh);display:grid;gap:2px;align-content:start}
+.kpi .ki{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--c,var(--band)) 13%,transparent);color:var(--c,var(--band));margin-bottom:10px}
+.kpi .ki svg{width:19px;height:19px}
+.kpi b{display:block;font-weight:800;font-size:clamp(21px,4.5vw,28px);line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.kpi span{font-size:12.5px;color:var(--mute);font-weight:600}
+.kpi.hot{background:linear-gradient(140deg,#ff7a4d,#f0552a);border-color:transparent;color:#fff;box-shadow:0 14px 30px rgb(240 85 42/.3)}
+.kpi.hot span{color:#fff;opacity:.92}.kpi.hot .ki{background:rgb(255 255 255/.2);color:#fff}
+.panel2{padding:20px;display:grid;gap:12px;align-content:start}
+.panel2 h2{font-size:17px;font-weight:800;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.panel2 h2 small{font-weight:600;font-size:12.5px;color:var(--mute);letter-spacing:0}
+.team{list-style:none;margin:0;padding:0;display:grid}
+.team li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.team li:last-child{border:0;padding-bottom:0}.team small{color:var(--mute);font-size:12.5px}.team b{font-weight:700}
+.mhead{display:flex;align-items:end;gap:8px;flex-wrap:wrap;padding:22px 0 14px}
+.nav{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:20px;line-height:1;box-shadow:var(--sh);color:var(--ink)}
+.nav:hover{border-color:color-mix(in srgb,var(--band) 40%,var(--line))}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 14px}.tools .btn{flex:1 1 180px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);font-weight:600;margin:4px 0 12px}
+.legend i{display:inline-block;width:20px;height:20px;border-radius:6px;background:var(--c);color:#fff;font-size:11px;font-weight:800;line-height:20px;text-align:center;font-style:normal;margin-right:5px;vertical-align:-5px}
+table.grid{border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+.grid th,.grid td{padding:0;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+.grid thead th{font-weight:700;color:var(--mute);padding:10px 0;font-size:11.5px;line-height:1.25;background:light-dark(#f8fafb,#111a1e)}
+.grid .nm{position:sticky;left:0;background:var(--card);text-align:left;padding:8px 14px;min-width:120px;max-width:170px;overflow:hidden;text-overflow:ellipsis;z-index:1;border-right:1px solid var(--line);font-weight:700;font-size:13.5px}
+.grid thead .nm{background:light-dark(#f8fafb,#111a1e)}
+.grid tbody tr:hover td{background:color-mix(in srgb,var(--band) 3%,transparent)}
+.grid .off{background:color-mix(in srgb,var(--L) 9%,transparent)}
+.grid .td{box-shadow:inset 0 0 0 2px var(--band);border-radius:6px}
+.cell{width:34px;height:38px;border:0;background:transparent;font-size:11.5px;font-weight:800;color:#fff;padding:4px;position:relative}
+.cell span{display:grid;place-items:center;width:100%;height:100%;border-radius:8px}
+.cell:hover span:empty{background:var(--bg)}
+.cell.late::after{content:"";position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:var(--acc);border:2px solid var(--card)}
+.tot{min-width:36px;padding:0 6px!important;font-weight:800;color:var(--c)}
+.grid tfoot td{color:var(--mute);font-size:12px;padding:8px 0;font-weight:600;border:0}
+.hint{color:var(--mute);font-size:13px;margin:12px 0 32px}
+.bars{display:grid;gap:10px}.bars h3{font-weight:700;font-size:13.5px;color:var(--mute);letter-spacing:0}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:14px;font-weight:600}
+.bar i{grid-column:1/3;height:8px;border-radius:99px;background:color-mix(in srgb,var(--bc,var(--acc)) 13%,transparent);overflow:hidden}
+.bar i::after{content:"";display:block;height:100%;width:var(--w);background:var(--bc,var(--acc));border-radius:99px}
+.price{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center;font-size:14px;font-weight:600}
+.price input{min-height:40px;text-align:right}
+.grp{margin-bottom:16px}
+.grp h3{font-weight:700;font-size:13px;color:var(--mute);margin:0 0 8px;display:flex;justify-content:space-between;letter-spacing:0}
+.ob{grid-template-columns:40px minmax(0,1fr) 112px 38px}
+.ob .ck{width:24px;height:24px;margin:0 6px;accent-color:var(--H);grid-row:1/3}
+.ob .pr{grid-row:1/3;grid-column:3;text-align:right;min-height:40px;padding:6px 10px}
+.ob .x{grid-column:4}.ob.done b{text-decoration:line-through;color:var(--mute)}.ob small{grid-column:2}
+.ob.done{background:color-mix(in srgb,var(--H) 5%,var(--card))}
+.dayhead{display:grid;grid-template-columns:42px 1fr 42px;gap:12px;align-items:center;padding:22px 0 16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:14px}
+.sc{padding:18px;display:grid;gap:12px}.sc.inactive{opacity:.55}
+.sc .t{display:flex;justify-content:space-between;gap:10px;align-items:center}.sc h3{font-size:16.5px;font-weight:800}.sc .t span{color:var(--mute);font-size:12.5px}
+.mini{display:flex;align-items:baseline;gap:10px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--C) 9%,transparent)}
+.mini b{font-weight:800;font-size:32px;line-height:1;color:var(--C);letter-spacing:-.03em}.mini b.neg{color:var(--A)}.mini span{font-size:13.5px;font-weight:600}
+.set{margin:22px 0 32px;padding:20px;display:grid;gap:16px}
+.days{display:flex;gap:7px;flex-wrap:wrap}
+.days label{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:12px;padding:0 13px;min-height:42px;color:var(--ink);font-size:14px}
+.days label:has(input:checked){border-color:var(--band);background:color-mix(in srgb,var(--band) 7%,transparent)}
+.days input{width:17px;height:17px;accent-color:var(--band)}
+.prow{display:grid;grid-template-columns:minmax(0,1.4fr) 92px minmax(0,1.2fr) 38px;gap:7px;align-items:center}
+.prow input,.prow select{min-height:40px;padding:6px 9px;font-size:14px}
+
+/* sheet & toast */
+.sheet{position:fixed;inset:0;background:rgb(8 20 26/.5);backdrop-filter:blur(3px);display:grid;align-items:end;justify-items:center;z-index:20}
+.pane{background:var(--card);width:min(540px,100%);max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:24px 22px calc(22px + env(safe-area-inset-bottom));display:grid;gap:14px;animation:up .24s cubic-bezier(.2,.8,.2,1);box-shadow:0 -10px 40px rgb(0 0 0/.18)}
+.pane::before{content:"";width:40px;height:4px;border-radius:99px;background:var(--line);justify-self:center;margin:-10px 0 2px}
+@media(min-width:600px){.sheet{align-items:center}.pane{border-radius:24px}.pane::before{display:none}}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+.pane h2{font-size:21px;font-weight:800}
+.chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.chip{height:50px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--c) 35%,var(--line));background:transparent;color:var(--c);font-weight:800;font-size:14px;display:grid;place-items:center;line-height:1.1}
+.chip small{display:block;font-weight:600;font-size:10px}
+.chip[aria-pressed=true]{background:var(--c);color:#fff;border-color:var(--c)}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0f1a1f;color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;font-weight:600;z-index:30;max-width:90vw;box-shadow:0 12px 30px rgb(0 0 0/.25);animation:up .2s ease-out}
+@media(min-width:760px){.toast{bottom:28px}}
+@media(min-width:1024px){.toast{left:calc(50% + 132px)}}
+/* tambahan versi mandiri */
+.side-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.side-foot .btn{min-height:38px;padding:0 12px;font-size:13px;background:rgb(255 255 255/.1);border-color:rgb(255 255 255/.18);color:#fff}
+.side-foot .btn:hover{background:rgb(255 255 255/.18)}
+@media(min-width:1024px){.side-foot{margin-top:auto;flex-direction:column;align-items:stretch;padding:0 4px}}
+@media(max-width:1023px){.side-foot .lbl{display:none}}
+.demo-bar{background:linear-gradient(90deg,#fff3e0,#ffe7dc);color:#8a3a14;font-size:13px;font-weight:600;text-align:center;padding:8px 14px}
+:root[data-theme=dark] .demo-bar{background:#3a2015;color:#ffc9b0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .demo-bar{background:#3a2015;color:#ffc9b0}}
+.login{min-height:calc(100vh - 140px);display:grid;place-items:center;padding:24px 0}
+.login .card{width:min(440px,100%);padding:30px 26px;display:grid;gap:16px}
+.login .logo{display:flex;align-items:center;gap:12px}
+.login h1{font-size:26px;font-weight:800}
+.gbtn{min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:var(--sh)}
+.gbtn:hover{border-color:color-mix(in srgb,var(--band) 40%,var(--line))}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:12.5px;font-weight:600}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.linkbtn{background:none;border:0;color:var(--band);font-weight:700;padding:6px 0;font-size:14px}
+.err{color:var(--A);font-size:13.5px;font-weight:600;margin:0;min-height:1em}
+.feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+.feat div{border-radius:12px;padding:10px;background:var(--bg);font-size:12px;font-weight:600;color:var(--mute);text-align:center}
+.feat b{display:block;font-size:18px;color:var(--band)}
+.cam{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:1;width:min(360px,100%);justify-self:center}
+.cam video,.cam img{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam img{transform:none}
+.cam .ring{position:absolute;inset:12%;border:3px dashed rgb(255 255 255/.55);border-radius:50%}
+.step{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:600;padding:10px 12px;border-radius:12px;background:var(--bg)}
+.step i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-style:normal;font-size:12px;flex:none}
+.step.ok i{background:var(--H);color:#fff}.step.bad i{background:var(--A);color:#fff}.step.run i{background:var(--S);color:#fff}
+.chipgeo{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:rgb(255 255 255/.85)}
+.week{list-style:none;margin:0;padding:6px;display:grid;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh)}
+.week li{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;font-size:14px}
+.week li.now{background:color-mix(in srgb,var(--band) 8%,transparent)}
+.week li b{font-weight:700}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px}
+table.sched{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
+.sched th,.sched td{border-bottom:1px solid var(--line);padding:6px;text-align:center;white-space:nowrap}
+.sched thead th{font-size:12px;color:var(--mute);font-weight:700;background:light-dark(#f8fafb,#111a1e);padding:10px 6px}
+.sched .nm{position:sticky;left:0;background:var(--card);text-align:left;font-weight:700;min-width:130px;z-index:1;border-right:1px solid var(--line)}
+.sched thead .nm{background:light-dark(#f8fafb,#111a1e)}
+.sched .today{background:color-mix(in srgb,var(--band) 6%,transparent)}
+.sched select{min-height:38px;padding:4px 6px;font-size:13px;font-weight:700;min-width:96px;border-radius:10px;background:color-mix(in srgb,var(--c,var(--line)) 14%,var(--card));border-color:color-mix(in srgb,var(--c,var(--line)) 40%,var(--line));color:var(--ink)}
+.shrow{display:grid;grid-template-columns:minmax(0,1.3fr) 104px 104px 44px 38px;gap:7px;align-items:center}
+.shrow input{min-height:40px;padding:6px 9px;font-size:14px}
+.shrow input[type=color]{padding:3px;min-height:40px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;color:var(--ink);font-size:14.5px;font-weight:600}
+.toggle small{display:block;color:var(--mute);font-weight:500;font-size:12.5px}
+.toggle input{appearance:none;width:46px;height:28px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background .2s;border:0;padding:0}
+.toggle input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:transform .2s}
+.toggle input:checked{background:var(--band)}.toggle input:checked::after{transform:translateX(18px)}
+.photo{width:100%;max-width:220px;border-radius:14px;display:block}
+.detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.detail>div{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute);font-weight:600}
+.detail b{display:block;color:var(--ink);font-size:16px}
+.thumb{width:34px;height:34px;border-radius:10px;object-fit:cover;flex:none}
+@media(min-width:1024px){body.noside{padding-left:0}body.noside .top{position:sticky;inset:auto;width:auto}body.noside .top .wrap{flex-direction:row;height:auto;min-height:62px;padding:0 max(4vw,16px)}body.noside main.wrap{margin:0 auto}}
+</style>
+</head>
+<body>
+<div class="demo-bar" id="demoBar" hidden>Mode demo: data hanya tersimpan di perangkat ini. <button class="linkbtn" id="demoReset" style="color:inherit;text-decoration:underline;padding:0 4px">Hapus data demo</button></div>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="18" fill="#ff6a3d"/><path d="M1 22c4-3 7-3 11 0s7 3 11 0 7-3 11 0v4a18 18 0 0 1-33 0z" fill="#fff"/><path d="M12 9h12v6a6 6 0 0 1-12 0z" fill="#fff"/><path d="M24 10h2a2.5 2.5 0 0 1 0 5h-2" stroke="#fff" stroke-width="2" fill="none"/></svg>
+      <div><b class="kedai">Tepi Pangandaran</b><small id="whoami">Absensi &amp; operasional</small></div>
+    </div>
+    <nav class="menu" id="menu" aria-label="Menu"></nav>
+    <div class="side-foot" id="sideFoot" hidden>
+      <button class="btn" id="installBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span class="lbl">Pasang aplikasi</span></button>
+      <button class="btn" id="logoutBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/></svg><span class="lbl">Keluar</span></button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+<p class="warn" id="warn" hidden></p>
+
+<section id="v-load" class="card gate"><h1>Memuat…</h1><p class="sub">Menyiapkan aplikasi kedai.</p></section>
+
+<section id="v-login" hidden>
+  <div class="login"><div class="card">
+    <div class="logo"><svg width="48" height="48" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="18" fill="#ff6a3d"/><path d="M1 22c4-3 7-3 11 0s7 3 11 0 7-3 11 0v4a18 18 0 0 1-33 0z" fill="#fff"/><path d="M12 9h12v6a6 6 0 0 1-12 0z" fill="#fff"/><path d="M24 10h2a2.5 2.5 0 0 1 0 5h-2" stroke="#fff" stroke-width="2" fill="none"/></svg><div><h1 class="kedai">Tepi Pangandaran</h1><p class="sub" style="margin:0">Absensi, cuti &amp; waste barista</p></div></div>
+    <div id="realLogin">
+      <div style="display:grid;gap:14px">
+        <button class="gbtn" id="gLogin"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Masuk dengan Google</button>
+        <div class="or" id="orLine">atau pakai email</div>
+        <p class="sub" style="margin:0">Pakai akun yang sama dengan aplikasi Staf Tepi. Belum punya? Tekan Daftar.</p>
+        <label id="lNameWrap" hidden>Nama<input id="lName" autocomplete="name" placeholder="mis. Rina"></label>
+        <label>Email<input id="lEmail" type="email" autocomplete="email" inputmode="email" placeholder="nama@gmail.com"></label>
+        <label>Kata sandi<input id="lPass" type="password" autocomplete="current-password" placeholder="minimal 6 karakter"></label>
+        <p class="err" id="lErr"></p>
+        <button class="btn pri" id="lGo" style="min-height:50px">Masuk</button>
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><button class="linkbtn" id="lToggle">Belum punya akun? Daftar</button><button class="linkbtn" id="lReset">Lupa kata sandi?</button></div>
+      </div>
+    </div>
+    <div id="demoLogin" hidden style="display:grid;gap:12px">
+      <p class="sub" style="margin:0">Mode demo aktif. Pilih peran untuk mencoba aplikasinya:</p>
+      <button class="btn pri" id="dHead" style="min-height:50px">Coba sebagai head bar</button>
+      <div class="two"><input id="dName" placeholder="Nama barista" value="Rina"><button class="btn" id="dBar">Coba sebagai barista</button></div>
+    </div>
+    <div class="feat"><div><b>GPS</b>Absen di kedai</div><div><b>Selfie</b>Anti titip absen</div><div><b>Shift</b>Jadwal &amp; telat</div></div>
+  </div></div>
+</section>
+
+<section id="v-reg" class="card gate" hidden>
+  <h1>Halo, selamat bergabung</h1>
+  <p class="sub">Daftarkan nama yang dipakai di kedai. Setelah head bar menyetujui, kamu bisa absen, mengajukan cuti dan mencatat waste.</p>
+  <label>Nama di kedai<input id="regName" autocomplete="name" placeholder="mis. Rina"></label>
+  <button class="btn pri" id="regOk">Daftar sebagai barista</button>
+  <p class="err" id="regMsg"></p>
+</section>
+
+<section id="v-wait" class="card gate" hidden>
+  <h1>Menunggu persetujuan</h1>
+  <p class="sub">Pendaftaranmu sudah terkirim. Head bar perlu menyetujui akunmu di tab Tim. Halaman ini akan terbuka otomatis setelah disetujui.</p>
+  <button class="btn" onclick="location.reload()">Cek lagi</button>
+</section>
+
+<section id="v-off" class="card gate" hidden>
+  <h1>Akun nonaktif</h1>
+  <p class="sub">Akunmu sedang dinonaktifkan oleh head bar. Hubungi head bar kalau ini keliru.</p>
+</section>
+
+<!-- ============ BARISTA ============ -->
+<section id="v-babsen" hidden>
+  <div class="hello"><div><p class="sub" id="greet" style="margin:0 0 4px"></p><h1 class="big">Absensi hari ini</h1></div></div>
+  <div class="cols">
+    <div class="clock" id="clock"></div>
+    <div>
+      <div class="sum" id="bSum"></div>
+      <div class="sec"><h2>Jadwal minggu ini</h2></div>
+      <ul class="week" id="bWeek"></ul>
+      <div class="sec"><h2>Riwayat bulan ini</h2></div>
+      <ul class="hist" id="bHist"></ul>
+      <p class="sub" style="margin:16px 0 32px">Terdaftar sebagai <b id="bName"></b> · <button class="btn ghost" id="bRename" style="min-height:34px;padding:0 10px">Ubah nama</button></p>
+    </div>
+  </div>
+</section>
+
+<section id="v-bcuti" hidden>
+  <div class="hello"><div><h1 class="big">Cuti &amp; izin</h1><p class="sub">Ajukan dari sini, head bar yang menyetujui.</p></div></div>
+  <div class="cols">
+    <div style="display:grid;gap:12px">
+      <div class="jatah" id="cJatah"></div>
+      <p class="calc" id="cCalc"></p>
+      <div class="card form">
+        <h2>Ajukan cuti / izin / sakit</h2>
+        <div class="pills" id="cType" role="group" aria-label="Jenis"></div>
+        <div class="two"><label>Dari<input type="date" id="cA"></label><label>Sampai<input type="date" id="cB"></label></div>
+        <label>Alasan<input id="cN" placeholder="mis. acara keluarga di Ciamis"></label>
+        <p class="calc" id="cInfo"></p>
+        <button class="btn pri" id="cSend">Kirim ke head bar</button>
+      </div>
+    </div>
+    <div><div class="sec" style="margin-top:0"><h2>Pengajuanku</h2></div><ul class="items" id="cList"></ul></div>
+  </div>
+</section>
+
+<section id="v-bwaste" hidden>
+  <div class="hello"><div><h1 class="big">Catatan waste</h1><p class="sub">Kalibrasi, icing, salah buat: catat semuanya supaya bisa ditekan.</p></div></div>
+  <div class="cols">
+    <div class="card form">
+      <h2>Catat waste</h2>
+      <div><span class="calc">Cepat</span><div class="pills" id="wPre"></div></div>
+      <label>Item<input id="wItem" list="dlItems" placeholder="mis. Shot espresso, ice cream, susu" autocomplete="off"></label>
+      <div class="two"><label>Jumlah<input id="wQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="wUnit"></select></label></div>
+      <div><span class="calc">Alasan</span><div class="pills" id="wReason" role="group" aria-label="Alasan"></div></div>
+      <label>Catatan<input id="wNote" placeholder="opsional, mis. grind terlalu halus"></label>
+      <button class="btn pri" id="wAdd">Simpan waste</button>
+    </div>
+    <div><div class="sec" style="margin-top:0"><h2>Waste-ku hari ini</h2><b class="num" id="wMyN"></b></div><ul class="items" id="wMine"></ul></div>
+  </div>
+</section>
+
+<!-- ============ HEAD BAR ============ -->
+<section id="v-hdash" hidden>
+  <div class="hello"><div><h1 class="big">Dashboard head bar</h1><p class="sub" id="hToday"></p></div></div>
+  <div class="kpis" id="hKpi"></div>
+  <div class="dash" style="margin-top:18px">
+    <div class="card panel2 wide" id="hReq"></div>
+    <div class="card panel2" id="hTeam"></div>
+    <div class="card panel2" id="hWaste"></div>
+  </div>
+</section>
+
+<section id="v-habsen" hidden>
+  <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Rekap absen</p><h1 class="big" id="rTitle"></h1></div><button class="nav" id="rPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="rNext" aria-label="Bulan berikutnya">›</button></div>
+  <div class="tools"><button class="btn" id="copyTsv">Salin ke spreadsheet</button><button class="btn pri" id="dlCsv">Unduh CSV</button></div>
+  <div class="legend" id="legend"></div>
+  <div class="card scroll"><table class="grid" id="grid"></table></div>
+  <p class="hint">Titik jingga = telat masuk. Ketuk kotak untuk melihat selfie, lokasi, jam masuk/pulang atau mengoreksi.</p>
+</section>
+
+<section id="v-hjadwal" hidden>
+  <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Jadwal shift</p><h1 class="big" id="jTitle"></h1></div><button class="nav" id="jPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="jNext" aria-label="Minggu berikutnya">›</button></div>
+  <div class="tools"><button class="btn" id="jCopy">Salin dari minggu lalu</button><button class="btn" id="jShare">Salin jadwal (WhatsApp)</button></div>
+  <div class="legend" id="jLegend"></div>
+  <div class="card scroll"><table class="sched" id="sched"></table></div>
+  <p class="hint">Telat dihitung dari jam mulai shift. Jenis shift dan jamnya diatur di tab Tim.</p>
+</section>
+
+<section id="v-hwaste" hidden>
+  <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Waste semua barista</p><h1 class="big" id="hwTitle"></h1></div><button class="nav" id="hwPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="hwNext" aria-label="Bulan berikutnya">›</button></div>
+  <div class="kpis" id="hwKpi" style="margin-bottom:18px"></div>
+  <div class="dash">
+    <div class="card panel2" id="hwBars"></div>
+    <div class="card panel2"><h2>Harga per satuan <small>untuk hitung rugi</small></h2><p class="calc">Barista tidak perlu tahu harga. Isi di sini, total rugi dihitung otomatis, termasuk catatan lama.</p><div id="hwPrice" style="display:grid;gap:6px"></div></div>
+    <div class="card panel2 wide"><h2>Semua catatan waste</h2><div id="hwAll"></div></div>
+  </div>
+</section>
+
+<section id="v-hbelanja" hidden>
+  <div class="dayhead"><button class="nav" id="oDPrev" aria-label="Hari sebelumnya">‹</button><div><p class="sub" style="margin:0" id="oRel"></p><h1 class="big" id="oTitle"></h1></div><button class="nav" id="oDNext" aria-label="Hari berikutnya">›</button></div>
+  <div class="cols">
+    <div class="card form">
+      <h2>Tambah belanjaan</h2>
+      <label>Barang<input id="oItem" list="dlItems" placeholder="mis. Susu UHT, gula aren, es batu" autocomplete="off"></label>
+      <div class="two"><label>Jumlah<input id="oQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="oUnit"></select></label></div>
+      <div class="two"><label>Beli di<input id="oWhere" list="dlWhere" placeholder="mis. Pasar, Indogrosir"></label><label>Harga total (Rp)<input id="oPrice" type="number" min="0" inputmode="numeric" placeholder="0"></label></div>
+      <button class="btn pri" id="oAdd">Tambah ke daftar</button>
+      <div class="tools" style="margin:0"><button class="btn" id="oCopy">Salin daftar (WhatsApp)</button><button class="btn" id="oPrev">Ambil yang belum dibeli kemarin</button></div>
+      <label>Tanggal lain<input type="date" id="oPick"></label>
+    </div>
+    <div><div class="kpis" id="oKpi" style="margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div><div id="oList"></div><div class="card panel2" id="oMonth"></div></div>
+  </div>
+</section>
+
+<section id="v-htim" hidden>
+  <div class="hello"><div><h1 class="big">Tim &amp; pengaturan</h1><p class="sub">Jatah cuti: 1 hari tiap genap 1 bulan kerja, menumpuk sampai dipakai.</p></div><button class="btn" id="inviteHelp">Cara mengajak barista</button></div>
+  <div class="card panel2" id="tPending" hidden style="margin-bottom:14px"></div>
+  <div class="cards" id="tList"></div>
+  <div class="dash" style="margin-top:22px">
+    <div class="card set" style="margin:0">
+      <h2 style="font-size:18px">Absen GPS &amp; selfie</h2>
+      <label class="toggle"><span>Wajib di lokasi kedai<small>Absen ditolak kalau barista di luar radius</small></span><input type="checkbox" id="cfgGeoOn"></label>
+      <div class="two"><label>Radius (meter)<input type="number" min="20" max="2000" id="cfgRad" inputmode="numeric"></label><label>Lokasi kedai<input id="cfgLoc" readonly placeholder="belum diatur"></label></div>
+      <button class="btn" id="cfgHere">Pakai lokasi saya sekarang sebagai lokasi kedai</button>
+      <label class="toggle"><span>Wajib selfie saat absen<small>Foto kecil tersimpan bersama jam masuk/pulang</small></span><input type="checkbox" id="cfgPicOn"></label>
+    </div>
+    <div class="card set" style="margin:0">
+      <h2 style="font-size:18px">Jenis shift</h2>
+      <div id="cfgShifts" style="display:grid;gap:7px"></div>
+      <button class="btn" id="shAdd">+ Tambah shift</button>
+      <div class="two"><label>Jam masuk tanpa jadwal<input type="time" id="cfgJam"></label><label>Toleransi telat (menit)<input type="number" min="0" max="120" id="cfgTol" inputmode="numeric"></label></div>
+    </div>
+    <div class="card set" style="margin:0">
+      <h2 style="font-size:18px">Hari tutup rutin</h2>
+      <p class="calc">Dilewati saat menghitung hari cuti.</p>
+      <div class="days" id="cfgOff"></div>
+    </div>
+    <div class="card set" style="margin:0">
+      <h2 style="font-size:18px">Tombol waste cepat</h2>
+      <div id="cfgPre" style="display:grid;gap:6px"></div>
+      <button class="btn" id="preAdd">+ Tambah tombol</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="sheet" id="sheet" hidden><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<datalist id="dlItems"></datalist><datalist id="dlWhere"></datalist>
+<script src="../config.js"></script>
+<script src="../supabase.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

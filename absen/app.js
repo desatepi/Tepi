@@ -1,0 +1,604 @@
+import { NAMA_KEDAI } from "./config.js";
+import { createBackend } from "./data.js";
+
+/* ================= utilitas ================= */
+const $ = (s) => document.querySelector(s);
+const ST = [["H", "Hadir"], ["I", "Izin"], ["S", "Sakit"], ["C", "Cuti"], ["L", "Libur"], ["A", "Alpa"]];
+const SL = Object.fromEntries(ST);
+const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const BLN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const UNITS = ["shot", "cup", "porsi", "scoop", "pcs", "gr", "kg", "ml", "liter", "botol", "pack", "sachet"];
+const REASONS = ["Kalibrasi", "Icing / tester", "Salah buat", "Tumpah / jatuh", "Kadaluarsa", "Basi / rusak", "Sisa tak terjual", "Lainnya"];
+const DEF_CFG = {
+  off: [], jam: "08:00", tol: 5, geoOn: false, loc: null, rad: 100, picOn: false,
+  shifts: [{ id: "pagi", name: "Pagi", start: "07:00", end: "15:00", color: "#16a05a" }, { id: "siang", name: "Siang", start: "14:00", end: "22:00", color: "#2f6bed" }],
+  presets: [{ name: "Shot espresso", unit: "shot", reason: "Kalibrasi" }, { name: "Ice cream", unit: "scoop", reason: "Icing / tester" }],
+  price: {}
+};
+const pad = (n) => String(n).padStart(2, "0");
+const fmt = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const prs = (s) => { const [a, b, c] = s.split("-").map(Number); return new Date(a, b - 1, c); };
+const addD = (s, n) => { const d = prs(s); d.setDate(d.getDate() + n); return fmt(d); };
+const nice = (s) => { const d = prs(s); return d.getDate() + " " + BLN[d.getMonth()].slice(0, 3) + " " + d.getFullYear(); };
+const short = (s) => { const d = prs(s); return HARI[d.getDay()].slice(0, 3) + " " + d.getDate() + " " + BLN[d.getMonth()].slice(0, 3); };
+const longD = (s) => { const d = prs(s); return HARI[d.getDay()] + ", " + d.getDate() + " " + BLN[d.getMonth()] + " " + d.getFullYear(); };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const rp = (n) => "Rp " + Math.round(+n || 0).toLocaleString("id-ID");
+const qn = (n) => (+n || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+const today = () => fmt(new Date());
+const hm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const mins = (t) => { const [a, b] = String(t).split(":").map(Number); return a * 60 + (b || 0); };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const range = (a, b) => { if (a > b) [a, b] = [b, a]; const o = []; for (let d = a; d <= b && o.length < 370; d = addD(d, 1)) o.push(d); return o; };
+const monday = (s) => { const d = prs(s), w = (d.getDay() + 6) % 7; return addD(s, -w); };
+const ymOf = (s) => s.slice(0, 7);
+const prevYm = (ym) => { const [y, m] = ym.split("-").map(Number); return fmt(new Date(y, m - 2, 1)).slice(0, 7); };
+const shiftYm = (ym, n) => { const [y, m] = ym.split("-").map(Number); return fmt(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+const haversine = (a, b) => { const R = 6371000, r = (x) => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " km" : Math.round(m) + " m";
+
+/* ================= state ================= */
+let api = null, user = null, role = "load", view = "";
+let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, cfg = structuredClone(DEF_CFG);
+let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), wReason = REASONS[0], cType = "C";
+let installEvt = null;
+
+const toast = (m) => { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3200); };
+const fail = (e) => { console.error(e); toast(e?.code === "permission-denied" ? "Tidak punya izin untuk itu." : "Gagal: " + (e?.message || e?.code || e)); };
+const isOff = (d) => (cfg.off || []).includes(prs(d).getDay());
+const editing = (el) => el && el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+const nm = (id) => people[id]?.name || "Barista";
+const allTeam = () => Object.keys(people).filter((id) => people[id].role !== "pending").sort((a, b) => (people[a].t || 0) - (people[b].t || 0));
+const pendingStaff = () => Object.keys(people).filter((id) => people[id].role === "pending");
+const team = () => allTeam().filter((id) => hr[id]?.active !== false);
+const dayOf = (id, d) => attM[id + "_" + d] || attC[id + "_" + d] || null;
+const tIn = (v) => (v?.ts ? hm(v.ts) : v?.in || "");
+const tOut = (v) => (v?.outTs ? hm(v.outTs) : v?.out || "");
+const shiftById = (sid) => (cfg.shifts || []).find((s) => s.id === sid) || null;
+const shiftOf = (id, d) => { const v = sched[ymOf(d)]?.d?.[d]?.[id]; return v === "off" ? "off" : shiftById(v); };
+const startTime = (id, d) => { const s = shiftOf(id, d); return s && s !== "off" ? s.start : cfg.jam; };
+const lateMin = (v, id, d) => { if (v?.s !== "H" || !tIn(v)) return 0; const st = startTime(id, d); if (!st) return 0; const m = mins(tIn(v)) - mins(st); return m > (+cfg.tol || 0) ? m : 0; };
+const priceOf = (n) => +(cfg.price || {})[String(n).trim().toLowerCase()] || 0;
+const costOf = (i) => (+i.qty || 0) * priceOf(i.name);
+const avatar = (id, sm) => { let x = 0; for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) % 360; const w = nm(id).trim().split(/\s+/); return `<span class="av ${sm ? "sm" : ""}" style="--h:${x}" aria-hidden="true">${esc((((w[0] || "")[0] || "") + ((w[1] || "")[0] || "")).toUpperCase())}</span>`; };
+const KI = { ok: '<path d="m5 12 4 4 10-10"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>', bean: '<ellipse cx="12" cy="12" rx="6" ry="9" transform="rotate(30 12 12)"/><path d="M9 5c2 4 4 10 6 14"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>', warn: '<path d="M12 3 2 21h20zM12 10v5M12 18v.5"/>', pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' };
+const svg = (k, s = 19) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KI[k]}</svg>`;
+const kpi = (ic, c, val, lab, hot) => `<div class="kpi ${hot ? "hot" : ""}" style="--c:${c}"><i class="ki">${svg(ic)}</i><b>${val}</b><span>${lab}</span></div>`;
+
+/* ================= cuti ================= */
+function months(a, b) { const A = prs(a), B = prs(b); let m = (B.getFullYear() - A.getFullYear()) * 12 + B.getMonth() - A.getMonth(); if (B.getDate() < A.getDate()) m--; return Math.max(0, m); }
+function plusMonths(a, n) { const A = prs(a), y = A.getFullYear(), m = A.getMonth() + n, last = new Date(y, m + 1, 0).getDate(); return fmt(new Date(y, m, Math.min(A.getDate(), last))); }
+const startOf = (id) => hr[id]?.start || fmt(new Date(people[id]?.t || Date.now()));
+function cuti(id) {
+  const start = startOf(id), t = today(), earned = start <= t ? months(start, t) : 0, saldo = +hr[id]?.saldo || 0;
+  let used = 0; for (const v of Object.values(attC)) if (v.uid === id && v.s === "C" && v.date >= start) used++;
+  return { start, earned, saldo, used, sisa: saldo + earned - used, next: plusMonths(start, earned + 1) };
+}
+const workDays = (a, b) => range(a, b).filter((d) => !isOff(d));
+const reqsOf = (id) => Object.values(req).filter((r) => !id || r.uid === id).sort((a, b) => (b.t || 0) - (a.t || 0));
+const ST_TXT = { wait: "Menunggu", ok: "Disetujui", no: "Ditolak", x: "Dibatalkan" };
+function count(id, ym) {
+  const c = { H: 0, I: 0, S: 0, C: 0, L: 0, A: 0, T: 0 };
+  for (const v of Object.values(attM)) if (v.uid === id && v.ym === ym && c[v.s] !== undefined) { c[v.s]++; if (lateMin(v, id, v.date)) c.T++; }
+  return c;
+}
+
+/* ================= menu & render ================= */
+const IC = { absen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', cuti: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', waste: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>', belanja: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', tim: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6"/>', jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 13h3M13 13h3M8 17h3"/>' };
+const MENUS = { bar: [["babsen", "Absen", "absen"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
+let menuHtml = "";
+function renderMenu() {
+  const m = MENUS[role] || [], pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
+  const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg>${l}${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
+  if (html !== menuHtml) { menuHtml = html; $("#menu").innerHTML = html; }
+}
+const VIEWS = { bar: ["babsen", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim"] };
+let rq = 0;
+function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
+function doRender() {
+  const vs = VIEWS[role] || [];
+  if (vs.length && !vs.includes(view)) view = vs[0];
+  for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
+  renderMenu();
+  document.body.classList.toggle("noside", !vs.length);
+  $("#sideFoot").hidden = !user;
+  $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" ? "Barista · " + nm(user.uid) : "Absensi & operasional";
+  try {
+    ({ babsen: renderBAbsen, bcuti: renderBCuti, bwaste: renderBWaste, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim }[view] || (() => {}))();
+  } catch (e) { console.error(e); }
+  const names = new Set((cfg.presets || []).map((p) => p.name)), wh = new Set();
+  for (const i of Object.values(wst)) names.add(i.name);
+  for (const d in order) for (const i of order[d].items || []) { names.add(i.name); if (i.where) wh.add(i.where); }
+  $("#dlItems").innerHTML = [...names].sort().map((n) => `<option value="${esc(n)}">`).join("");
+  $("#dlWhere").innerHTML = [...wh].sort().map((n) => `<option value="${esc(n)}">`).join("");
+}
+addEventListener("hashchange", () => { view = location.hash.slice(1); render(); scrollTo(0, 0); });
+
+/* ================= sheet ================= */
+const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null;
+function open(html, init) { onClose?.(); onClose = null; lastFocus = document.activeElement; pane.innerHTML = html; sheet.hidden = false; init?.(); (pane.querySelector("[autofocus]") || pane.querySelector("input,select,button,textarea"))?.focus(); }
+function close() { onClose?.(); onClose = null; sheet.hidden = true; pane.innerHTML = ""; lastFocus?.focus?.(); }
+sheet.addEventListener("click", (e) => { if (e.target === sheet || e.target.closest("[data-close]")) close(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) close(); });
+async function copy(t, ok) { try { await navigator.clipboard.writeText(t); toast(ok); } catch { open(`<h2>Salin manual</h2><p class="sub">Tekan lama teks di bawah lalu pilih Salin.</p><textarea rows="10" readonly>${esc(t)}</textarea><div class="acts"><button class="btn" data-close>Tutup</button></div>`); } }
+function download(name, text, type = "text/csv") { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+
+/* ================= GPS & kamera ================= */
+function getPos() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej({ code: "nogeo", message: "HP ini tidak mendukung lokasi." });
+    navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }), (e) => rej({ code: e.code === 1 ? "denied" : "geo", message: e.code === 1 ? "Izin lokasi ditolak. Aktifkan izin lokasi untuk situs ini di pengaturan browser, lalu coba lagi." : "Lokasi belum didapat. Pastikan GPS menyala dan coba lagi di tempat terbuka." }), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+function shrink(src, size = 360) {
+  const c = document.createElement("canvas"); c.width = c.height = size; const x = c.getContext("2d");
+  const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height, s = Math.min(w, h);
+  if (src.tagName === "VIDEO") { x.translate(size, 0); x.scale(-1, 1); }
+  x.drawImage(src, (w - s) / 2, (h - s) / 2, s, s, 0, 0, size, size);
+  return c.toDataURL("image/jpeg", 0.62);
+}
+// mengembalikan dataURL selfie, atau null kalau dibatalkan
+function takeSelfie(host) {
+  return new Promise((resolve) => {
+    let stream = null, shot = null;
+    const stop = () => stream?.getTracks().forEach((t) => t.stop());
+    onClose = () => { stop(); resolve(null); };
+    const finish = (v) => { onClose = null; stop(); resolve(v); };
+    const live = async () => {
+      host.innerHTML = `<div class="cam"><video playsinline autoplay muted></video><div class="ring"></div></div><button class="btn pri" id="snap" style="min-height:52px">Ambil foto</button><p class="calc" style="text-align:center">Pastikan wajah terlihat jelas di dalam lingkaran.</p>`;
+      const v = host.querySelector("video");
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 720 } }, audio: false });
+        v.srcObject = stream; await v.play().catch(() => {});
+        host.querySelector("#snap").onclick = () => { if (!v.videoWidth) return; shot = shrink(v); preview(); };
+      } catch { fileMode(); }
+    };
+    const fileMode = () => {
+      host.innerHTML = `<p class="calc">Kamera langsung tidak bisa dibuka di browser ini. Ambil foto dengan kamera depan:</p><label class="btn pri" style="min-height:52px;display:flex;color:#fff">Buka kamera<input type="file" accept="image/*" capture="user" hidden id="fileCam"></label>`;
+      host.querySelector("#fileCam").onchange = (e) => { const f = e.target.files?.[0]; if (!f) return; const img = new Image(); img.onload = () => { shot = shrink(img); URL.revokeObjectURL(img.src); preview(); }; img.src = URL.createObjectURL(f); };
+    };
+    const preview = () => {
+      stop(); stream = null;
+      host.innerHTML = `<div class="cam"><img alt="Selfie" src="${shot}"></div><div class="two"><button class="btn" id="redo">Ulangi</button><button class="btn pri" id="useIt">Pakai foto ini</button></div>`;
+      host.querySelector("#redo").onclick = live; host.querySelector("#useIt").onclick = () => finish(shot);
+    };
+    live();
+  });
+}
+
+/* ================= BARISTA ================= */
+let stampNext = "";
+function renderBAbsen() {
+  const id = user.uid, t = today(), v = dayOf(id, t), c = $("#clock"), h = new Date().getHours(), sh = shiftOf(id, t);
+  $("#greet").textContent = (h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam") + ", " + nm(id);
+  const shTxt = sh === "off" ? "Jadwal: libur" : sh ? `Shift ${esc(sh.name)} · ${esc(sh.start)}–${esc(sh.end)}` : `Jam masuk ${esc(cfg.jam || "-")}`;
+  let b = `<div><div class="sub" style="margin:0">${longD(t)}</div><div class="time" id="tick">${hm(Date.now())}</div><div class="chipgeo" style="justify-content:center;margin-top:8px">${shTxt}${cfg.geoOn && cfg.loc ? ` · ${svg("pin", 14)} absen di kedai` : ""}</div></div>`;
+  if (v && v.s !== "H") b += `<div class="stampbox"><div class="stp" style="--c:#fff">Hari ini<b>${SL[v.s]}</b></div></div><p class="calc">${esc(v.n || "Dicatat oleh head bar.")}</p>`;
+  else if (!tIn(v)) b += `<button class="punch" id="pIn">Absen masuk</button>`;
+  else {
+    const lm = lateMin(v, id, t);
+    b += `<div class="stampbox"><div class="stp ${stampNext === "in" ? "stamp" : ""}" style="--c:${lm ? "#ffb199" : "#7ef0b0"}">Masuk<b>${esc(tIn(v))}</b></div>${tOut(v) ? `<div class="stp ${stampNext === "out" ? "stamp" : ""}" style="--c:#9fe3ee">Pulang<b>${esc(tOut(v))}</b></div>` : ""}</div>
+    <p class="calc">${lm ? `Telat ${lm} menit dari jam ${esc(startTime(id, t))}` : "Tepat waktu. Semangat!"}${v.geo?.dist != null ? ` · ${meters(v.geo.dist)} dari kedai` : ""}</p>${tOut(v) ? "" : '<button class="punch out" id="pOut">Absen pulang</button>'}`;
+  }
+  c.innerHTML = b; stampNext = "";
+  const ym = ymOf(t), k = count(id, ym);
+  $("#bSum").innerHTML = [["H", "Hadir", k.H], ["A", "Telat", k.T], ["I", "Izin/sakit", k.I + k.S], ["C", "Cuti", k.C]].map(([s, l, n]) => `<div class="tile" style="--sc:var(--${s})"><b>${n}</b><span>${l}</span></div>`).join("");
+  const mon0 = monday(t);
+  $("#bWeek").innerHTML = range(mon0, addD(mon0, 6)).map((d) => { const s = shiftOf(id, d); return `<li class="${d === t ? "now" : ""}"><b>${short(d)}</b><span>${s === "off" ? '<span class="sw" style="--c:var(--L)"></span>Libur' : s ? `<span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span>${esc(s.name)}` : '<span style="color:var(--mute)">Belum dijadwalkan</span>'}</span><span class="num">${s && s !== "off" ? esc(s.start) + "–" + esc(s.end) : ""}</span></li>`; }).join("");
+  const rows = Object.values(attM).filter((x) => x.uid === id && x.ym === ym).sort((a, b) => (b.date < a.date ? -1 : 1));
+  $("#bHist").innerHTML = rows.length ? rows.map((x) => `<li style="--sc:var(--${x.s})"><b>${short(x.date)}</b><span>${SL[x.s]}${x.n ? ` <small>· ${esc(x.n)}</small>` : ""}</span><span class="num">${tIn(x) ? esc(tIn(x)) + (tOut(x) ? "–" + esc(tOut(x)) : "") : ""}${lateMin(x, id, x.date) ? ' <span class="tag" style="--c:var(--acc)">telat</span>' : ""}</span></li>`).join("") : '<li class="empty" style="display:block">Belum ada absen bulan ini.</li>';
+  $("#bName").textContent = nm(id);
+}
+$("#clock").addEventListener("click", (e) => { if (e.target.id === "pIn") punch("in"); if (e.target.id === "pOut") punch("out"); });
+setInterval(() => { const t = $("#tick"); if (t) t.textContent = hm(Date.now()); }, 10000);
+
+async function punch(kind) {
+  const id = user.uid, t = today(), docId = id + "_" + t, needGeo = cfg.geoOn && cfg.loc, needPic = cfg.picOn;
+  open(`<h2>${kind === "in" ? "Absen masuk" : "Absen pulang"}</h2><div id="steps" style="display:grid;gap:8px"></div><div id="camHost" style="display:grid;gap:12px"></div><div class="acts"><button class="btn" data-close>Batal</button></div>`);
+  const steps = [needGeo && ["geo", "Cek lokasi di kedai"], needPic && ["pic", "Ambil selfie"], ["save", "Simpan absen"]].filter(Boolean);
+  const draw = (st) => { $("#steps").innerHTML = steps.map(([k, l]) => `<div class="step ${st[k] || ""}"><i>${st[k] === "ok" ? "✓" : st[k] === "bad" ? "!" : steps.findIndex((s) => s[0] === k) + 1}</i><span>${l}${st[k + "Msg"] ? `<br><small style="color:var(--mute);font-weight:500">${st[k + "Msg"]}</small>` : ""}</span></div>`).join(""); };
+  const st = {}; draw(st);
+  let geo = null, pic = null;
+  if (needGeo) {
+    st.geo = "run"; st.geoMsg = "Mencari sinyal GPS…"; draw(st);
+    try {
+      const p = await getPos(); if (sheet.hidden) return;
+      const dist = Math.round(haversine(p, cfg.loc)); geo = { ...p, dist };
+      if (dist - Math.min(p.acc, 60) > (+cfg.rad || 100)) {
+        st.geo = "bad"; st.geoMsg = `Kamu sekitar ${meters(dist)} dari kedai. Absen hanya bisa di kedai (radius ${cfg.rad} m).`; draw(st);
+        $("#camHost").innerHTML = '<button class="btn pri" id="retry">Coba lagi</button>'; $("#retry").onclick = () => punch(kind); return;
+      }
+      st.geo = "ok"; st.geoMsg = `${meters(dist)} dari kedai · akurasi ±${p.acc} m`; draw(st);
+    } catch (e) {
+      if (sheet.hidden) return;
+      if (api.mode === "demo") { geo = { lat: cfg.loc.lat, lng: cfg.loc.lng, acc: 10, dist: 12 }; st.geo = "ok"; st.geoMsg = "12 m dari kedai · lokasi disimulasikan (mode demo)"; draw(st); }
+      else { st.geo = "bad"; st.geoMsg = esc(e.message); draw(st);
+      $("#camHost").innerHTML = '<button class="btn pri" id="retry">Coba lagi</button>'; $("#retry").onclick = () => punch(kind); return; }
+    }
+  }
+  if (needPic) {
+    st.pic = "run"; draw(st);
+    pic = await takeSelfie($("#camHost"));
+    if (!pic) return;
+    st.pic = "ok"; draw(st); $("#camHost").innerHTML = "";
+  }
+  st.save = "run"; draw(st);
+  try {
+    await api.punch(kind, geo, pic);
+    stampNext = kind; close(); toast(kind === "in" ? "Absen masuk tercatat " + hm(Date.now()) : "Absen pulang tercatat. Terima kasih!"); render();
+  } catch (e) { st.save = "bad"; st.saveMsg = esc(e.message || e.code); draw(st); }
+}
+$("#bRename").onclick = () => open(`<h2>Ubah nama</h2><label>Nama<input id="rnN" value="${esc(nm(user.uid))}" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="rnOk">Simpan</button></div>`, () => {
+  $("#rnOk").onclick = () => { const n = $("#rnN").value.trim(); if (!n) return; api.set("people/" + user.uid, { name: n }, true).catch(fail); close(); };
+});
+
+/* cuti barista */
+$("#cType").innerHTML = [["C", "Cuti"], ["I", "Izin"], ["S", "Sakit"]].map(([k, l]) => `<button data-k="${k}" aria-pressed="${k === cType}">${l}</button>`).join("");
+$("#cType").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; cType = b.dataset.k; $("#cType").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); cInfo(); };
+function cInfo() {
+  const a = $("#cA").value, b = $("#cB").value; if (!a || !b) { $("#cInfo").textContent = ""; return; }
+  const n = workDays(a, b).length, cu = cuti(user.uid);
+  $("#cInfo").textContent = n + " hari kerja." + (cType === "C" ? ` Kalau disetujui, jatah cutimu jadi ${cu.sisa - n} hari.` + (cu.sisa - n < 0 ? " Melebihi jatah, head bar yang memutuskan." : "") : "");
+}
+["cA", "cB"].forEach((i) => $("#" + i).addEventListener("change", cInfo));
+$("#cSend").onclick = async () => {
+  let a = $("#cA").value, b = $("#cB").value; if (!a || !b) { toast("Isi tanggalnya dulu"); return; } if (a > b) [a, b] = [b, a];
+  const n = $("#cN").value.trim(); if (!n && cType !== "S") { $("#cN").focus(); toast("Tulis alasannya dulu"); return; }
+  $("#cSend").disabled = true;
+  try { await api.set("req/" + newId(), { uid: user.uid, type: cType, from: a, to: b, note: n, t: api.now(), status: "wait" }); $("#cN").value = ""; toast("Pengajuan terkirim ke head bar"); } catch (e) { fail(e); }
+  $("#cSend").disabled = false;
+};
+$("#cList").onclick = (e) => { const b = e.target.closest("[data-cancel]"); if (!b) return; api.set("req/" + b.dataset.cancel, { status: "x" }, true).then(() => toast("Pengajuan dibatalkan"), fail); };
+function reqLine(r, mine) {
+  return `<li class="it req"><div class="who">${mine ? "" : avatar(r.uid)}<div><b>${mine ? "" : esc(nm(r.uid)) + " · "}${SL[r.type]} · ${r.from === r.to ? nice(r.from) : nice(r.from) + " – " + nice(r.to)}</b><br><small>${workDays(r.from, r.to).length} hari kerja${r.note ? " · " + esc(r.note) : ""}${r.hnote ? " · head bar: " + esc(r.hnote) : ""}</small></div></div><span class="tag st-${r.status}">${ST_TXT[r.status] || r.status}</span>${mine && r.status === "wait" ? `<div class="acts"><button class="btn ghost" data-cancel="${esc(r.id)}" style="min-height:36px">Batalkan</button></div>` : ""}</li>`;
+}
+function renderBCuti() {
+  const cu = cuti(user.uid);
+  $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span>hari jatah cuti tersedia</span>`;
+  $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + saldo awal ${cu.saldo}` : ""} − terpakai ${cu.used}. Tambah 1 hari pada ${nice(cu.next)}.`;
+  if (!$("#cA").value) $("#cA").value = $("#cB").value = addD(today(), 1);
+  cInfo();
+  const rs = reqsOf(user.uid); $("#cList").innerHTML = rs.length ? rs.map((r) => reqLine(r, true)).join("") : '<li class="empty">Belum ada pengajuan.</li>';
+}
+
+/* waste barista */
+$("#wUnit").innerHTML = $("#oUnit").innerHTML = UNITS.map((u) => `<option>${u}</option>`).join("");
+$("#wReason").innerHTML = REASONS.map((r) => `<button data-r="${r}" aria-pressed="${r === wReason}">${r}</button>`).join("");
+const pickReason = (r) => { wReason = r; $("#wReason").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.r === r)); };
+$("#wReason").onclick = (e) => { const b = e.target.closest("button"); if (b) pickReason(b.dataset.r); };
+$("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; if (UNITS.includes(p.unit)) $("#wUnit").value = p.unit; pickReason(REASONS.includes(p.reason) ? p.reason : "Lainnya"); $("#wQty").focus(); $("#wQty").select(); };
+$("#wAdd").onclick = async () => {
+  const name = $("#wItem").value.trim(); if (!name) { $("#wItem").focus(); toast("Isi nama item dulu"); return; }
+  const t = today();
+  try {
+    await api.set("wst/" + newId(), { uid: user.uid, date: t, ym: ymOf(t), y: t.slice(0, 4), name, qty: +$("#wQty").value || 0, unit: $("#wUnit").value, reason: wReason, note: $("#wNote").value.trim(), t: api.now() });
+    $("#wItem").value = ""; $("#wNote").value = ""; $("#wQty").value = 1; toast("Waste dicatat");
+  } catch (e) { fail(e); }
+};
+$("#wMine").onclick = (e) => { const b = e.target.closest("[data-del]"); if (b) api.del("wst/" + b.dataset.del).catch(fail); };
+function renderBWaste() {
+  $("#wPre").innerHTML = (cfg.presets || []).map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join("") || '<span class="calc">Belum ada.</span>';
+  const it = Object.values(wst).filter((i) => i.uid === user.uid && i.date === today()).sort((a, b) => (b.t || 0) - (a.t || 0));
+  $("#wMyN").textContent = it.length ? it.length + " catatan" : "";
+  $("#wMine").innerHTML = it.length ? it.map((i) => `<li class="it"><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><small>${esc(i.reason)}${i.note ? " · " + esc(i.note) : ""}${i.t ? " · " + hm(i.t) : ""}</small><span></span><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("") : '<li class="empty">Belum ada waste hari ini.</li>';
+}
+
+/* ================= HEAD BAR ================= */
+const wasteOn = (pre) => Object.values(wst).filter((i) => i.date?.startsWith(pre)).sort((a, b) => (b.t || 0) - (a.t || 0));
+function renderHDash() {
+  const t = today(), tm = team(); $("#hToday").textContent = longD(t) + (isOff(t) ? " · kedai tutup" : "");
+  let hadir = 0, belum = 0, absen = 0, telat = 0;
+  for (const id of tm) { const v = dayOf(id, t); if (!v) { if (shiftOf(id, t) !== "off") belum++; } else if (v.s === "H") { hadir++; if (lateMin(v, id, t)) telat++; } else absen++; }
+  const pend = reqsOf().filter((r) => r.status === "wait"), wt = wasteOn(t);
+  $("#hKpi").innerHTML = kpi("ok", "var(--H)", hadir + "/" + tm.length, "Sudah absen masuk" + (telat ? ` · ${telat} telat` : "")) + kpi("clock", "var(--S)", belum, "Belum absen (terjadwal)") + kpi("cal", "var(--C)", absen, "Cuti / izin / sakit / libur") + kpi("bell", "var(--acc)", pend.length, "Pengajuan menunggu", pend.length) + kpi("trash", "var(--A)", rp(wt.reduce((a, i) => a + costOf(i), 0)), "Waste hari ini · " + wt.length + " catatan");
+  if (!allTeam().length) { $("#hReq").innerHTML = inviteHtml(); $("#hTeam").hidden = $("#hWaste").hidden = true; return; }
+  $("#hTeam").hidden = $("#hWaste").hidden = false;
+  const np = pendingStaff().length;
+  $("#hReq").innerHTML = (np ? `<p class="warn" style="margin:0">${np} staf baru menunggu persetujuan. <a href="#htim">Buka tab Tim</a></p>` : "") + `<h2>Perlu persetujuan <small>${pend.length ? pend.length + " pengajuan" : "semua beres"}</small></h2>` + (pend.length ? `<ul class="items" style="margin:0">${pend.map((r) => { const cu = cuti(r.uid), n = workDays(r.from, r.to).length;
+    return `<li class="it req"><div class="who">${avatar(r.uid)}<div><b>${esc(nm(r.uid))} · ${SL[r.type]} ${n} hari</b><br><small>${r.from === r.to ? longD(r.from) : nice(r.from) + " – " + nice(r.to)}${r.note ? " · " + esc(r.note) : ""}${r.type === "C" ? ` · jatah ${cu.sisa} → ${cu.sisa - n}` : ""}</small></div></div><span class="tag st-wait">Menunggu</span><div class="acts"><button class="btn danger" data-no="${esc(r.id)}">Tolak</button><button class="btn pri" data-ok="${esc(r.id)}">Setujui</button></div></li>`; }).join("")}</ul>` : '<p class="calc">Tidak ada pengajuan cuti, izin atau sakit yang menunggu.</p>');
+  $("#hTeam").innerHTML = `<h2>Absen hari ini <small>ketuk untuk detail</small></h2><ul class="team">${tm.map((id) => { const v = dayOf(id, t), s = shiftOf(id, t), lm = lateMin(v, id, t);
+    const sub = v ? SL[v.s] + (v.n ? " · " + esc(v.n) : "") : s === "off" ? "Jadwal libur" : "Belum absen";
+    return `<li data-cell="${esc(id)}|${t}" style="cursor:pointer"><div class="who">${avatar(id)}<div><b>${esc(nm(id))}</b><br><small>${s && s !== "off" ? esc(s.name) + " " + esc(s.start) + " · " : ""}${sub}${v?.geo?.dist != null ? " · " + meters(v.geo.dist) : ""}</small></div></div><span class="num">${tIn(v) ? esc(tIn(v)) + (tOut(v) ? " – " + esc(tOut(v)) : "") : ""} ${lm ? `<span class="tag" style="--c:var(--acc)">telat ${lm}m</span>` : v && v.s !== "H" ? `<span class="tag" style="--c:var(--${v.s})">${SL[v.s]}</span>` : v ? "" : '<span class="tag" style="--c:var(--L)">—</span>'}</span></li>`; }).join("")}</ul>`;
+  $("#hWaste").innerHTML = `<h2>Waste hari ini <small><a href="#hwaste">lihat bulan ini</a></small></h2>` + (wt.length ? `<ul class="team">${wt.map((i) => `<li><div class="who">${avatar(i.uid, 1)}<div><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><br><small>${esc(i.reason)} · ${esc(nm(i.uid))}${i.note ? " · " + esc(i.note) : ""}</small></div></div><span class="num">${costOf(i) ? rp(costOf(i)) : "<small>harga?</small>"}</span></li>`).join("")}</ul>` : '<p class="calc">Belum ada waste hari ini.</p>');
+}
+$("#hReq").addEventListener("click", (e) => { const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]"); if (ok) decide(ok.dataset.ok, "ok"); if (no) decide(no.dataset.no, "no"); });
+$("#hTeam").addEventListener("click", (e) => { const r = e.target.closest("[data-cell]"); if (r) openCell(...r.dataset.cell.split("|").reverse()); });
+function decide(rid, st) {
+  const r = req[rid]; if (!r) return;
+  if (st === "no") {
+    open(`<h2>Tolak pengajuan ${esc(nm(r.uid))}?</h2><label>Alasan (dilihat barista)<input id="noN" placeholder="mis. jadwal sudah penuh" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="noOk">Tolak</button></div>`, () => {
+      $("#noOk").onclick = () => { api.decide(rid, "no", $("#noN").value.trim()).then(() => toast("Pengajuan ditolak"), fail); close(); };
+    }); return;
+  }
+  const ds = workDays(r.from, r.to);
+  api.decide(rid, "ok").then(() => toast(`${nm(r.uid)}: ${SL[r.type]} ${ds.length} hari disetujui`), fail);
+}
+
+/* rekap absen */
+const monthDays = (ym) => { const [y, m] = ym.split("-").map(Number); return Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => ym + "-" + pad(i + 1)); };
+const monthTeam = (ds) => allTeam().filter((id) => hr[id]?.active !== false || ds.some((d) => dayOf(id, d)));
+function renderHAbsen() {
+  const [y, m] = mon.split("-").map(Number); $("#rTitle").textContent = BLN[m - 1] + " " + y;
+  $("#legend").innerHTML = ST.map(([k, l]) => `<span><i style="--c:var(--${k})">${k}</i>${l}</span>`).join("");
+  const ds = monthDays(mon), t = today(), list = monthTeam(ds);
+  if (!list.length) { $("#grid").innerHTML = '<tr><td style="padding:24px;color:var(--mute)">Belum ada barista terdaftar.</td></tr>'; return; }
+  const hd = ds.map((d) => `<th class="${isOff(d) ? "off" : ""} ${d === t ? "td" : ""}">${HARI[prs(d).getDay()][0]}<br>${+d.slice(8)}</th>`).join("");
+  const rows = list.map((id) => { const c = { H: 0, I: 0, S: 0, C: 0, L: 0, A: 0 }; const cells = ds.map((d) => { const v = dayOf(id, d); if (v && c[v.s] !== undefined) c[v.s]++;
+    return `<td class="${isOff(d) ? "off" : ""}"><button class="cell ${lateMin(v, id, d) ? "late" : ""}" data-d="${d}" data-id="${esc(id)}" aria-label="${esc(nm(id))} ${+d.slice(8)}: ${v ? SL[v.s] : "kosong"}"><span${v ? ` style="background:var(--${v.s})"` : ""}>${v ? v.s : ""}</span></button></td>`; }).join("");
+    return `<tr><th class="nm" scope="row">${esc(nm(id))}</th>${cells}${ST.map(([k]) => `<td class="tot" style="--c:var(--${k})">${c[k]}</td>`).join("")}</tr>`; }).join("");
+  const foot = ds.map((d) => { let n = 0; for (const id of list) if (dayOf(id, d)?.s === "H") n++; return `<td class="${isOff(d) ? "off" : ""}">${n || ""}</td>`; }).join("");
+  $("#grid").innerHTML = `<thead><tr><th class="nm">Nama</th>${hd}${ST.map(([k]) => `<th class="tot" style="--c:var(--${k})">${k}</th>`).join("")}</tr></thead><tbody>${rows}</tbody><tfoot><tr><td class="nm">Jumlah hadir</td>${foot}<td colspan="6"></td></tr></tfoot>`;
+}
+$("#grid").addEventListener("click", (e) => { const b = e.target.closest(".cell"); if (b) openCell(b.dataset.d, b.dataset.id); });
+$("#rPrev").onclick = () => { mon = shiftYm(mon, -1); syncSubs(); render(); };
+$("#rNext").onclick = () => { mon = shiftYm(mon, 1); syncSubs(); render(); };
+function table(sep) {
+  const ds = monthDays(mon), list = monthTeam(ds), q = (v) => sep === "," && /[",\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v).replace(/[\t\n]/g, " ");
+  const out = [["Nama", ...ds.map((d) => +d.slice(8)), ...ST.map((x) => x[1]), "Telat", "Jatah cuti saat ini"].map(q).join(sep)];
+  for (const id of list) { const c = count(id, mon); out.push([nm(id), ...ds.map((d) => { const v = dayOf(id, d); return v ? v.s + (tIn(v) ? " " + tIn(v) + (tOut(v) ? "-" + tOut(v) : "") : "") : ""; }), ...ST.map(([k]) => c[k]), c.T, cuti(id).sisa].map(q).join(sep)); }
+  return out.join("\n");
+}
+$("#copyTsv").onclick = () => copy(table("\t"), "Tersalin. Tempel di Google Sheets / Excel.");
+$("#dlCsv").onclick = () => download(`absen-${NAMA_KEDAI.toLowerCase().replace(/\s+/g, "-")}-${mon}.csv`, "﻿" + table(","));
+
+async function openCell(d, id) {
+  const v = dayOf(id, d), s = shiftOf(id, d), lm = lateMin(v, id, d);
+  open(`<h2>${esc(nm(id))}</h2><p class="sub" style="margin-top:-6px">${longD(d)}${s && s !== "off" ? ` · shift ${esc(s.name)} ${esc(s.start)}–${esc(s.end)}` : s === "off" ? " · jadwal libur" : ""}</p>
+  ${v && (v.ts || v.geo || v.pic) ? `<div class="detail"><div>Masuk<b>${esc(tIn(v)) || "-"}${lm ? ` <span class="tag" style="--c:var(--acc)">telat ${lm}m</span>` : ""}</b>${v.geo ? `<a href="https://maps.google.com/?q=${+v.geo.lat},${+v.geo.lng}" target="_blank" rel="noopener">${meters(v.geo.dist ?? 0)} dari kedai</a>` : ""}</div><div>Pulang<b>${esc(tOut(v)) || "-"}</b>${v.outGeo ? `<a href="https://maps.google.com/?q=${+v.outGeo.lat},${+v.outGeo.lng}" target="_blank" rel="noopener">${meters(v.outGeo.dist ?? 0)} dari kedai</a>` : ""}</div></div><div class="two" id="pics"></div>` : ""}
+  <div class="chips">${ST.map(([k, l]) => `<button class="chip" style="--c:var(--${k})" data-s="${k}" aria-pressed="${v?.s === k}">${k}<small>${l}</small></button>`).join("")}</div>
+  <div class="two"><label>Jam masuk<input type="time" id="eIn" value="${esc(tIn(v))}"></label><label>Jam pulang<input type="time" id="eOut" value="${esc(tOut(v))}"></label></div>
+  <label>Keterangan<input id="eN" value="${esc(v?.n || "")}" placeholder="opsional"></label>
+  <div class="acts">${v ? '<button class="btn danger" id="eClr">Kosongkan</button>' : ""}<button class="btn" data-close>Batal</button><button class="btn pri" id="eOk">Simpan koreksi</button></div>`, () => {
+    let sel = v?.s || null;
+    pane.querySelector(".chips").onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; sel = b.dataset.s; pane.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === b)); };
+    $("#eOk").onclick = () => {
+      if (!sel) { toast("Pilih status"); return; }
+      const inV = $("#eIn").value, outV = $("#eOut").value, data = { uid: id, date: d, ym: ymOf(d), y: d.slice(0, 4), s: sel, n: $("#eN").value.trim(), edited: api.now() };
+      if (inV !== tIn(v)) { data.in = inV || null; data.ts = null; }
+      if (outV !== tOut(v)) { data.out = outV || null; data.outTs = null; }
+      api.set(`att/${id}_${d}`, data, true).then(() => toast("Koreksi tersimpan"), fail); close();
+    };
+    if (v) $("#eClr").onclick = () => { api.batch([{ del: `att/${id}_${d}` }, { del: `pics/${id}_${d}_in` }, { del: `pics/${id}_${d}_out` }]).catch(fail); close(); };
+    if (v?.pic || v?.outPic) (async () => {
+      const [a, b] = await Promise.all([v.pic ? api.get(`pics/${id}_${d}_in`).catch(() => null) : null, v.outPic ? api.get(`pics/${id}_${d}_out`).catch(() => null) : null]);
+      const box = $("#pics"); if (!box) return;
+      const ok = (x) => x?.d && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.d);
+      box.innerHTML = (ok(a) ? `<figure style="margin:0"><img class="photo" alt="Selfie masuk" src="${a.d}"><figcaption class="calc">Selfie masuk</figcaption></figure>` : "") + (ok(b) ? `<figure style="margin:0"><img class="photo" alt="Selfie pulang" src="${b.d}"><figcaption class="calc">Selfie pulang</figcaption></figure>` : "");
+    })();
+  });
+}
+
+/* jadwal shift */
+const weekDays = () => range(jWeek, addD(jWeek, 6));
+function shiftOpts(cur) { return `<option value="">—</option>${(cfg.shifts || []).map((s) => `<option value="${esc(s.id)}" ${cur === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}<option value="off" ${cur === "off" ? "selected" : ""}>Libur</option>`; }
+function renderJadwal() {
+  const ds = weekDays(), t = today(), tm = team();
+  $("#jTitle").textContent = `${prs(ds[0]).getDate()} ${BLN[prs(ds[0]).getMonth()].slice(0, 3)} – ${nice(ds[6])}`;
+  $("#jLegend").innerHTML = (cfg.shifts || []).map((s) => `<span><span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span>${esc(s.name)} ${esc(s.start)}–${esc(s.end)}</span>`).join("") + '<span><span class="sw" style="--c:var(--L)"></span>Libur</span>';
+  const T = $("#sched"); if (editing(T)) return;
+  if (!tm.length) { T.innerHTML = '<tr><td style="padding:24px;color:var(--mute)">Belum ada barista aktif.</td></tr>'; return; }
+  T.innerHTML = `<thead><tr><th class="nm">Barista</th>${ds.map((d) => `<th class="${d === t ? "today" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<br>${+d.slice(8)}</th>`).join("")}</tr></thead><tbody>${tm.map((id) => `<tr><th class="nm" scope="row"><span class="who">${avatar(id, 1)}<span>${esc(nm(id))}</span></span></th>${ds.map((d) => { const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "", sh = shiftById(raw); return `<td class="${d === t ? "today" : ""}"><select data-d="${d}" data-id="${esc(id)}" style="--c:${raw === "off" ? "var(--L)" : esc(sh?.color || "transparent")}" aria-label="${esc(nm(id))} ${short(d)}">${shiftOpts(raw)}</select></td>`; }).join("")}</tr>`).join("")}</tbody>`;
+}
+$("#sched").addEventListener("change", (e) => { const s = e.target.closest("select[data-d]"); if (!s) return; const d = s.dataset.d; api.set("sched/" + ymOf(d), { d: { [d]: { [s.dataset.id]: s.value } } }, true).catch(fail); s.blur(); });
+$("#jPrev").onclick = () => { jWeek = addD(jWeek, -7); syncSubs(); render(); };
+$("#jNext").onclick = () => { jWeek = addD(jWeek, 7); syncSubs(); render(); };
+$("#jCopy").onclick = () => {
+  const ops = {}; let n = 0;
+  for (const d of weekDays()) { const p = addD(d, -7), src = sched[ymOf(p)]?.d?.[p] || {}; for (const id of team()) if (src[id]) { const ym = ymOf(d); ops[ym] = ops[ym] || { d: {} }; (ops[ym].d[d] = ops[ym].d[d] || {})[id] = src[id]; n++; } }
+  if (!n) { toast("Minggu lalu belum ada jadwal"); return; }
+  api.batch(Object.entries(ops).map(([ym, data]) => ({ set: "sched/" + ym, data, merge: true }))).then(() => toast("Jadwal minggu lalu disalin"), fail);
+};
+$("#jShare").onclick = () => {
+  let t = `*Jadwal shift ${NAMA_KEDAI}*\n${$("#jTitle").textContent}\n`;
+  for (const d of weekDays()) { t += `\n*${short(d)}*\n`; const lines = team().map((id) => { const s = shiftOf(id, d); return s ? `- ${nm(id)}: ${s === "off" ? "Libur" : `${s.name} ${s.start}–${s.end}`}` : null; }).filter(Boolean); t += (lines.join("\n") || "- belum dijadwalkan") + "\n"; }
+  copy(t, "Jadwal tersalin. Tempel di grup WhatsApp.");
+};
+
+/* waste head bar */
+const bars = (title, map, f, color) => { const e = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 6), max = e[0]?.[1] || 1; return e.length ? `<div class="bars"><h3>${title}</h3>${e.map(([k, v]) => `<div class="bar" style="--w:${Math.max(3, (v / max) * 100)}%${color ? ";--bc:" + color : ""}"><span>${esc(k)}</span><b class="num">${f(v)}</b><i></i></div>`).join("")}</div>` : ""; };
+function renderHWaste() {
+  const [y, m] = wMon.split("-").map(Number); $("#hwTitle").textContent = BLN[m - 1] + " " + y;
+  const all = wasteOn(wMon); let tot = 0; const byI = {}, byR = {}, byB = {}, names = new Set();
+  for (const i of all) { const c = costOf(i); tot += c; byI[i.name] = (byI[i.name] || 0) + c; byR[i.reason] = (byR[i.reason] || 0) + 1; byB[nm(i.uid)] = (byB[nm(i.uid)] || 0) + 1; names.add(i.name); }
+  const kal = all.filter((i) => i.reason === "Kalibrasi").reduce((a, i) => a + costOf(i), 0), noP = [...names].filter((n) => !priceOf(n));
+  $("#hwKpi").innerHTML = kpi("trash", "var(--A)", rp(tot), "Total rugi") + kpi("list", "var(--band)", all.length, "Catatan") + kpi("bean", "var(--S)", rp(kal), "Dari kalibrasi") + kpi("tag", "var(--C)", names.size, "Jenis item") + kpi("warn", "var(--acc)", noP.length, "Item belum ada harga", noP.length);
+  $("#hwBars").innerHTML = "<h2>Ringkasan</h2>" + (all.length ? bars("Rugi terbesar per item", byI, rp) + bars("Alasan", byR, (v) => v + "×", "var(--band)") + bars("Dicatat oleh", byB, (v) => v + "×", "var(--C)") : '<p class="calc">Belum ada waste bulan ini.</p>');
+  const P = $("#hwPrice"); if (!editing(P)) P.innerHTML = [...names].sort().map((n) => `<label class="price"><span style="color:var(--ink)">${esc(n)} <small style="color:var(--mute)">/ ${esc(all.find((i) => i.name === n)?.unit || "")}</small></span><input type="number" min="0" inputmode="numeric" data-p="${esc(n)}" value="${priceOf(n) || ""}" placeholder="Rp" aria-label="Harga ${esc(n)}"></label>`).join("") || '<p class="calc">Item muncul di sini setelah barista mencatat waste.</p>';
+  const byD = {}; for (const i of all) (byD[i.date] = byD[i.date] || []).push(i);
+  $("#hwAll").innerHTML = Object.keys(byD).sort().reverse().map((d) => `<div class="grp"><h3><span>${longD(d)}</span><span class="num">${rp(byD[d].reduce((a, i) => a + costOf(i), 0))}</span></h3><ul class="items" style="margin:0">${byD[d].map((i) => `<li class="it"><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><small>${esc(i.reason)} · ${esc(nm(i.uid))}${i.note ? " · " + esc(i.note) : ""}</small><span class="rp num">${costOf(i) ? rp(costOf(i)) : ""}</span><button class="x" data-wdel="${esc(i.id)}" aria-label="Hapus">×</button></li>`).join("")}</ul></div>`).join("") || '<p class="calc">Kosong.</p>';
+}
+$("#hwPrice").addEventListener("change", (e) => { const n = e.target.dataset.p; if (!n) return; cfg.price = { ...(cfg.price || {}), [n.toLowerCase()]: +e.target.value || 0 }; saveCfg(); });
+$("#hwAll").addEventListener("click", (e) => { const b = e.target.closest("[data-wdel]"); if (b) api.del("wst/" + b.dataset.wdel).then(() => toast("Dihapus"), fail); });
+$("#hwPrev").onclick = () => { wMon = shiftYm(wMon, -1); syncSubs(); render(); };
+$("#hwNext").onclick = () => { wMon = shiftYm(wMon, 1); syncSubs(); render(); };
+
+/* belanja */
+const putOrder = (d, items) => { order[d] = { ...(order[d] || {}), items }; render(); api.set("order/" + d, { y: d.slice(0, 4), ym: ymOf(d), items }).catch(fail); };
+const oItems = () => structuredClone(order[oDay]?.items || []);
+function renderHBelanja() {
+  $("#oTitle").textContent = longD(oDay); const diff = Math.round((prs(oDay) - prs(today())) / 864e5);
+  $("#oRel").textContent = "Belanja · " + (diff === 0 ? "hari ini" : diff === -1 ? "kemarin" : diff === 1 ? "besok" : diff < 0 ? -diff + " hari lalu" : diff + " hari lagi"); $("#oPick").value = oDay;
+  const items = order[oDay]?.items || [], done = items.filter((i) => i.done), tot = items.reduce((a, i) => a + (+i.price || 0), 0), totD = done.reduce((a, i) => a + (+i.price || 0), 0);
+  $("#oKpi").innerHTML = kpi("ok", "var(--H)", done.length + "/" + items.length, "Sudah dibeli") + kpi("tag", "var(--band)", rp(tot), "Perkiraan" + (totD ? " · terbeli " + rp(totD) : ""));
+  const L = $("#oList");
+  if (!editing(L)) {
+    if (!items.length) L.innerHTML = '<p class="empty">Belum ada belanjaan untuk tanggal ini.</p>';
+    else { const g = {}; for (const i of items) (g[i.where || "Lainnya"] = g[i.where || "Lainnya"] || []).push(i);
+      L.innerHTML = Object.entries(g).map(([w, arr]) => `<div class="grp"><h3><span>${esc(w)}</span><span class="num">${rp(arr.reduce((a, i) => a + (+i.price || 0), 0))}</span></h3><ul class="items" style="margin:0">${arr.map((i) => `<li class="it ob ${i.done ? "done" : ""}" data-id="${esc(i.id)}"><input type="checkbox" class="ck" ${i.done ? "checked" : ""} aria-label="Sudah dibeli ${esc(i.name)}"><b>${esc(i.name)}</b><small>${qn(i.qty)} ${esc(i.unit)}</small><input class="pr num" type="number" min="0" inputmode="numeric" value="${+i.price || ""}" placeholder="Rp" aria-label="Harga ${esc(i.name)}"><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("")}</ul></div>`).join(""); }
+  }
+  const ym = ymOf(oDay), [y, m] = ym.split("-").map(Number); let sum = 0, cnt = 0; const byW = {};
+  for (const d in order) if (d.startsWith(ym)) for (const i of order[d].items || []) if (i.done) { sum += +i.price || 0; cnt++; byW[i.where || "Lainnya"] = (byW[i.where || "Lainnya"] || 0) + (+i.price || 0); }
+  $("#oMonth").innerHTML = `<h2>Belanja ${BLN[m - 1]} ${y} <small>${cnt} barang terbeli</small></h2><div><b style="font-size:26px;font-weight:800">${rp(sum)}</b><p class="calc">Total barang yang sudah dicentang dibeli</p></div>${bars("Per tempat beli", byW, rp, "var(--band)")}`;
+}
+const goO = (d) => { oDay = d; syncSubs(); render(); };
+$("#oDPrev").onclick = () => goO(addD(oDay, -1)); $("#oDNext").onclick = () => goO(addD(oDay, 1)); $("#oPick").onchange = (e) => { if (e.target.value) goO(e.target.value); };
+$("#oAdd").onclick = () => { const name = $("#oItem").value.trim(); if (!name) { $("#oItem").focus(); toast("Isi nama barang dulu"); return; }
+  putOrder(oDay, [...oItems(), { id: newId(), name, qty: +$("#oQty").value || 0, unit: $("#oUnit").value, where: $("#oWhere").value.trim(), price: +$("#oPrice").value || 0, done: false, t: Date.now() }]); $("#oItem").value = ""; $("#oPrice").value = ""; $("#oQty").value = 1; $("#oItem").focus(); };
+$("#oItem").onchange = () => { const n = $("#oItem").value.trim().toLowerCase(); for (const d of Object.keys(order).sort().reverse()) { const f = (order[d].items || []).find((x) => x.name.toLowerCase() === n); if (f) { $("#oUnit").value = f.unit; if (!$("#oWhere").value) $("#oWhere").value = f.where || ""; break; } } };
+$("#oList").addEventListener("click", (e) => { const b = e.target.closest("[data-del]"); if (b) putOrder(oDay, oItems().filter((i) => i.id !== b.dataset.del)); });
+$("#oList").addEventListener("change", (e) => { const r = e.target.closest("[data-id]"); if (!r) return; const items = oItems(), it = items.find((i) => i.id === r.dataset.id); if (!it) return; if (e.target.classList.contains("ck")) it.done = e.target.checked; else it.price = +e.target.value || 0; e.target.blur(); putOrder(oDay, items); });
+$("#oPrev").onclick = () => { const prev = Object.keys(order).filter((d) => d < oDay).sort().pop(), src = prev ? (order[prev].items || []).filter((i) => !i.done) : []; if (!src.length) { toast("Tidak ada sisa belanjaan sebelumnya"); return; }
+  const items = oItems(), have = new Set(items.map((i) => i.name.toLowerCase())); let n = 0; for (const i of src) if (!have.has(i.name.toLowerCase())) { items.push({ ...i, id: newId(), done: false, t: Date.now() }); n++; } putOrder(oDay, items); toast(n + " barang diambil dari " + nice(prev)); };
+$("#oCopy").onclick = () => { const items = order[oDay]?.items || []; if (!items.length) { toast("Daftar masih kosong"); return; } const g = {}; for (const i of items) (g[i.where || "Lainnya"] = g[i.where || "Lainnya"] || []).push(i);
+  let t = `*Belanja ${NAMA_KEDAI}*\n${longD(oDay)}\n`; for (const w in g) t += `\n*${w}*\n` + g[w].map((i) => `${i.done ? "✓" : "-"} ${i.name} ${qn(i.qty)} ${i.unit}${i.price ? " (" + rp(i.price) + ")" : ""}`).join("\n") + "\n";
+  copy(t + `\nTotal perkiraan: ${rp(items.reduce((a, i) => a + (+i.price || 0), 0))}`, "Daftar tersalin. Tempel di WhatsApp."); };
+
+/* tim & pengaturan */
+function inviteHtml() { return `<h2>Ajak barista bergabung</h2><ol class="steps"><li>Kirim alamat aplikasi ini ke barista: <b>${esc(location.origin)}</b></li><li>Barista membuka alamat itu, tekan <b>Daftar</b>, isi nama, email dan kata sandi (staf yang sudah punya akun di aplikasi Staf cukup <b>Masuk</b>).</li><li>Namanya muncul di tab Tim sebagai <b>menunggu persetujuan</b>. Tekan <b>Setujui</b>.</li><li>Atur tanggal mulai kerja supaya jatah cutinya benar. Barista bisa memasang aplikasinya di HP lewat tombol <b>Pasang aplikasi</b>.</li></ol><button class="btn" id="copyLink">Salin alamat aplikasi</button>`; }
+document.addEventListener("click", (e) => { if (e.target.id === "copyLink") copy(location.origin, "Alamat aplikasi tersalin"); });
+$("#inviteHelp").onclick = () => open(inviteHtml() + '<div class="acts"><button class="btn pri" data-close>Mengerti</button></div>');
+function renderHTim() {
+  const ids = allTeam(), ym = ymOf(today());
+  const pend = pendingStaff();
+  $("#tPending").hidden = !pend.length;
+  $("#tPending").innerHTML = `<h2>Menunggu persetujuan <small>${pend.length} orang</small></h2><ul class="team">${pend.map((id) => `<li><div class="who">${avatar(id)}<div><b>${esc(nm(id))}</b><br><small>${esc(people[id]?.email || "")}</small></div></div><span style="display:flex;gap:6px"><button class="btn danger" data-role="${esc(id)}|remove" style="min-height:38px">Tolak</button><button class="btn pri" data-role="${esc(id)}|barista" style="min-height:38px">Setujui</button></span></li>`).join("")}</ul>`;
+  $("#tList").innerHTML = ids.length ? ids.map((id) => { const cu = cuti(id), c = count(id, ym), off = hr[id]?.active === false;
+    return `<div class="card sc ${off ? "inactive" : ""}"><div class="t"><div class="who">${avatar(id)}<div><h3>${esc(nm(id))}</h3><span>${hr[id]?.start ? "Mulai " + nice(cu.start) : '<span class="tag" style="--c:var(--acc)">Tanggal mulai belum diatur</span>'}${off ? " · nonaktif" : ""}</span></div></div><button class="btn ghost" data-edit="${esc(id)}">Atur</button></div>
+    <div class="mini"><b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span>hari jatah cuti</span></div><p class="calc">${cu.earned} bulan = ${cu.earned} hari${cu.saldo ? ` + saldo ${cu.saldo}` : ""} − terpakai ${cu.used} · +1 pada ${nice(cu.next)}</p>
+    <p class="calc">Bulan ini: hadir ${c.H} · telat ${c.T} · izin ${c.I} · sakit ${c.S} · cuti ${c.C} · alpa ${c.A}</p><p class="calc" style="word-break:break-all">${esc(people[id]?.email || "")}</p></div>`; }).join("") : `<div class="card panel2">${inviteHtml()}</div>`;
+  if (document.activeElement !== $("#cfgJam")) $("#cfgJam").value = cfg.jam || "";
+  if (document.activeElement !== $("#cfgTol")) $("#cfgTol").value = cfg.tol ?? 5;
+  if (document.activeElement !== $("#cfgRad")) $("#cfgRad").value = cfg.rad || 100;
+  $("#cfgGeoOn").checked = !!cfg.geoOn; $("#cfgPicOn").checked = !!cfg.picOn;
+  $("#cfgLoc").value = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)}` : "";
+  $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
+  const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shrow" data-i="${i}"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><input type="time" data-f="start" value="${esc(s.start)}" aria-label="Mulai"><input type="time" data-f="end" value="${esc(s.end)}" aria-label="Selesai"><input type="color" data-f="color" value="${esc(s.color || "#0b5563")}" aria-label="Warna"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>`).join("") || '<p class="calc">Belum ada shift.</p>';
+  const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === p.reason ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
+}
+$("#tList").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openHr(b.dataset.edit); });
+$("#tPending").addEventListener("click", (e) => { const b = e.target.closest("[data-role]"); if (!b) return; const [id, r] = b.dataset.role.split("|"); api.setRole(id, r).then(() => toast(r === "remove" ? "Pendaftaran ditolak" : nm(id) + " disetujui sebagai barista"), fail); });
+function saveCfg() { render(); api.set("cfg/main", cfg).catch(fail); }
+$("#cfgJam").onchange = (e) => { cfg.jam = e.target.value; saveCfg(); };
+$("#cfgTol").onchange = (e) => { cfg.tol = Math.max(0, +e.target.value || 0); saveCfg(); };
+$("#cfgRad").onchange = (e) => { cfg.rad = Math.max(20, +e.target.value || 100); saveCfg(); };
+$("#cfgGeoOn").onchange = (e) => { if (e.target.checked && !cfg.loc) { e.target.checked = false; toast("Atur lokasi kedai dulu: tekan tombol di bawahnya saat kamu berada di kedai"); return; } cfg.geoOn = e.target.checked; saveCfg(); };
+$("#cfgPicOn").onchange = (e) => { cfg.picOn = e.target.checked; saveCfg(); };
+$("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else toast(e.message); } b.disabled = false; b.textContent = "Pakai lokasi saya sekarang sebagai lokasi kedai"; };
+$("#cfgOff").addEventListener("change", () => { cfg.off = [...$("#cfgOff").querySelectorAll("input:checked")].map((i) => +i.value); saveCfg(); });
+$("#cfgShifts").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const s = structuredClone(cfg.shifts || []); s[+r.dataset.i][e.target.dataset.f] = e.target.value.trim(); cfg.shifts = s.filter((x) => x.name); e.target.blur(); saveCfg(); });
+$("#cfgShifts").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const s = structuredClone(cfg.shifts || []); s.splice(+b.dataset.rm, 1); cfg.shifts = s; saveCfg(); });
+$("#shAdd").onclick = () => { cfg.shifts = [...(cfg.shifts || []), { id: newId(), name: "Shift baru", start: "10:00", end: "18:00", color: "#d08a00" }]; saveCfg(); };
+$("#cfgPre").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const p = structuredClone(cfg.presets || []); p[+r.dataset.i][e.target.dataset.f] = e.target.value.trim(); cfg.presets = p.filter((x) => x.name); e.target.blur(); saveCfg(); });
+$("#cfgPre").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const p = structuredClone(cfg.presets || []); p.splice(+b.dataset.rm, 1); cfg.presets = p; saveCfg(); });
+$("#preAdd").onclick = () => open(`<h2>Tombol waste cepat</h2><label>Item<input id="pN" placeholder="mis. Susu steam" autofocus></label><div class="two"><label>Satuan<select id="pU">${UNITS.map((u) => `<option>${u}</option>`).join("")}</select></label><label>Alasan<select id="pR">${REASONS.map((r) => `<option>${r}</option>`).join("")}</select></label></div><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="pOk">Tambah</button></div>`, () => {
+  $("#pOk").onclick = () => { const n = $("#pN").value.trim(); if (!n) return; cfg.presets = [...(cfg.presets || []), { name: n, unit: $("#pU").value, reason: $("#pR").value }]; close(); saveCfg(); };
+});
+function openHr(id) {
+  const h = hr[id] || {};
+  open(`<h2>${esc(nm(id))}</h2>
+  <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Saldo cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
+  <p class="sub">Jatah = 1 hari per genap 1 bulan sejak tanggal mulai + saldo awal − cuti yang tercatat sejak tanggal itu. Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, saldo awal = sisa cuti sekarang.</p>
+  <div class="acts"><button class="btn" id="hAct">${h.active === false ? "Aktifkan lagi" : "Nonaktifkan"}</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
+    const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, active: h.active !== false, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
+    $("#hOk").onclick = () => { save({ start: $("#hS").value || today(), saldo: Math.round(+$("#hQ").value || 0) }); close(); toast("Tersimpan"); };
+    $("#hAct").onclick = () => { save({ active: h.active === false }); close(); };
+  });
+}
+
+/* ================= langganan data ================= */
+const subs = {};
+function sub(key, dep, make) { if (subs[key]?.dep === dep) return; subs[key]?.u?.(); subs[key] = { dep, u: make() }; }
+function unsubAll() { for (const k in subs) subs[k].u?.(); for (const k in subs) delete subs[k]; }
+const onErr = (e) => { console.error(e); if (e?.code === "permission-denied") toast("Akses data ditolak. Cek aturan keamanan Firestore (PANDUAN langkah 4)."); };
+const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
+function neededYms() {
+  const t = ymOf(today()), s = new Set([t, prevYm(t)]);
+  if (role === "hb") { s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
+  else { const m0 = monday(today()); s.add(ymOf(m0)); s.add(ymOf(addD(m0, 6))); }
+  return [...s].sort();
+}
+function syncSubs() {
+  if (!api || !user) return;
+  const yms = neededYms(), k = yms.join();
+  for (const ym of yms) sub("sched:" + ym, 1, () => api.listenDoc("sched/" + ym, (d) => { if (d) sched[ym] = d; else delete sched[ym]; render(); }, onErr));
+  if (role === "hb") {
+    sub("attM", k, () => api.listen("att", [["ym", "in", yms]], (a) => { attM = toMap(a); render(); }, onErr));
+    sub("wst", k, () => api.listen("wst", [["ym", "in", yms]], (a) => { wst = toMap(a); render(); }, onErr));
+    sub("order", k, () => api.listen("order", [["ym", "in", yms]], (a) => { order = toMap(a); render(); }, onErr));
+  }
+  if (role === "bar") {
+    const u = user.uid;
+    sub("attM", k, () => api.listen("att", [["uid", "==", u], ["ym", "in", yms]], (a) => { attM = toMap(a); render(); }, onErr));
+  }
+}
+function startHead() {
+  role = "hb";
+  sub("people", 1, () => api.listen("people", [], (a) => { people = toMap(a); render(); }, onErr));
+  sub("hr", 1, () => api.listen("hr", [], (a) => { hr = toMap(a); render(); }, onErr));
+  sub("req", 1, () => api.listen("req", [], (a) => { req = toMap(a); render(); }, onErr));
+  sub("attC", 1, () => api.listen("att", [["s", "==", "C"]], (a) => { attC = toMap(a); render(); }, onErr));
+  syncSubs(); render();
+}
+function startBarista() {
+  role = "bar"; const u = user.uid;
+  sub("hr", 1, () => api.listenDoc("hr/" + u, (d) => { if (d) hr[u] = d; else delete hr[u]; if (d?.active === false) { role = "off"; } else if (role === "off") role = "bar"; render(); }, onErr));
+  sub("req", 1, () => api.listen("req", [["uid", "==", u]], (a) => { req = toMap(a); render(); }, onErr));
+  sub("attC", 1, () => api.listen("att", [["uid", "==", u], ["s", "==", "C"]], (a) => { attC = toMap(a); render(); }, onErr));
+  sub("wst", 1, () => api.listen("wst", [["uid", "==", u], ["date", "==", today()]], (a) => { wst = toMap(a); render(); }, onErr));
+  syncSubs(); render();
+}
+const isHeadUser = (u) => !!u.head;
+
+/* ================= login ================= */
+let signUp = false;
+$("#lToggle").onclick = () => { signUp = !signUp; $("#lNameWrap").hidden = !signUp; $("#lGo").textContent = signUp ? "Daftar" : "Masuk"; $("#lToggle").textContent = signUp ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar"; $("#lPass").autocomplete = signUp ? "new-password" : "current-password"; $("#lErr").textContent = ""; };
+const authMsg = (e) => ({ "auth/invalid-credential": "Email atau kata sandi salah.", "auth/wrong-password": "Email atau kata sandi salah.", "auth/user-not-found": "Akun belum terdaftar. Tekan Daftar.", "auth/email-already-in-use": "Email sudah terdaftar. Silakan masuk.", "auth/weak-password": "Kata sandi minimal 6 karakter.", "auth/invalid-email": "Format email belum benar.", "auth/popup-closed-by-user": "Login dibatalkan.", "auth/unauthorized-domain": "Domain ini belum diizinkan di Firebase (PANDUAN langkah 7).", "auth/too-many-requests": "Terlalu banyak percobaan. Coba lagi nanti.", "auth/network-request-failed": "Koneksi internet bermasalah." }[e?.code] || e?.message || "Gagal masuk.");
+$("#gLogin").onclick = async () => { $("#lErr").textContent = ""; try { await api.signInGoogle(); } catch (e) { $("#lErr").textContent = authMsg(e); } };
+$("#lGo").onclick = async () => {
+  const e = $("#lEmail").value.trim(), p = $("#lPass").value; $("#lErr").textContent = "";
+  if (!e || !p) { $("#lErr").textContent = "Isi email dan kata sandi."; return; }
+  $("#lGo").disabled = true;
+  try { signUp ? await api.signUpEmail(e, p, $("#lName").value.trim()) : await api.signInEmail(e, p); } catch (er) { $("#lErr").textContent = authMsg(er); }
+  $("#lGo").disabled = false;
+};
+$("#lPass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#lGo").click(); });
+$("#lReset").onclick = async () => { const e = $("#lEmail").value.trim(); if (!e) { $("#lErr").textContent = "Tulis email kamu dulu, lalu tekan Lupa kata sandi."; return; } try { await api.resetPassword(e); $("#lErr").textContent = ""; toast("Link reset kata sandi dikirim ke " + e); } catch (er) { $("#lErr").textContent = authMsg(er); } };
+$("#dHead").onclick = () => api.signInDemo("head");
+$("#dBar").onclick = () => api.signInDemo("bar", $("#dName").value.trim() || "Rina");
+$("#demoReset").onclick = () => { if (api?.reset) { api.reset(); toast("Data demo dihapus"); } };
+$("#logoutBtn").onclick = () => api.signOut();
+$("#regOk").onclick = async () => {
+  const n = $("#regName").value.trim(); if (!n) { $("#regName").focus(); return; }
+  $("#regOk").disabled = true; $("#regMsg").textContent = "";
+  try { await api.register(n); } catch (e) { $("#regMsg").textContent = "Gagal mendaftar: " + (e.message || e.code); }
+  $("#regOk").disabled = false;
+};
+
+/* ================= PWA ================= */
+if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("#installBtn").hidden = false; });
+if (isIOS && !isStandalone()) $("#installBtn").hidden = false;
+addEventListener("appinstalled", () => { $("#installBtn").hidden = true; toast("Aplikasi terpasang di HP"); });
+$("#installBtn").onclick = async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("#installBtn").hidden = true; return; }
+  open(`<h2>Pasang di iPhone</h2><ol class="steps"><li>Buka alamat ini di <b>Safari</b>.</li><li>Tekan tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li><li>Pilih <b>Tambah ke Layar Utama</b>, lalu <b>Tambah</b>.</li></ol><div class="acts"><button class="btn pri" data-close>Mengerti</button></div>`);
+};
+
+/* ================= mulai ================= */
+document.querySelectorAll(".kedai").forEach((e) => (e.textContent = NAMA_KEDAI));
+document.title = NAMA_KEDAI;
+view = location.hash.slice(1);
+render();
+(async () => {
+  try { api = await createBackend(); }
+  catch (e) { console.error(e); role = "load"; $("#v-load").innerHTML = `<h1>Tidak bisa terhubung</h1><p class="sub">Periksa koneksi internet lalu muat ulang. (${esc(e.message || e)})</p>`; render(); return; }
+  const demo = api.mode === "demo";
+  $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
+  $("#gLogin").hidden = true; $("#orLine").hidden = true;
+  api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
+  api.onAuth((u) => {
+    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; menuHtml = "";
+    user = u;
+    if (!u) { role = "login"; render(); return; }
+    sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));
+    if (isHeadUser(u)) { startHead(); return; }
+    role = "load"; render();
+    sub("me", 1, () => api.listenDoc("people/" + u.uid, (d) => {
+      if (d && d.pending) { people[u.uid] = d; role = "wait"; render(); }
+      else if (d) { people[u.uid] = d; if (role !== "bar" && role !== "off") startBarista(); else render(); }
+      else { role = "reg"; if (!$("#regName").value) $("#regName").value = u.name || ""; render(); }
+    }, onErr));
+  });
+})();
