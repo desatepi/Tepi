@@ -541,6 +541,7 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
  body{position:fixed;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
  .menu{transform:translateZ(0)}
  html{background:#FAF7F1}
+ body,.menu,.sheet,#sky{bottom:calc(-1 * var(--vgap, 0px))!important}
 }
 :root{--nb:4px}
 @media (display-mode:standalone){:root{--nb:max(8px, calc(env(safe-area-inset-bottom) - 12px))}}

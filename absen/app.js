@@ -899,6 +899,24 @@ $("#regOk").onclick = async () => {
 document.addEventListener("touchmove", (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ================= PWA ================= */
+// iOS (aplikasi di layar utama) kadang memberi tinggi layar kurang sebesar status bar → sisa ruang kosong di bawah.
+// Ukur selisihnya lalu tarik isi & bar bawah sampai ke dasar layar.
+function fitVH() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const sa = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  let gap = 0;
+  if (ios && sa) {
+    const sh = innerWidth < innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    gap = Math.round(sh - innerHeight);
+    if (gap < 0 || gap > 120) gap = 0;
+  }
+  document.documentElement.style.setProperty("--vgap", gap + "px");
+}
+fitVH();
+addEventListener("resize", fitVH);
+addEventListener("orientationchange", () => setTimeout(fitVH, 300));
+addEventListener("pageshow", fitVH);
+setTimeout(fitVH, 500);
 try { initSky(); } catch (e) { console.error(e); }
 try { navigator.storage?.persist?.(); } catch {}
 if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
