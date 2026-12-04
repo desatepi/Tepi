@@ -714,14 +714,14 @@ function weekRows(d, tm) {
   for (const id of tm) { const x = shiftOf(id, d); if (x === "off") by.o.push(id); else if (x && P && x.id === P.id) by.p.push(id); else if (x) by.s.push(id); else by.n.push(id); }
   return { by, ps: P ? shiftAt(P, d) : null, ss: S ? shiftAt(S, d) : null };
 }
-function weekHtml(mon, tm, edit) {
+function weekHtml(mon, tm, edit, dayEdit) {
   const t = today(), ds = range(mon, addD(mon, 6)), me = role === "bar" ? user?.uid : null;
   const chip = (id, d, cls) => { const v = edit ? dayOf(id, d) : null, dot = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : "I"})"></i>` : ""; const lab = esc(nm(id).split(" ")[0]) + (id === me ? " (kamu)" : ""); return edit ? `<button class="dchip ${cls}" data-wk="${esc(id)}|${d}">${lab}${dot}</button>` : `<span class="dchip ${cls} ${id === me ? "me" : ""}">${lab}</span>`; };
   const row = (d) => {
     const dd = prs(d), now = d === t;
     if (isOff(d)) return `<div class="drow cl"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b></div><div class="dbody"><span class="calc">Kedai tutup</span></div></div>`;
     const { by, ps, ss } = weekRows(d, tm), mine = me && [...by.p, ...by.s].includes(me);
-    return `<div class="drow ${now ? "now" : ""} ${mine ? "mine" : ""}"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${now ? "<em>hari ini</em>" : ""}</div><div class="dbody">
+    return `<div class="drow ${now ? "now" : ""} ${mine ? "mine" : ""}"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${now ? "<em>hari ini</em>" : ""}${dayEdit ? `<button class="dedit" data-dayedit="${d}">Ubah</button>` : ""}</div><div class="dbody">
       <div class="dl pg"><span class="lab">Pagi<small>${ps ? esc(ps.start) : ""}</small></span><span class="names">${by.p.map((id) => chip(id, d, "p")).join("") || '<span class="empty">belum ada</span>'}</span></div>
       <div class="dl sr"><span class="lab">Sore<small>${ss ? esc(ss.start) : ""}</small></span><span class="names">${by.s.map((id) => chip(id, d, "s")).join("") || '<span class="empty">belum ada</span>'}</span></div>
       ${by.o.length || (edit && by.n.length) ? `<div class="dl lb"><span class="lab">${by.o.length ? "Libur" : "Belum"}</span><span class="names">${by.o.map((id) => chip(id, d, "o")).join("")}${edit && by.n.length ? `${by.o.length ? '<span class="sep">belum diatur:</span>' : ""}${by.n.map((id) => chip(id, d, "n")).join("")}` : ""}</span></div>` : ""}
@@ -893,14 +893,49 @@ const weekDays = () => range(jWeek, addD(jWeek, 6));
 function shiftOpts(cur) { return `<option value="">—</option>${(cfg.shifts || []).map((s) => `<option value="${esc(s.id)}" ${cur === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}<option value="off" ${cur === "off" ? "selected" : ""}>Libur</option>`; }
 function renderJadwal() {
   renderPkTable();
-  const ds = weekDays(), t = today(), tm = schedTeam();
+  const ds = weekDays(), tm = schedTeam();
   $("#jTitle").textContent = `${prs(ds[0]).getDate()} ${BLN[prs(ds[0]).getMonth()].slice(0, 3)} – ${nice(ds[6])}`;
-  $("#jLegend").innerHTML = (cfg.shifts || []).map((s) => `<span><span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span><b>${esc(s.name)}</b> ${esc(shiftTimesTxt(s))}</span>`).join("") + '<span><span class="sw" style="--c:var(--L)"></span>Libur</span>';
-  const T = $("#sched"); if (editing(T)) return;
-  if (!tm.length) { T.innerHTML = '<tr><td style="padding:24px;color:var(--mute)">Belum ada barista aktif.</td></tr>'; return; }
-  T.innerHTML = `<thead><tr><th class="nm">Barista</th>${ds.map((d) => `<th class="${d === t ? "today" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<br>${+d.slice(8)}</th>`).join("")}</tr></thead><tbody>${tm.map((id) => `<tr><th class="nm" scope="row"><span class="who ${isInv(id) ? "isinv" : ""}">${avatar(id, 1)}<span>${esc(nm(id))}${isInv(id) ? '<small class="invtag">belum daftar</small>' : ""}</span></span></th>${ds.map((d) => { const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "", sh = shiftById(raw); return `<td class="${d === t ? "today" : ""}"><select data-d="${d}" data-id="${esc(id)}" style="--c:${raw === "off" ? "var(--L)" : esc(sh?.color || "transparent")}" aria-label="${esc(nm(id))} ${short(d)}">${shiftOpts(raw)}</select></td>`; }).join("")}</tr>`).join("")}</tbody>`;
+  const filled = ds.reduce((n, d) => n + tm.filter((id) => sched[ymOf(d)]?.d?.[d]?.[id]).length, 0), need = ds.filter((d) => !isOff(d)).length * tm.length;
+  $("#jSum").textContent = tm.length ? (filled ? `${filled}/${need} terisi · ketuk Ubah di tiap hari untuk mengatur` : "Minggu ini masih kosong. Tekan Acak adil, atau ketuk Ubah di tiap hari.") : "";
+  $("#schedList").innerHTML = tm.length ? weekHtml(jWeek, tm, true, true) : '<p class="calc">Belum ada barista aktif atau nama terdaftar.</p>';
 }
-$("#sched").addEventListener("change", (e) => { const s = e.target.closest("select[data-d]"); if (!s) return; const d = s.dataset.d; api.set("sched/" + ymOf(d), { d: { [d]: { [s.dataset.id]: s.value } } }, true).catch(fail); s.blur(); });
+$("#schedList").addEventListener("click", (e) => {
+  const de = e.target.closest("[data-dayedit]"); if (de) return openDayEdit(de.dataset.dayedit);
+  const c = e.target.closest("[data-wk]"); if (c) openShiftPick(...c.dataset.wk.split("|"));
+});
+// atur satu hari sekaligus: tiap barista pilih Pagi / Sore / Libur / kosong
+function openDayEdit(d) {
+  const tm = schedTeam(), [P, S] = shiftPS(), ym = ymOf(d);
+  const cur = (id) => sched[ym]?.d?.[d]?.[id] || "";
+  const draw = () => {
+    const by = weekRows(d, tm).by, wend = WEEKEND.includes(prs(d).getDay());
+    const warn = !by.p.length ? "Belum ada yang shift pagi" : !by.s.length ? "Belum ada yang shift sore" : wend && (by.p.length < 2 || by.s.length < 2) ? "Jumat–Minggu sebaiknya pagi & sore berdua-berdua" : !wend && by.p.length > 1 ? "Senin–Kamis biasanya 1 orang pagi" : "";
+    $("#deList").innerHTML = tm.map((id) => { const v = cur(id); return `<div class="pr"><b>${esc(nm(id))}</b><div class="seg4" data-id="${esc(id)}"><button type="button" class="p ${v === P?.id ? "on" : ""}" data-v="${esc(P?.id || "")}">Pagi</button><button type="button" class="s ${v === S?.id ? "on" : ""}" data-v="${esc(S?.id || "")}">Sore</button><button type="button" class="o ${v === "off" ? "on" : ""}" data-v="off">Libur</button><button type="button" class="${!v ? "on" : ""}" data-v="">–</button></div></div>`; }).join("");
+    $("#deWarn").textContent = warn;
+  };
+  const ps = P ? shiftAt(P, d) : null, ss = S ? shiftAt(S, d) : null;
+  open(`<h2>${longD(d)}</h2><p class="sub" style="margin-top:-8px">${ps ? `Pagi ${esc(ps.start)}–${esc(ps.end)}` : ""}${ss ? ` · Sore ${esc(ss.start)}–${esc(ss.end)}` : ""}</p><div class="dayed" id="deList"></div><p class="warn" id="deWarn" style="margin:0;color:var(--A);font-size:12.5px;font-weight:700"></p><div class="acts"><button class="btn pri" data-close style="flex:1">Selesai</button></div>`, () => {
+    draw();
+    $("#deList").onclick = (e) => {
+      const b = e.target.closest("[data-v]"), g = e.target.closest("[data-id]"); if (!b || !g) return;
+      const id = g.dataset.id, v = b.dataset.v;
+      sched[ym] = sched[ym] || { d: {} }; sched[ym].d = sched[ym].d || {}; sched[ym].d[d] = { ...(sched[ym].d[d] || {}), [id]: v };
+      draw(); render(); api.set("sched/" + ym, { d: { [d]: { [id]: v } } }, true).catch(fail);
+    };
+  });
+}
+// kosongkan jadwal satu minggu
+function openReset() {
+  const mon = jWeek, tm = schedTeam(), ds = range(mon, addD(mon, 6));
+  const n = ds.reduce((k, d) => k + tm.filter((id) => sched[ymOf(d)]?.d?.[d]?.[id]).length, 0);
+  if (!n) { toast("Jadwal minggu ini sudah kosong"); return; }
+  open(`<h2>Reset jadwal?</h2><p class="sub" style="margin-top:-6px">Semua shift ${wkTitle(mon)} (${n} isian) akan dikosongkan. Piket mingguan tidak ikut terhapus.</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="rsOk">Reset jadwal</button></div>`, () => {
+    $("#rsOk").onclick = async () => { const plan = {}; for (const d of ds) { plan[d] = {}; for (const id of tm) if (sched[ymOf(d)]?.d?.[d]?.[id]) plan[d][id] = ""; } close(); try { await applyWeek(mon, plan); toast("Jadwal minggu ini dikosongkan"); } catch (e) { fail(e); } };
+  });
+}
+$("#jMore").onclick = () => open(`<h2>Jadwal ${wkTitle(jWeek)}</h2><div class="shpick"><button data-act="copy"><span style="--c:var(--sea)">Salin dari minggu lalu</span></button><button data-act="text"><span style="--c:var(--sea)">Salin jadwal sebagai teks (WhatsApp)</span></button><button data-act="reset"><span style="--c:var(--A)">Reset jadwal minggu ini</span></button></div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
+  pane.querySelector(".shpick").onclick = (e) => { const b = e.target.closest("[data-act]"); if (!b) return; const k = b.dataset.act; close(); if (k === "copy") $("#jCopy").click(); else if (k === "text") $("#jShare").click(); else openReset(); };
+});
 $("#jPrev").onclick = () => { jWeek = addD(jWeek, -7); syncSubs(); render(); };
 $("#jNext").onclick = () => { jWeek = addD(jWeek, 7); syncSubs(); render(); };
 /* ---------- acak jadwal adil ---------- */
