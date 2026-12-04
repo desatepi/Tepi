@@ -516,7 +516,7 @@ function renderHDash() {
     (notYet.length ? `<div class="grp2"><h3>Belum datang</h3><div class="chipset">${notYet.map((id) => { const s = shiftOf(id, t); return chip(id, s ? s.start : ""); }).join("")}</div></div>` : "") +
     (done.length ? `<div class="grp2"><h3>Sudah pulang</h3><div class="chipset">${done.map((id) => chip(id, durTxt(workMin(dayOf(id, t))))).join("")}</div></div>` : "") +
     (away.length ? `<div class="grp2"><h3>Libur / cuti / izin</h3><div class="chipset">${away.map((id) => { const v = dayOf(id, t); return chip(id, v ? SL[v.s] : "libur"); }).join("")}</div></div>` : "");
-  renderHWeek(); renderHPiket(); renderHSo(); renderHCuti();
+  renderHWeek(); renderHPiket(); renderHSo(); renderHCuti(); autoSched();
   // Tren 14 hari
   const days = range(addD(t, -13), t), n = Math.max(1, tm.length);
   let cols = "", labs = "";
@@ -840,6 +840,113 @@ function renderJadwal() {
 $("#sched").addEventListener("change", (e) => { const s = e.target.closest("select[data-d]"); if (!s) return; const d = s.dataset.d; api.set("sched/" + ymOf(d), { d: { [d]: { [s.dataset.id]: s.value } } }, true).catch(fail); s.blur(); });
 $("#jPrev").onclick = () => { jWeek = addD(jWeek, -7); syncSubs(); render(); };
 $("#jNext").onclick = () => { jWeek = addD(jWeek, 7); syncSubs(); render(); };
+/* ---------- acak jadwal adil ---------- */
+// Aturan: Sabtu & Minggu shift-nya sama, dan bergantian tiap minggu (pagi → sore → pagi …).
+// Hari kerja dibagi rata pagi/sore per orang, tiap hari minimal 1 pagi & 1 sore, libur 1 hari kerja (gilir, tidak sama dengan minggu lalu).
+function genWeek(mon, ids, opt) {
+  const sh = cfg.shifts || [], P = (sh.find((s) => /pagi/i.test(s.name)) || sh[0])?.id, S = (sh.find((s) => /sore/i.test(s.name)) || sh[1])?.id;
+  if (!P || !S || P === S) throw new Error("Butuh 2 shift (Pagi & Sore) di Pengaturan");
+  const days = range(mon, addD(mon, 6)), open = days.filter((d) => !isOff(d));
+  const we = open.filter((d) => [0, 6].includes(prs(d).getDay())), wd = open.filter((d) => ![0, 6].includes(prs(d).getDay()));
+  const rnd = (arr) => { const x = [...arr]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
+  const raw = (id, d) => sched[ymOf(d)]?.d?.[d]?.[id] || "";
+  const away = (id, d) => { const v = isInv(id) ? null : dayOf(id, d); return v && v.s !== "H"; };
+  const out = {}; for (const id of ids) out[id] = {};
+  // 1. akhir pekan: kebalikan minggu lalu
+  const lastSat = addD(mon, -2), lastSun = addD(mon, -1), noHist = [];
+  for (const id of ids) { const l = raw(id, lastSat) || raw(id, lastSun); out[id].we = l === P ? S : l === S ? P : null; if (!out[id].we) noHist.push(id); }
+  let nP = ids.filter((id) => out[id].we === P).length, nS = ids.filter((id) => out[id].we === S).length;
+  for (const id of rnd(noHist)) { out[id].we = nP <= nS ? P : S; out[id].we === P ? nP++ : nS++; }
+  if (ids.length >= 2 && (nP === 0 || nS === 0)) { const flip = rnd(noHist.length ? noHist : ids)[0]; out[flip].we = out[flip].we === P ? S : P; }
+  // 2. libur 1 hari kerja, digilir & sebar
+  const offDay = {};
+  if (opt.libur && wd.length) {
+    const used = {};
+    for (const id of rnd(ids)) {
+      const lastOff = range(addD(mon, -7), addD(mon, -1)).find((d) => raw(id, d) === "off");
+      const same = lastOff ? addD(lastOff, 7) : null;
+      const cand = rnd(wd).sort((x, y) => (used[x] || 0) - (used[y] || 0) || ((x === same) - (y === same)));
+      offDay[id] = cand[0]; used[cand[0]] = (used[cand[0]] || 0) + 1;
+    }
+  }
+  // 3. isi hari
+  const cnt = {}, bias = {}; for (const id of ids) { cnt[id] = { p: 0, s: 0, last: "" }; const w = we.filter((d) => !away(id, d)).length; bias[id] = out[id].we === P ? w : -w; }
+  const plan = {};
+  for (const d of days) {
+    plan[d] = {};
+    if (isOff(d)) continue;
+    const isWe = we.includes(d);
+    const work = [];
+    for (const id of ids) {
+      if (away(id, d) || offDay[id] === d) { plan[d][id] = "off"; continue; }
+      if (isWe) { plan[d][id] = out[id].we; continue; }
+      work.push(id);
+    }
+    if (!isWe && work.length) {
+      // yang lebih sering pagi → sore; habis sore kemarin → condong sore lagi (tidak sore lalu pagi)
+      const sc = (id) => cnt[id].p - cnt[id].s + bias[id] + (cnt[id].last === S ? -0.6 : 0);
+      const order = rnd(work).sort((x, y) => sc(y) - sc(x));
+      const nPg = work.length === 1 ? (Math.random() < 0.5 ? 1 : 0) : Math.floor(work.length / 2) + (work.length % 2 && Math.random() < 0.5 ? 1 : 0);
+      order.forEach((id, i) => { plan[d][id] = i < work.length - nPg ? S : P; });
+    }
+    for (const id of ids) { const v = plan[d][id]; if (v === P) cnt[id].p++; if (v === S) cnt[id].s++; cnt[id].last = v || ""; }
+  }
+  return { plan, cnt, P, S };
+}
+async function applyWeek(mon, plan) {
+  const ops = {};
+  for (const [d, m] of Object.entries(plan)) { const ym = ymOf(d); ops[ym] = ops[ym] || { d: {} }; ops[ym].d[d] = { ...(ops[ym].d[d] || {}), ...m }; for (const [id, v] of Object.entries(m)) { sched[ym] = sched[ym] || { d: {} }; sched[ym].d = sched[ym].d || {}; (sched[ym].d[d] = sched[ym].d[d] || {})[id] = v; } }
+  render();
+  await api.batch(Object.entries(ops).map(([ym, data]) => ({ set: "sched/" + ym, data, merge: true })));
+}
+// pilihan barista yang ikut diacak (nama terdaftar yang sudah daftar tetap terbawa)
+const ttlOf = (id) => titleOf(id) || (isInv(id) ? inv[id.slice(4)]?.title || "" : "");
+function acakPick(all) {
+  const keep = cfg.acakIds || [], invOf = (id) => { const x = Object.values(inv).find((v) => v.uid === id); return x ? "inv:" + x.id : ""; };
+  const r = keep.length ? all.filter((id) => keep.includes(id) || keep.includes(invOf(id))) : [];
+  return r.length >= 2 ? r : all.filter((id) => !/head bar/i.test(ttlOf(id)));
+}
+function openAcak() {
+  const mon = jWeek, ids0 = schedTeam();
+  if (ids0.length < 2) { toast("Minimal 2 barista untuk diacak"); return; }
+  const filled = range(mon, addD(mon, 6)).some((d) => ids0.some((id) => sched[ymOf(d)]?.d?.[d]?.[id]));
+  const sel = new Set(acakPick(ids0));
+  if (sel.size < 2) ids0.forEach((id) => sel.add(id));
+  open(`<h2>🎲 Acak jadwal adil</h2><p class="sub" style="margin-top:-8px">${prs(mon).getDate()} ${BLN[prs(mon).getMonth()].slice(0, 3)} – ${nice(addD(mon, 6))}</p>
+  <div class="calc" style="display:grid;gap:4px"><span>• Sabtu & Minggu shift sama, <b>bergantian tiap minggu</b> (minggu ini pagi → minggu depan sore).</span><span>• Hari kerja dibagi rata pagi/sore, tiap hari ada yang pagi & sore.</span><span>• Cuti/izin yang sudah disetujui otomatis libur.</span></div>
+  <div><span class="calc">Ikut diacak</span><div class="shpick" id="acIds" style="margin-top:6px">${ids0.map((id) => `<button type="button" class="${sel.has(id) ? "on" : ""}" data-id="${esc(id)}"><span style="--c:${sel.has(id) ? "var(--sea)" : "var(--line)"}">${esc(nm(id))}</span><small>${esc(titleOf(id) || (isInv(id) ? inv[id.slice(4)]?.title || "" : ""))}</small></button>`).join("")}</div></div>
+  <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Libur 1 hari per orang (Senin–Jumat)</span><input type="checkbox" id="acLib" ${cfg.acakLibur !== false ? "checked" : ""}></label>
+  <label class="tg" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Acak otomatis tiap minggu<br><small class="calc">Jadwal minggu depan dibuat sendiri mulai Kamis kalau masih kosong</small></span><input type="checkbox" id="acAuto" ${cfg.acakAuto !== false ? "checked" : ""}></label>
+  ${filled ? '<p class="calc" style="color:var(--terra)">Jadwal minggu ini untuk barista terpilih akan ditimpa.</p>' : ""}
+  <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="acGo">Acak sekarang</button></div>`, () => {
+    $("#acIds").onclick = (e) => { const b = e.target.closest("[data-id]"); if (!b) return; const id = b.dataset.id; sel.has(id) ? sel.delete(id) : sel.add(id); b.classList.toggle("on", sel.has(id)); b.querySelector("span").style.setProperty("--c", sel.has(id) ? "var(--sea)" : "var(--line)"); };
+    $("#acGo").onclick = async () => {
+      const ids = ids0.filter((id) => sel.has(id)); if (ids.length < 2) { toast("Pilih minimal 2 barista"); return; }
+      try {
+        const lib = $("#acLib").checked, g = genWeek(mon, ids, { libur: lib });
+        cfg.acakIds = ids; cfg.acakLibur = lib; cfg.acakAuto = $("#acAuto").checked; saveCfg();
+        await applyWeek(mon, g.plan);
+        open(`<h2>Jadwal teracak ✓</h2><p class="sub" style="margin-top:-8px">Jumlah shift per orang minggu ini</p><div class="cug" style="grid-template-columns:minmax(0,1fr) 54px 54px 54px"><span></span><span>Pagi</span><span>Sore</span><span>Libur</span>${ids.map((id) => `<div class="cur"><span class="who">${avatar(id, 1)}<b>${esc(nm(id).split(" ")[0])}</b></span><span>${g.cnt[id].p}</span><span>${g.cnt[id].s}</span><span>${Object.values(g.plan).filter((m) => m[id] === "off").length}</span></div>`).join("")}</div><div class="acts"><button class="btn" id="acAgain">Acak ulang</button><button class="btn pri" data-close>Selesai</button></div>`, () => { $("#acAgain").onclick = () => openAcak(); });
+      } catch (err) { fail(err); }
+    };
+  });
+}
+$("#jAuto").onclick = openAcak;
+// otomatis: mulai Kamis, kalau jadwal minggu depan masih kosong, acak dengan pengaturan terakhir
+let autoTried = false;
+function autoSched() {
+  if (autoTried || role !== "hb" || cfg.acakAuto === false) return;
+  const t = today(), dow = prs(t).getDay(); if (![4, 5, 6, 0].includes(dow)) return;
+  autoTried = true;
+  setTimeout(async () => {
+    const mon = addD(monday(today()), 7), all = schedTeam();
+    const ids = acakPick(all);
+    if (ids.length < 2) return;
+    const any = range(mon, addD(mon, 6)).some((d) => all.some((id) => sched[ymOf(d)]?.d?.[d]?.[id]));
+    if (any) return;
+    try { const g = genWeek(mon, ids, { libur: cfg.acakLibur !== false }); await applyWeek(mon, g.plan); toast(`Jadwal minggu depan (${short(mon)}) sudah diacak otomatis`); } catch (e) { console.error(e); }
+  }, 4000);
+}
 $("#jCopy").onclick = () => {
   const ops = {}; let n = 0;
   for (const d of weekDays()) { const p = addD(d, -7), src = sched[ymOf(p)]?.d?.[p] || {}; for (const id of schedTeam()) if (src[id]) { const ym = ymOf(d); ops[ym] = ops[ym] || { d: {} }; (ops[ym].d[d] = ops[ym].d[d] || {})[id] = src[id]; n++; } }
@@ -1028,7 +1135,7 @@ const onErr = (e) => { console.error(e); if (e?.code === "permission-denied") to
 const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
 function neededYms() {
   const t = ymOf(today()), s = new Set([t, prevYm(t)]);
-  if (role === "hb") { s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
+  if (role === "hb") { const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
   else { const m0 = monday(today()); s.add(ymOf(m0)); s.add(ymOf(addD(m0, 6))); }
   return [...s].sort();
 }
