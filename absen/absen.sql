@@ -232,3 +232,4 @@ grant execute on function public.absen_is_staff() to authenticated;
 --  Penjadwal: pg_cron "tepi-absen-tick" tiap 5 menit memanggil fungsi tepi-absen,
 --  fungsi yang memutuskan kapan mengirim pengingat (absen_cfg.remindAt, default 20:00 WIB).
 -- =====================================================================
+grant select, insert, update, delete on public.absen_cfg, public.absen_hr, public.absen_att, public.absen_pics, public.absen_req, public.absen_wst, public.absen_order, public.absen_sched, public.absen_wa, public.absen_shop, public.absen_ot to service_role;
