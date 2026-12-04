@@ -123,7 +123,7 @@ function supabaseBackend(C) {
       if (ups.length) chk(await sb.from(T.sched).upsert(ups, { onConflict: "date,user_id" }));
       for (const r of dels) chk(await sb.from(T.sched).delete().eq("date", r.date).eq("user_id", r.user_id));
     }
-    else if (col === "people") { if (merge) chk(await sb.rpc("absen_set_name", { p_name: data.name })); else chk(await sb.rpc("absen_staff_request", { p_name: data.name })); }
+    else if (col === "people") { if (merge) chk(await sb.rpc("absen_admin_set_name", { p_user: id, p_name: data.name })); else chk(await sb.rpc("absen_staff_request", { p_name: data.name })); }
     refresh(col === "people" ? "people" : col);
   }
   async function del(path) {

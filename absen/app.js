@@ -193,17 +193,18 @@ function renderBAbsen() {
   }
   c.innerHTML = b; stampNext = "";
   const ym = ymOf(t), k = count(id, ym);
-  $("#bSum").innerHTML = [["H", "Hadir", k.H], ["A", "Telat", k.T], ["I", "Izin/sakit", k.I + k.S], ["C", "Cuti", k.C]].map(([s, l, n]) => `<div class="tile" style="--sc:var(--${s})"><b>${n}</b><span>${l}</span></div>`).join("");
+  $("#bSum").innerHTML = [["H", "Hadir", k.H], ["S", "Telat", k.T], ["I", "Izin/sakit", k.I + k.S], ["C", "Cuti", k.C]].map(([s, l, n]) => `<div style="--c:var(--${s})"><b>${n}</b><span>${l}</span></div>`).join("");
   const mon0 = monday(t);
-  $("#bWeek").innerHTML = range(mon0, addD(mon0, 6)).map((d) => { const s = shiftOf(id, d); return `<li class="${d === t ? "now" : ""}"><b>${short(d)}</b><span>${s === "off" ? '<span class="sw" style="--c:var(--L)"></span>Libur' : s ? `<span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span>${esc(s.name)}` : '<span style="color:var(--mute)">Belum dijadwalkan</span>'}</span><span class="num">${s && s !== "off" ? esc(s.start) + "–" + esc(s.end) : ""}</span></li>`; }).join("");
-  const rows = Object.values(attM).filter((x) => x.uid === id && x.ym === ym).sort((a, b) => (b.date < a.date ? -1 : 1));
-  $("#bHist").innerHTML = rows.length ? rows.map((x) => `<li style="--sc:var(--${x.s})"><b>${short(x.date)}</b><span>${SL[x.s]}${x.n ? ` <small>· ${esc(x.n)}</small>` : ""}</span><span class="num">${tIn(x) ? esc(tIn(x)) + (tOut(x) ? "–" + esc(tOut(x)) : "") : ""}${lateMin(x, id, x.date) ? ' <span class="tag" style="--c:var(--acc)">telat</span>' : ""}</span></li>`).join("") : '<li class="empty" style="display:block">Belum ada absen bulan ini.</li>';
-  $("#bName").textContent = nm(id);
-  const wa = waMap[id]?.wa; $("#bWaNum").textContent = wa ? showWa(wa) : "belum diisi";
+  $("#bWeek").innerHTML = range(mon0, addD(mon0, 6)).map((d) => { const s = shiftOf(id, d), dd = prs(d); return `<div class="wd ${d === t ? "now" : ""}"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${s === "off" ? '<i style="--c:var(--L)">Libur</i>' : s ? `<i style="--c:${esc(s.color || "var(--sea)")}">${esc(s.name)}</i><small>${esc(s.start)}</small>` : '<small>–</small>'}</div>`; }).join("");
+  const wa = waMap[id]?.wa;
   $("#bWaBar").hidden = !!wa;
-  $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu supaya dapat pengingat list belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
+  $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu untuk pengingat belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
   const o = otOf(id, ym);
-  $("#bOt").innerHTML = `<small>Lembur bulan ini</small><b>${rp(o.okRp)}<span>${jamTxt(o.okMin)}</span></b><span class="meta">${o.n ? `${o.n} menunggu persetujuan · ${jamTxt(o.waitMin)} (${rp(o.waitRp)})` : `Tarif ${rp(otRate())}/jam`}</span><button class="btn sm pri" id="bOtNew">+ Lembur</button><button class="linkbtn" id="bOtOpen" style="grid-column:1;justify-self:start;font-size:12.5px;padding:2px 0">Riwayat lembur</button>`;
+  $("#bOt").innerHTML = `<button class="otl" id="bOtOpen"><small>Lembur bulan ini</small><b>${rp(o.okRp)}<span>${jamTxt(o.okMin)}</span></b>${o.n ? `<em>${o.n} menunggu persetujuan</em>` : ""}</button><button class="btn sm pri" id="bOtNew">+ Lembur</button>`;
+}
+function openHist() {
+  const id = user.uid, ym = ymOf(today()), rows = Object.values(attM).filter((x) => x.uid === id && x.ym === ym).sort((a, b) => (b.date < a.date ? -1 : 1));
+  open(`<h2>Riwayat absen</h2><p class="sub" style="margin-top:-8px">${BLN[+ym.slice(5) - 1]} ${ym.slice(0, 4)}</p>${rows.length ? `<ul class="hist" style="padding:0 4px;border:0">${rows.map((x) => `<li style="--sc:var(--${x.s})"><b>${short(x.date)}</b><span>${SL[x.s]}${x.n ? ` <small>· ${esc(x.n)}</small>` : ""}</span><span class="num">${tIn(x) ? esc(tIn(x)) + (tOut(x) ? "–" + esc(tOut(x)) : "") : ""}${lateMin(x, id, x.date) ? ' <span class="tag" style="--c:var(--acc)">telat</span>' : ""}</span></li>`).join("")}</ul>` : '<p class="calc" style="padding:14px 0">Belum ada absen bulan ini.</p>'}<div class="acts"><button class="btn" data-close>Tutup</button></div>`);
 }
 function otPrompt(id, t) {
   const mine = Object.values(ot).filter((o) => o.uid === id && o.date === t && o.status !== "x" && o.status !== "no");
@@ -243,7 +244,7 @@ function openOtList() {
 }
 function openWa() {
   const id = user.uid;
-  open(`<h2>Nomor WhatsApp</h2><p class="sub" style="margin-top:-6px">Untuk pengingat list belanja jam ${esc(cfg.remindAt || "20:00")} saat kamu bertugas.</p><label>Nomor WA<input id="waN" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(showWa(waMap[id]?.wa))}" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="waOk">Simpan</button></div>`, () => {
+  open(`<h2>Nomor WhatsApp</h2><p class="sub" style="margin-top:-6px">Untuk pengingat list belanja jam ${esc(cfg.remindAt || "20:00")}. Hanya bisa diisi sekali, perubahan lewat head bar.</p><label>Nomor WA<input id="waN" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(showWa(waMap[id]?.wa))}" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="waOk">Simpan</button></div>`, () => {
     $("#waOk").onclick = async () => { const w = normWa($("#waN").value); if (!w) { toast("Nomor WA belum benar, contoh 081234567890"); return; } try { await api.set("wa/" + id, { wa: w }); waMap[id] = { wa: w }; close(); toast("Nomor WA tersimpan"); render(); } catch (e) { fail(e); } };
   });
 }
@@ -251,7 +252,8 @@ document.addEventListener("click", (e) => {
   const id = e.target.closest("button")?.id;
   if (id === "bOtOpen") openOtList();
   if (id === "bOtNew") openOt();
-  if (id === "bWaSet" || id === "bWaEdit") openWa();
+  if (id === "bWaSet" && !waMap[user.uid]?.wa) openWa();
+  if (id === "bHistOpen") openHist();
 });
 
 /* ---------- list belanja barista ---------- */
@@ -337,9 +339,6 @@ async function punch(kind) {
     stampNext = kind; close(); toast(kind === "in" ? "Absen masuk tercatat " + hm(Date.now()) : "Absen pulang tercatat. Terima kasih!"); render();
   } catch (e) { st.save = "bad"; st.saveMsg = esc(e.message || e.code); draw(st); }
 }
-$("#bRename").onclick = () => open(`<h2>Ubah nama</h2><label>Nama<input id="rnN" value="${esc(nm(user.uid))}" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="rnOk">Simpan</button></div>`, () => {
-  $("#rnOk").onclick = () => { const n = $("#rnN").value.trim(); if (!n) return; api.set("people/" + user.uid, { name: n }, true).catch(fail); close(); };
-});
 
 /* cuti barista */
 $("#cType").innerHTML = [["C", "Cuti"], ["I", "Izin"], ["S", "Sakit"]].map(([k, l]) => `<button data-k="${k}" aria-pressed="${k === cType}">${l}</button>`).join("");
@@ -696,11 +695,18 @@ function openHr(id) {
   open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0;word-break:break-all">${esc(people[id]?.email || "")}${waMap[id]?.wa ? " · WA " + esc(showWa(waMap[id].wa)) : " · WA belum diisi"}</p></div></div>
   <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div><div class="otsum" style="padding:10px 12px"><span>Lembur disetujui bulan ini · ${jamTxt(otOf(id, ymOf(today())).okMin)}</span><b style="font-size:20px">${rp(otOf(id, ymOf(today())).okRp)}</b></div>
   <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + saldo ${cu.saldo}` : ""} − terpakai ${cu.used}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
+  <div class="two"><label>Nama<input id="hN" value="${esc(nm(id))}" maxlength="60"></label><label>No. WhatsApp<input id="hW" inputmode="tel" value="${esc(waMap[id]?.wa ? showWa(waMap[id].wa) : "")}" placeholder="08…"></label></div>
   <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Saldo cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
   <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, saldo awal = sisa cuti sekarang.</p>
   <div class="acts"><button class="btn" id="hAct">${h.active === false ? "Aktifkan lagi" : "Nonaktifkan"}</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
     const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, active: h.active !== false, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
-    $("#hOk").onclick = () => { save({ start: $("#hS").value || today(), saldo: Math.round(+$("#hQ").value || 0) }); close(); toast("Tersimpan"); };
+    $("#hOk").onclick = () => {
+      const n = $("#hN").value.trim(), wv = $("#hW").value.trim(), w = wv ? normWa(wv) : "";
+      if (!n) { toast("Nama tidak boleh kosong"); return; }
+      if (wv && !w) { toast("Nomor WA belum benar"); return; }
+      if (n !== nm(id)) { people[id] = { ...(people[id] || {}), name: n }; api.set("people/" + id, { name: n }, true).catch(fail); }
+      if (w && w !== waMap[id]?.wa) { waMap[id] = { wa: w }; api.set("wa/" + id, { wa: w }).catch(fail); }
+      save({ start: $("#hS").value || today(), saldo: Math.round(+$("#hQ").value || 0) }); close(); toast("Tersimpan"); };
     $("#hAct").onclick = () => { save({ active: h.active === false }); close(); };
   });
 }
@@ -803,7 +809,7 @@ $("#lReset").onclick = async () => { const e = $("#lEmail").value.trim(); if (!e
 $("#dHead").onclick = () => api.signInDemo("head");
 $("#dBar").onclick = () => api.signInDemo("bar", $("#dName").value.trim() || "Rina");
 $("#demoReset").onclick = () => { if (api?.reset) { api.reset(); toast("Data demo dihapus"); } };
-$("#logoutBtn").onclick = () => api.signOut();
+$("#logoutBtn").onclick = () => role === "bar" || role === "wait" ? open(`<h2>Keluar dari akun?</h2><p class="sub" style="margin-top:-6px">Kamu perlu kode WhatsApp lagi untuk masuk.</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="loOk">Keluar</button></div>`, () => { $("#loOk").onclick = () => { close(); api.signOut(); }; }) : api.signOut();
 $("#regOk").onclick = async () => {
   const n = $("#regName").value.trim(); if (!n) { $("#regName").focus(); return; }
   $("#regOk").disabled = true; $("#regMsg").textContent = "";
@@ -816,6 +822,7 @@ $("#regOk").onclick = async () => {
 document.addEventListener("touchmove", (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ================= PWA ================= */
+try { navigator.storage?.persist?.(); } catch {}
 if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);

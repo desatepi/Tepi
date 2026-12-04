@@ -239,3 +239,9 @@ alter table public.absen_ot add constraint absen_ot_minutes_check check (minutes
 
 -- Pendaftaran barista lewat WhatsApp OTP (akun nomor HP), nomor otomatis jadi nomor WA pengingat
 -- fungsi public.absen_staff_request(p_name text) — lihat migrasi absen_staff_request_wa
+
+-- absen_kunci_nama_wa: barista tidak bisa ubah nama/WA sendiri; head bar via absen_admin_set_name
+drop policy if exists "absen wa ubah" on public.absen_wa;
+revoke execute on function public.absen_set_name(text) from public, anon, authenticated;
+-- + absen_admin_set_name(p_user uuid, p_name text) (khusus is_admin)
+-- + absen_staff_request: on conflict (user_id) do nothing (nama tidak tertimpa)
