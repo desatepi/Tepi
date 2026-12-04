@@ -380,17 +380,24 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 .unit input{width:84px;min-height:40px;text-align:right}
 .srow .linkbtn{text-decoration:none;padding:0}
 #cfgShifts .shrow,#cfgPre .prow{padding:12px 0;border-bottom:1px solid var(--line-2)}
-#cfgShifts .shrow{grid-template-columns:minmax(0,1.3fr) 104px 104px 44px 34px;grid-template-areas:"n s e c x"}
-#cfgShifts [data-f=name]{grid-area:n}#cfgShifts [data-f=start]{grid-area:s}#cfgShifts [data-f=end]{grid-area:e}#cfgShifts [data-f=color]{grid-area:c}#cfgShifts .x{grid-area:x}
 #cfgPre .prow{grid-template-columns:minmax(0,1.4fr) 92px minmax(0,1.2fr) 34px;grid-template-areas:"n u r x"}
 #cfgPre [data-f=name]{grid-area:n}#cfgPre [data-f=unit]{grid-area:u}#cfgPre [data-f=reason]{grid-area:r}#cfgPre .x{grid-area:x}
-@media(max-width:640px){#cfgShifts .shrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px 34px;grid-template-areas:"n n n x" "s e c ."}#cfgPre .prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px;grid-template-areas:"n n x" "u r ."}}
+@media(max-width:640px){#cfgPre .prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px;grid-template-areas:"n n x" "u r ."}}
 .srow .btn{white-space:nowrap;flex:none}
 .hrhead{display:flex;align-items:center;gap:12px}
 .hrhead .av{width:48px;height:48px;font-size:16px}
 .hrstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .hrstats div{background:var(--paper);border-radius:12px;padding:8px 10px;font-size:11.5px;font-weight:700;color:var(--ink-2)}
 .hrstats b{display:block;font-family:var(--display);font-weight:500;font-size:20px;color:var(--ink)}
+
+/* editor shift per hari */
+.shcard{padding:12px 0;border-bottom:1px solid var(--line-2);display:grid;gap:8px}
+.shtop{display:grid;grid-template-columns:44px minmax(0,1fr) 34px;gap:8px;align-items:center}
+.shtop input{min-height:42px}.shtop .x{grid-row:auto;grid-column:auto}.shtop input[type=color]{padding:3px}
+.shday{display:grid;grid-template-columns:96px minmax(0,1fr) 12px minmax(0,1fr);gap:6px;align-items:center;font-size:13px;font-weight:700;color:var(--ink-2)}
+.shday input{min-height:40px;padding:4px 8px}
+.shday .dash{text-align:center;color:var(--mute);line-height:40px}
+#jLegend b{font-weight:800;color:var(--ink);margin-right:2px}
 </style>
 </head>
 <body>
@@ -535,7 +542,7 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
   <div class="tools"><button class="btn" id="jCopy">Salin dari minggu lalu</button><button class="btn" id="jShare">Salin jadwal (WhatsApp)</button></div>
   <div class="legend" id="jLegend"></div>
   <div class="card scroll"><table class="sched" id="sched"></table></div>
-  <p class="hint">Telat dihitung dari jam mulai shift. Jenis shift dan jamnya diatur di tab Tim.</p>
+  <p class="hint">Telat dihitung dari jam mulai shift pada hari itu (jam Sabtu & Minggu bisa berbeda). Jam shift diatur di Tim → Pengaturan.</p>
 </section>
 
 <section id="v-hwaste" hidden>

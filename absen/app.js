@@ -11,7 +11,7 @@ const UNITS = ["shot", "cup", "porsi", "scoop", "pcs", "gr", "kg", "ml", "liter"
 const REASONS = ["Kalibrasi", "Icing / tester", "Salah buat", "Tumpah / jatuh", "Kadaluarsa", "Basi / rusak", "Sisa tak terjual", "Lainnya"];
 const DEF_CFG = {
   off: [], jam: "08:00", tol: 5, geoOn: false, loc: null, rad: 100, picOn: false,
-  shifts: [{ id: "pagi", name: "Pagi", start: "07:00", end: "15:00", color: "#F0A04B" }, { id: "siang", name: "Siang", start: "14:00", end: "22:00", color: "#1F5C5A" }],
+  shifts: [{ id: "pagi", name: "Pagi", start: "09:30", end: "17:30", days: { 6: { start: "08:30", end: "16:30" }, 0: { start: "08:30", end: "16:30" } }, color: "#F0A04B" }, { id: "sore", name: "Sore", start: "14:30", end: "22:00", days: { 6: { start: "15:30", end: "23:00" }, 0: { start: "14:30", end: "22:00" } }, color: "#1F5C5A" }],
   presets: [{ name: "Shot espresso", unit: "shot", reason: "Kalibrasi" }, { name: "Ice cream", unit: "scoop", reason: "Icing / tester" }],
   price: {}
 };
@@ -55,7 +55,10 @@ const dayOf = (id, d) => attM[id + "_" + d] || attC[id + "_" + d] || null;
 const tIn = (v) => (v?.ts ? hm(v.ts) : v?.in || "");
 const tOut = (v) => (v?.outTs ? hm(v.outTs) : v?.out || "");
 const shiftById = (sid) => (cfg.shifts || []).find((s) => s.id === sid) || null;
-const shiftOf = (id, d) => { const v = sched[ymOf(d)]?.d?.[d]?.[id]; return v === "off" ? "off" : shiftById(v); };
+// jam shift bisa berbeda per hari: days[6] = Sabtu, days[0] = Minggu, selainnya = Senin–Jumat
+const shiftAt = (s, d) => { if (!s || s === "off") return s; const o = s.days?.[prs(d).getDay()]; return o?.start ? { ...s, start: o.start, end: o.end || s.end } : s; };
+const shiftOf = (id, d) => { const v = sched[ymOf(d)]?.d?.[d]?.[id]; return v === "off" ? "off" : shiftAt(shiftById(v), d); };
+const shiftTimesTxt = (s) => { const w = `${s.start}–${s.end}`, sa = s.days?.[6]?.start ? `${s.days[6].start}–${s.days[6].end}` : w, mi = s.days?.[0]?.start ? `${s.days[0].start}–${s.days[0].end}` : w; return sa === w && mi === w ? w : `Sen–Jum ${w} · Sab ${sa} · Min ${mi}`; };
 const startTime = (id, d) => { const s = shiftOf(id, d); return s && s !== "off" ? s.start : cfg.jam; };
 const lateMin = (v, id, d) => { if (v?.s !== "H" || !tIn(v)) return 0; const st = startTime(id, d); if (!st) return 0; const m = mins(tIn(v)) - mins(st); return m > (+cfg.tol || 0) ? m : 0; };
 const priceOf = (n) => +(cfg.price || {})[String(n).trim().toLowerCase()] || 0;
@@ -438,7 +441,7 @@ function shiftOpts(cur) { return `<option value="">—</option>${(cfg.shifts || 
 function renderJadwal() {
   const ds = weekDays(), t = today(), tm = team();
   $("#jTitle").textContent = `${prs(ds[0]).getDate()} ${BLN[prs(ds[0]).getMonth()].slice(0, 3)} – ${nice(ds[6])}`;
-  $("#jLegend").innerHTML = (cfg.shifts || []).map((s) => `<span><span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span>${esc(s.name)} ${esc(s.start)}–${esc(s.end)}</span>`).join("") + '<span><span class="sw" style="--c:var(--L)"></span>Libur</span>';
+  $("#jLegend").innerHTML = (cfg.shifts || []).map((s) => `<span><span class="sw" style="--c:${esc(s.color || "var(--band)")}"></span><b>${esc(s.name)}</b> ${esc(shiftTimesTxt(s))}</span>`).join("") + '<span><span class="sw" style="--c:var(--L)"></span>Libur</span>';
   const T = $("#sched"); if (editing(T)) return;
   if (!tm.length) { T.innerHTML = '<tr><td style="padding:24px;color:var(--mute)">Belum ada barista aktif.</td></tr>'; return; }
   T.innerHTML = `<thead><tr><th class="nm">Barista</th>${ds.map((d) => `<th class="${d === t ? "today" : ""}">${HARI[prs(d).getDay()].slice(0, 3)}<br>${+d.slice(8)}</th>`).join("")}</tr></thead><tbody>${tm.map((id) => `<tr><th class="nm" scope="row"><span class="who">${avatar(id, 1)}<span>${esc(nm(id))}</span></span></th>${ds.map((d) => { const raw = sched[ymOf(d)]?.d?.[d]?.[id] || "", sh = shiftById(raw); return `<td class="${d === t ? "today" : ""}"><select data-d="${d}" data-id="${esc(id)}" style="--c:${raw === "off" ? "var(--L)" : esc(sh?.color || "transparent")}" aria-label="${esc(nm(id))} ${short(d)}">${shiftOpts(raw)}</select></td>`; }).join("")}</tr>`).join("")}</tbody>`;
@@ -528,7 +531,8 @@ function renderHTim() {
   $("#cfgGeoOn").checked = !!cfg.geoOn; $("#cfgPicOn").checked = !!cfg.picOn;
   $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
   $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
-  const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shrow" data-i="${i}"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><input type="time" data-f="start" value="${esc(s.start)}" aria-label="Mulai"><input type="time" data-f="end" value="${esc(s.end)}" aria-label="Selesai"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>`).join("") || '<p class="calc">Belum ada shift.</p>';
+  const tm2 = (s, k, f) => esc(k === "w" ? s[f] : s.days?.[k]?.[f] || s[f]);
+  const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shcard" data-i="${i}"><div class="shtop"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>${[["w", "Senin–Jumat"], ["6", "Sabtu"], ["0", "Minggu"]].map(([k, l]) => `<div class="shday"><span>${l}</span><input type="time" data-k="${k}" data-f="start" value="${tm2(s, k, "start")}" aria-label="${esc(s.name)} ${l} mulai"><span class="dash">–</span><input type="time" data-k="${k}" data-f="end" value="${tm2(s, k, "end")}" aria-label="${esc(s.name)} ${l} selesai"></div>`).join("")}</div>`).join("") || '<p class="calc" style="padding:12px 0">Belum ada shift.</p>';
   const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === p.reason ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
 }
 document.querySelectorAll("#tSeg [data-t]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); document.activeElement?.blur?.(); tTab = b.dataset.t; doRender(); scrollTo(0, 0); }));
@@ -542,9 +546,11 @@ $("#cfgGeoOn").onchange = (e) => { if (e.target.checked && !cfg.loc) { e.target.
 $("#cfgPicOn").onchange = (e) => { cfg.picOn = e.target.checked; saveCfg(); };
 $("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else toast(e.message); } b.disabled = false; b.textContent = "Atur di sini"; };
 $("#cfgOff").addEventListener("change", () => { cfg.off = [...$("#cfgOff").querySelectorAll("input:checked")].map((i) => +i.value); saveCfg(); });
-$("#cfgShifts").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const s = structuredClone(cfg.shifts || []); s[+r.dataset.i][e.target.dataset.f] = e.target.value.trim(); cfg.shifts = s.filter((x) => x.name); e.target.blur(); saveCfg(); });
+$("#cfgShifts").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const s = structuredClone(cfg.shifts || []), sh = s[+r.dataset.i], f = e.target.dataset.f, k = e.target.dataset.k, v = e.target.value.trim();
+  if (k && k !== "w") { sh.days = sh.days || {}; sh.days[k] = { start: sh.days[k]?.start || sh.start, end: sh.days[k]?.end || sh.end, [f]: v }; } else sh[f] = v;
+  cfg.shifts = s.filter((x) => x.name); e.target.blur(); saveCfg(); });
 $("#cfgShifts").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const s = structuredClone(cfg.shifts || []); s.splice(+b.dataset.rm, 1); cfg.shifts = s; saveCfg(); });
-$("#shAdd").onclick = () => { cfg.shifts = [...(cfg.shifts || []), { id: newId(), name: "Shift baru", start: "10:00", end: "18:00", color: "#d08a00" }]; saveCfg(); };
+$("#shAdd").onclick = () => { cfg.shifts = [...(cfg.shifts || []), { id: newId(), name: "Shift baru", start: "10:00", end: "18:00", days: {}, color: "#B9502D" }]; saveCfg(); };
 $("#cfgPre").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const p = structuredClone(cfg.presets || []); p[+r.dataset.i][e.target.dataset.f] = e.target.value.trim(); cfg.presets = p.filter((x) => x.name); e.target.blur(); saveCfg(); });
 $("#cfgPre").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (!b) return; const p = structuredClone(cfg.presets || []); p.splice(+b.dataset.rm, 1); cfg.presets = p; saveCfg(); });
 $("#preAdd").onclick = () => open(`<h2>Tombol waste cepat</h2><label>Item<input id="pN" placeholder="mis. Susu steam" autofocus></label><div class="two"><label>Satuan<select id="pU">${UNITS.map((u) => `<option>${u}</option>`).join("")}</select></label><label>Alasan<select id="pR">${REASONS.map((r) => `<option>${r}</option>`).join("")}</select></label></div><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="pOk">Tambah</button></div>`, () => {
