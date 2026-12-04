@@ -105,6 +105,7 @@ function renderMenu() {
 }
 const VIEWS = { bar: ["babsen", "bbelanja", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim"] };
 let rq = 0;
+const toTop = () => { document.body.scrollTop = 0; scrollTo(0, 0); };
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
 function doRender() {
   const vs = VIEWS[role] || [];
@@ -124,7 +125,7 @@ function doRender() {
   $("#dlItems").innerHTML = [...names].sort().map((n) => `<option value="${esc(n)}">`).join("");
   $("#dlWhere").innerHTML = [...wh].sort().map((n) => `<option value="${esc(n)}">`).join("");
 }
-addEventListener("hashchange", () => { view = location.hash.slice(1); render(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { view = location.hash.slice(1); render(); toTop(); });
 
 /* ================= sheet ================= */
 const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null;
@@ -691,7 +692,7 @@ function renderHTim() {
   const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shcard" data-i="${i}"><div class="shtop"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>${[["w", "Senin–Jumat"], ["6", "Sabtu"], ["0", "Minggu"]].map(([k, l]) => `<div class="shday"><span>${l}</span><input type="time" data-k="${k}" data-f="start" value="${tm2(s, k, "start")}" aria-label="${esc(s.name)} ${l} mulai"><span class="dash">–</span><input type="time" data-k="${k}" data-f="end" value="${tm2(s, k, "end")}" aria-label="${esc(s.name)} ${l} selesai"></div>`).join("")}</div>`).join("") || '<p class="calc" style="padding:12px 0">Belum ada shift.</p>';
   const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === p.reason ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
 }
-document.querySelectorAll("#tSeg [data-t]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); document.activeElement?.blur?.(); tTab = b.dataset.t; doRender(); scrollTo(0, 0); }));
+document.querySelectorAll("#tSeg [data-t]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); document.activeElement?.blur?.(); tTab = b.dataset.t; doRender(); toTop(); }));
 $("#tList").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openHr(b.dataset.edit); });
 $("#tPending").addEventListener("click", (e) => { const b = e.target.closest("[data-role]"); if (!b) return; const [id, r] = b.dataset.role.split("|"); api.setRole(id, r).then(() => toast(r === "remove" ? "Pendaftaran ditolak" : nm(id) + " disetujui sebagai barista"), fail); });
 function saveCfg() { render(); api.set("cfg/main", cfg).catch(fail); }
