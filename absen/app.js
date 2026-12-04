@@ -1,3 +1,4 @@
+import { initSky } from "./sky.js";
 import { NAMA_KEDAI } from "./config.js";
 import { createBackend } from "./data.js";
 
@@ -822,6 +823,7 @@ $("#regOk").onclick = async () => {
 document.addEventListener("touchmove", (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ================= PWA ================= */
+try { initSky(); } catch (e) { console.error(e); }
 try { navigator.storage?.persist?.(); } catch {}
 if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;

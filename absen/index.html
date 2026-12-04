@@ -468,6 +468,39 @@ body.islogin .top{display:none}body.islogin .login{min-height:100vh;min-height:1
 .wd i{font-style:normal;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:99px;background:color-mix(in srgb,var(--c) 18%,#fff);color:var(--ink);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .wd.now{background:#fff;box-shadow:inset 0 0 0 2px var(--terra)}
 .wd small{font-size:10px;color:var(--mute);font-weight:600}
+
+/* langit halaman masuk */
+#sky{display:none}
+body.islogin{background:transparent}
+body.islogin #sky{display:block;position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:linear-gradient(180deg,var(--s1) 0%,var(--s2) 52%,var(--s3) 80%);transition:background 1.2s}
+body.islogin main,body.islogin .demo-banner,body.islogin #demoBar{position:relative;z-index:1}
+#sky i{position:absolute;display:block}
+#sky .stars{inset:0;animation:tw 6s ease-in-out infinite alternate}
+@keyframes tw{to{opacity:.6}}
+#sky .orb{left:var(--bx);top:var(--by);width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;transition:opacity 1s}
+#sky .orb.sun{background:radial-gradient(circle,#FFF6D8 0 30%,#FFD98A 42%,rgba(255,200,110,.35) 55%,transparent 72%);filter:blur(.3px)}
+#sky .subuh .orb.sun,#sky.senja .orb.sun,#sky.subuh .orb.sun{background:radial-gradient(circle,#FFE3B8 0 28%,#FFA766 42%,rgba(255,140,90,.35) 56%,transparent 72%)}
+#sky .orb.moon{width:64px;height:64px;margin:-32px 0 0 -32px;background:radial-gradient(circle at 38% 38%,#FDFBF2 0 34%,#E7E3D2 46%,rgba(230,230,210,.18) 58%,transparent 72%)}
+#sky .gloom{inset:0;background:linear-gradient(180deg,#5B6470,#8A929B 70%,#A9AEB3);opacity:var(--gloom);mix-blend-mode:multiply}
+#sky.malam .gloom{background:linear-gradient(180deg,#20242E,#3A3F4C)}
+#sky .cloud{top:var(--y);left:-40%;width:46%;height:70px;border-radius:99px;background:radial-gradient(60% 90% at 30% 60%,rgba(255,255,255,.9),transparent 70%),radial-gradient(50% 100% at 62% 45%,rgba(255,255,255,.85),transparent 72%),radial-gradient(45% 80% at 82% 65%,rgba(255,255,255,.75),transparent 72%);filter:blur(4px);opacity:.8;transform:scale(var(--z));animation:drift var(--d) linear var(--o) infinite}
+#sky.malam .cloud{opacity:.22}
+#sky.mendung .cloud,#sky.gerimis .cloud,#sky.hujan .cloud,#sky.badai .cloud{background:radial-gradient(60% 90% at 30% 60%,rgba(214,218,224,.95),transparent 70%),radial-gradient(50% 100% at 62% 45%,rgba(196,201,209,.9),transparent 72%),radial-gradient(45% 80% at 82% 65%,rgba(226,229,233,.85),transparent 72%);height:96px}
+@keyframes drift{to{left:110%}}
+#sky .rain{inset:-20% -10% 0;background:repeating-linear-gradient(105deg,transparent 0 13px,rgba(255,255,255,.28) 13px 14px,transparent 14px 31px);background-size:100% 220px;animation:fall .5s linear infinite;opacity:.55}
+#sky .rain.gerimis{opacity:.3;animation-duration:.8s}
+#sky .rain.badai{opacity:.75;animation-duration:.35s}
+@keyframes fall{to{background-position:-40px 220px}}
+#sky .flash{inset:0;background:#fff;opacity:0;animation:flash 9s infinite}
+@keyframes flash{0%,93%,100%{opacity:0}94%{opacity:.5}95%{opacity:0}96.5%{opacity:.35}}
+#sky .fog{inset:0;background:linear-gradient(180deg,transparent 20%,rgba(240,240,236,.55) 60%,rgba(240,240,236,.8));animation:tw 8s ease-in-out infinite alternate}
+#sky .sea{position:absolute;left:0;bottom:0;width:200%;height:24vh;animation:wave 18s linear infinite}
+#sky .sea .w1{fill:var(--w1);opacity:.85}#sky .sea .w2{fill:var(--w2)}
+@keyframes wave{to{transform:translateX(-50%)}}
+#sky .wx{position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12.5px;font-weight:700;color:var(--ink);background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);padding:6px 12px;border-radius:99px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#sky.siang .wx,#sky.pagi .wx,#sky.sore .wx{background:rgba(255,255,255,.42)}
+body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 6px rgba(10,20,40,.08)}
+@media (prefers-reduced-motion:reduce){#sky *{animation:none!important}}
 </style>
 </head>
 <body>
