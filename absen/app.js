@@ -468,8 +468,8 @@ function renderHDash() {
     `<div class="kc"><small>Tepat waktu · bulan ini</small><b>${cur.ot ?? "-"}<sub>%</sub></b><span class="meta">${diff == null ? "dari " + cur.H + " absen" : `<span class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}%</span> vs bulan lalu`}</span></div>` +
     `<div class="kc"><small>Jam kerja · bulan ini</small><b>${fmtH(cur.W)}<sub>jam</sub></b><span class="meta">rata-rata ${cur.D ? fmtH(cur.W / cur.D) : "0"} jam/shift</span></div>` +
     `<div class="kc"><small>Waste · bulan ini</small><b>${rpShort(wM)}</b><span class="meta">hari ini ${rp(wT)}</span></div>`;
-  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hSo").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; return; }
-  $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hSo").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
+  if (!allTeam().length && !pendingStaff().length) { $("#hAct").innerHTML = inviteHtml(); $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hTrend").hidden = $("#hRank").hidden = true; renderHSo(); return; }
+  $("#hNow").hidden = $("#hWeek").hidden = $("#hPiket").hidden = $("#hTrend").hidden = $("#hRank").hidden = false;
   // Perlu tindakan
   const al = [];
   for (const r of reqsOf().filter((r) => r.status === "wait")) { const n = workDays(r.from, r.to).length, cu = cuti(r.uid);
@@ -656,9 +656,9 @@ function openSo(id) {
 }
 function renderHSo() {
   const all = Object.values(soM).sort((a, b) => (b.t || 0) - (a.t || 0)), s = all[0];
-  if (!s) { $("#hSo").innerHTML = `<h2>Stock opname</h2><p class="calc">Belum ada stock opname. Barista mengisi lewat menu Stok, dan piket Stock Opname otomatis tercentang.</p>`; return; }
+  if (!s) { const w = cfg.piket?.so?.[prs(today()).getDay()]; $("#hSo").innerHTML = `<h2>Hasil stock opname</h2><div class="pki"><span class="ic">📋</span><span><b>Belum ada hasil</b><small>${w && people[w] ? `Petugas hari ini: ${esc(nm(w))}` : 'Atur petugas di <a href="#hjadwal" class="linkbtn" style="padding:0">Jadwal → Piket</a>'}</small></span></div>`; return; }
   const low = soLowOf(s);
-  $("#hSo").innerHTML = `<h2>Stock opname <small>${short(s.date)} · ${esc(nm(s.uid))}</small></h2>
+  $("#hSo").innerHTML = `<h2>Hasil stock opname <small>${short(s.date)} · ${esc(nm(s.uid))}</small></h2>
   <div class="pki ${low.length ? "" : "done"}" style="cursor:pointer" data-sopen="${esc(s.id)}"><span class="ic">📋</span><span><b>${s.kind === "m" ? "Bulanan" : "Mingguan"} · ${Object.keys(s.items).length} barang</b><small>${low.length ? `<span style="color:var(--A)">${low.length} di bawah min stock</span>` : "Semua di atas minimum"}</small></span><span class="ok" style="color:var(--sea-deep)">Lihat ›</span></div>
   ${low.length ? `<div class="chipset" style="margin-top:4px">${low.slice(0, 8).map((i) => `<span class="pchip" style="cursor:default">${esc(i.name)} <small>${soNumTxt(+s.items[i.name])} ${esc(i.unit)}</small></span>`).join("")}${low.length > 8 ? `<span class="calc">+${low.length - 8} lagi</span>` : ""}</div>` : ""}`;
 }
