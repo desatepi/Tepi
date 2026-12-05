@@ -480,6 +480,15 @@ async function sheetKey(make: boolean) {
   await saveSetting("absen", { sheet_key: k }); return k;
 }
 
+/* ---------- backup lengkap (untuk disimpan di Google Drive) ---------- */
+// tanpa data rahasia: token WA, kunci notifikasi & foto selfie tidak ikut
+const BACKUP_T = ["absen_att", "absen_att_inv", "absen_cal", "absen_cfg", "absen_hr", "absen_invite", "absen_kas", "absen_order", "absen_ot", "absen_ot_inv", "absen_pay", "absen_piket", "absen_req", "absen_sched", "absen_sched_inv", "absen_shop", "absen_so", "absen_swap", "absen_wa", "absen_wst", "staff", "admins"];
+async function backup() {
+  const tables: Record<string, unknown[]> = {};
+  for (const t of BACKUP_T) { const rows: unknown[] = []; for (let off = 0; ; off += 1000) { const a = await q(`${t}?select=*&limit=1000&offset=${off}`); rows.push(...a); if (a.length < 1000) break; } tables[t] = rows; }
+  return { app: "tepi-absen", made: new Date().toISOString(), counts: Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])), tables };
+}
+
 /* ---------- kirim list belanja ---------- */
 // Hanya bahan baku ini yang dikirim ke grup vendor; barang lain hanya ke head bar.
 const VENDOR: { name: string; unit: string; alias?: string[] }[] = [
@@ -560,6 +569,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method === "GET") {
     const u = new URL(req.url), m = u.pathname.match(/\/kas\/([a-z0-9]+)\/([a-f0-9]+)\.jpg$/i); if (m) return await kasImage(m[1], m[2]);
+    if (/\/backup\.json$/.test(u.pathname)) {
+      if (!(await sheetKeyOk(u.searchParams.get("key") || ""))) return json({ ok: false, error: "kunci salah" }, 403);
+      try { return new Response(JSON.stringify(await backup()), { headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } }); } catch (e) { return json({ ok: false, error: String((e as Error).message) }, 500); }
+    }
     if (/\/sheet(\.csv)?$/.test(u.pathname)) {
       if (!(await sheetKeyOk(u.searchParams.get("key") || ""))) return json({ ok: false, error: "kunci salah" }, 403);
       let p = u.searchParams.get("period") || "";
