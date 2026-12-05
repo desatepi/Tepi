@@ -271,7 +271,7 @@ function renderBAbsen() {
 }
 function openHist() {
   const id = user.uid, ym = ymOf(today()), rows = Object.values(attM).filter((x) => x.uid === id && x.ym === ym).sort((a, b) => (b.date < a.date ? -1 : 1));
-  open(`<h2>Riwayat absen</h2><p class="sub" style="margin-top:-8px">${BLN[+ym.slice(5) - 1]} ${ym.slice(0, 4)}</p>${rows.length ? `<ul class="hist" style="padding:0 4px;border:0">${rows.map((x) => `<li style="--sc:var(--${x.s})"><b>${short(x.date)}</b><span>${SL[x.s]}${x.n ? ` <small>· ${esc(x.n)}</small>` : ""}</span><span class="num">${tIn(x) ? esc(tIn(x)) + (tOut(x) ? "–" + esc(tOut(x)) : "") : ""}${lateMin(x, id, x.date) ? ' <span class="tag" style="--c:var(--acc)">telat</span>' : ""}</span></li>`).join("")}</ul>` : '<p class="calc" style="padding:14px 0">Belum ada absen bulan ini.</p>'}<div class="acts"><button class="btn" data-close>Tutup</button></div>`);
+  open(`<h2>Riwayat absen</h2><p class="sub" style="margin-top:-8px">${BLN[+ym.slice(5) - 1]} ${ym.slice(0, 4)}</p>${rows.length ? `<ul class="hist" style="padding:0 4px;border:0">${rows.map((x) => `<li style="--sc:var(--${x.s})"><b>${short(x.date)}</b><span>${SL[x.s]}${x.n ? ` <small>· ${esc(String(x.n).replace(/^\[(.*)\]$/, "$1"))}</small>` : ""}</span><span class="num">${tIn(x) ? esc(tIn(x)) + (tOut(x) ? "–" + esc(tOut(x)) : "") : ""}${lateMin(x, id, x.date) ? ' <span class="tag" style="--c:var(--acc)">telat</span>' : ""}</span></li>`).join("")}</ul>` : '<p class="calc" style="padding:14px 0">Belum ada absen bulan ini.</p>'}<div class="acts"><button class="btn" data-close>Tutup</button></div>`);
 }
 function otPrompt(id, t) {
   const mine = Object.values(ot).filter((o) => o.uid === id && o.date === t && o.status !== "x" && o.status !== "no");

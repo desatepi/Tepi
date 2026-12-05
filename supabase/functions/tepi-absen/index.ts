@@ -425,7 +425,7 @@ async function sheetData(c: any, startYm: string) {
   const rng = `date=gte.${from}&date=lte.${to}`;
   const [staff, inv, hr, sched, att, ot] = await Promise.all([
     q(`staff?role=in.(barista,kasir,dapur)&select=user_id,name,email`), q(`absen_invite?select=claimed_by,title,name`), q(`absen_hr?select=user_id,active`),
-    q(`absen_sched?${rng}&select=user_id,date,shift`), q(`absen_att?${rng}&select=user_id,date,s,ts,out_ts,in_txt,out_txt`), q(`absen_ot?${rng}&status=eq.ok&select=user_id,date,minutes,kind`)]);
+    q(`absen_sched?${rng}&select=user_id,date,shift`), q(`absen_att?${rng}&select=user_id,date,s,ts,out_ts,in_txt,out_txt,note`), q(`absen_ot?${rng}&status=eq.ok&select=user_id,date,minutes,kind`)]);
   const off = new Set(hr.filter((h: { active: boolean }) => h.active === false).map((h: { user_id: string }) => h.user_id));
   const RANK: Record<string, number> = { "head bar": 0, "senior barista": 1, "junior barista": 2 };
   const ttl: Record<string, string> = {}; for (const i of inv) if (i.claimed_by) ttl[i.claimed_by] = String(i.title || "").toLowerCase();
@@ -450,7 +450,7 @@ async function sheetData(c: any, startYm: string) {
           r.text = `${i} - ${oo}`.trim();
           const s = shiftOfRow(c, sh, d), st = s?.start || c.jam;
           if (st && i) { const late = mins(i.replace(".", ":")) - mins(st); if (late > tol) { if (late <= 15) r.t15 = 1; else r.t30 = 1; } }
-        } else if (a) r.text = LBL[a.s] || a.s;
+        } else if (a) { const lb = String(a.note || "").match(/^\[(.{1,24})\]$/); r.text = lb ? lb[1] : LBL[a.s] || a.s; } // keterangan khusus, mis. "[Jakarta]"
         else if (sh === "off") r.text = "Off";
         else if (sh && d < today) r.text = "Alpa";
         return r;
