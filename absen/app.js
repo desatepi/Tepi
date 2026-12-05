@@ -952,21 +952,24 @@ async function bxLoc() {
 /* ===== kalender shift saya ===== */
 let bCalYm = null;
 function renderBCal() {
-  const el = $("#bCal"); if (!el) return; const id = user.uid, ym = bCalYm || ymOf(today()), t = today(), [P, S] = shiftPS();
-  const first = prs(ym + "-01"), end = monthEnd(ym), lead = (first.getDay() + 6) % 7, k = count(id, ym);
+  const el = $("#bCal"); if (!el) return; const id = user.uid, ym = bCalYm || ymOf(today()), t = today(), [P] = shiftPS();
+  const first = prs(ym + "-01"), end = monthEnd(ym), lead = (first.getDay() + 6) % 7, k = count(id, ym), n = { p: 0, s: 0, l: 0 };
   let g = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((x) => `<span class="dw">${x}</span>`).join("") + "<span></span>".repeat(lead);
   for (const d of range(ym + "-01", end)) {
-    const x = shiftOf(id, d), v = dayOf(id, d), dd = prs(d);
-    let chip = '<i class="e">–</i>';
-    if (v && ["C", "I", "S"].includes(v.s)) chip = `<i style="--c:#E9D9B4;--c2:#5A4A22">${v.s === "C" ? "C" : v.s === "I" ? "I" : "S"}</i>`;
-    else if (x === "off") chip = '<i style="--c:#ECEAE4;--c2:#8A857A">L</i>';
-    else if (x && P && x.id === P.id) chip = '<i style="--c:#94BCBE">P</i>';
-    else if (x) chip = '<i style="--c:#1C1F1F">S</i>';
-    g += `<div class="bxc-d ${d === t ? "now" : ""} ${dd.getDay() === 0 || liburOf(d)?.[0] === "L" ? "sun" : ""}" ${liburOf(d) ? `title="${esc(liburOf(d)[1])}"` : ""}><span>${dd.getDate()}</span>${chip}</div>`;
+    const x = shiftOf(id, d), v = dayOf(id, d), dd = prs(d), hol = liburOf(d);
+    let c = "", lab = "";
+    if (v && ["C", "I", "S"].includes(v.s)) { c = "c"; lab = SL[v.s]; }
+    else if (x === "off") { c = "l"; lab = "Libur"; n.l++; }
+    else if (x && P && x.id === P.id) { c = "p"; lab = "Pagi"; n.p++; }
+    else if (x) { c = "s"; lab = "Sore"; n.s++; }
+    g += `<div class="bxc-d ${c} ${d === t ? "now" : ""} ${d < t ? "past" : ""} ${dd.getDay() === 0 || hol?.[0] === "L" ? "red" : ""}" ${hol ? `title="${esc(hol[1])}"` : ""}><b>${dd.getDate()}</b>${lab ? `<small>${lab}</small>` : ""}${hol ? "<i></i>" : ""}</div>`;
   }
+  const hols = Object.entries(LIBUR).filter(([d]) => d.startsWith(ym));
   el.innerHTML = `<div class="bxc-h"><h2>Jadwal shift saya</h2><div class="bxc-nav"><button id="bcPrev" aria-label="Bulan sebelumnya">‹</button><button id="bcNext" aria-label="Bulan berikutnya">›</button></div></div>
-  <div class="bxc-leg"><span style="--c:#94BCBE">Pagi</span><span style="--c:#1C1F1F">Sore</span><span style="--c:#ECEAE4;--c2:#8A857A">Libur</span><span style="--c:#E9D9B4;--c2:#5A4A22">Cuti/Izin</span></div>
-  <div class="bxc-m">${ymTxt(ym)}</div><div class="bxc-g">${g}</div>
+  <div class="bxc-m">${ymTxt(ym)}<small>${n.p} pagi · ${n.s} sore · ${n.l} libur</small></div>
+  <div class="bxc-g">${g}</div>
+  <div class="bxc-leg"><span class="p">Pagi</span><span class="s">Sore</span><span class="l">Libur</span><span class="c">Cuti/izin</span>${hols.length ? '<span class="h">Tanggal merah</span>' : ""}</div>
+  ${hols.length ? `<div class="bxc-hol">${hols.map(([d, [kk, nn]]) => `<span>${+d.slice(8)} ${BLN[+d.slice(5, 7) - 1].slice(0, 3)} · ${esc(nn)}</span>`).join("")}</div>` : ""}
   <p class="bxc-sum">Hadir ${k.H} · telat ${k.T} · izin/sakit ${k.I + k.S} · cuti ${k.C}</p>`;
 }
 document.addEventListener("click", (e) => {
