@@ -1753,6 +1753,15 @@ function renderHWaste() {
 }
 $("#hwPrice").addEventListener("change", (e) => { const n = e.target.dataset.p; if (!n) return; cfg.price = { ...(cfg.price || {}), [n.toLowerCase()]: +e.target.value || 0 }; saveCfg(); });
 $("#hwAll").addEventListener("click", (e) => { const b = e.target.closest("[data-wdel]"); if (b) api.del("wst/" + b.dataset.wdel).then(() => toast("Dihapus"), fail); });
+$("#hwSheet").onclick = async (e) => {
+  e.target.disabled = true;
+  try {
+    const j = api.mode === "demo" ? { key: "demo", url: "https://contoh/functions/v1/tepi-absen/sheet" } : await api.fn("sheet_info");
+    const url = j.url.replace(/\/sheet$/, "/waste.csv") + "?key=" + encodeURIComponent(j.key) + "&m=" + wMon;
+    await copy(`=IMPORTDATA("${url}")`, `Rumus ${BLN[+wMon.slice(5) - 1]} tersalin. Tempel di sel B4 sheet Waste - Bar.`);
+  } catch (er) { fail(er); }
+  e.target.disabled = false;
+};
 $("#hwPrev").onclick = () => { wMon = shiftYm(wMon, -1); syncSubs(); render(); };
 $("#hwNext").onclick = () => { wMon = shiftYm(wMon, 1); syncSubs(); render(); };
 
