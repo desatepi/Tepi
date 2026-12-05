@@ -26,6 +26,7 @@ const fmt = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.g
 const prs = (s) => { const [a, b, c] = s.split("-").map(Number); return new Date(a, b - 1, c); };
 const addD = (s, n) => { const d = prs(s); d.setDate(d.getDate() + n); return fmt(d); };
 const nice = (s) => { const d = prs(s); return d.getDate() + " " + BLN[d.getMonth()].slice(0, 3) + " " + d.getFullYear(); };
+const dm = (s) => { const d = prs(s); return d.getDate() + " " + BLN[d.getMonth()].slice(0, 3); };
 const short = (s) => { const d = prs(s); return HARI[d.getDay()].slice(0, 3) + " " + d.getDate() + " " + BLN[d.getMonth()].slice(0, 3); };
 const longD = (s) => { const d = prs(s); return HARI[d.getDay()] + ", " + d.getDate() + " " + BLN[d.getMonth()] + " " + d.getFullYear(); };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -151,8 +152,8 @@ function doRender() {
   document.body.classList.toggle("r-bar", role === "bar" || role === "wait");
   document.body.classList.toggle("r-hb", role === "hb");
   $("#sideFoot").hidden = !user;
-  $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" ? "Barista · " + nm(user.uid) : "Absensi & operasional";
-  try {
+  $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" && user ? "Barista · " + nm(user.uid) : "Absensi & operasional";
+  if (user && vs.length) try {
     ({ babsen: renderBAbsen, bso: renderBSo, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim }[view] || (() => {}))();
   } catch (e) { console.error(e); }
   const names = new Set((cfg.presets || []).map((p) => p.name)), wh = new Set();
@@ -252,7 +253,7 @@ function renderBAbsen() {
   $("#bWaBar").hidden = !!wa;
   $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu untuk pengingat belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
   const pp = payPeriod(curPayYm()), o = otOf(id, null, pp.from, pp.to);
-  $("#bOt").innerHTML = `<button class="otl" id="bOtOpen"><small>Total lembur · ${short(pp.from)} – ${short(pp.to)}</small><b>${rp(o.okRp)}</b><span class="otsplit"><span>Back up <b>${o.bu}×</b> · ${rpN(o.buRp)}</span><span>Per jam <b>${jamTxt(o.okMin)}</b> · ${rpN(o.hRp)}</span></span>${o.n ? `<em>${o.n} menunggu persetujuan</em>` : ""}</button><button class="btn sm pri" id="bOtNew">+ Lembur</button>`;
+  $("#bOt").innerHTML = `<button class="otl" id="bOtOpen"><small>Total lembur · ${dm(pp.from)} – ${dm(pp.to)}</small><b>${rp(o.okRp)}</b><span class="otsplit"><span>Back up <b>${o.bu}×</b> · ${rpN(o.buRp)}</span><span>Per jam <b>${jamTxt(o.okMin)}</b> · ${rpN(o.hRp)}</span></span>${o.n ? `<em>${o.n} menunggu persetujuan</em>` : ""}</button><button class="btn sm pri" id="bOtNew">+ Lembur</button>`;
 }
 function openHist() {
   const id = user.uid, ym = ymOf(today()), rows = Object.values(attM).filter((x) => x.uid === id && x.ym === ym).sort((a, b) => (b.date < a.date ? -1 : 1));
@@ -997,7 +998,7 @@ function renderBCal() {
     g += `<div class="bxc-d ${c} ${d === t ? "now" : ""} ${d < t ? "past" : ""} ${dd.getDay() === 0 || hol?.[0] === "L" ? "red" : ""}" ${hol ? `title="${esc(hol[1])}"` : ""}><b>${dd.getDate()}</b>${lab ? `<small>${lab}</small>` : ""}${hol ? "<i></i>" : ""}</div>`;
   }
   const hols = Object.entries(LIBUR).filter(([d]) => d.startsWith(ym));
-  el.innerHTML = `<div class="bxc-h"><h2>Jadwal shift saya</h2><div class="bxc-nav"><button id="bcPrev" aria-label="Bulan sebelumnya">‹</button><button id="bcNext" aria-label="Bulan berikutnya">›</button></div></div>
+  el.innerHTML = `<div class="bxc-h"><h2>Kalender shift</h2><div class="bxc-nav"><button id="bcPrev" aria-label="Bulan sebelumnya">‹</button><button id="bcNext" aria-label="Bulan berikutnya">›</button></div></div>
   <div class="bxc-m">${ymTxt(ym)}<small>${n.p} pagi · ${n.s} sore · ${n.l} libur</small></div>
   <div class="bxc-g">${g}</div>
   <div class="bxc-leg"><span class="p">Pagi</span><span class="s">Sore</span><span class="l">Libur</span><span class="c">Cuti/izin</span>${hols.length ? '<span class="h">Tanggal merah</span>' : ""}</div>
@@ -1034,7 +1035,7 @@ document.addEventListener("click", (e) => {
 let bxMode = "me", bxDay = null;
 function renderBWeek() {
   const el = $("#bWeekCard"); if (!el) return;
-  const t = today(), sel = bxDay || t, mon = monday(sel), tm = schedTeam(), me = user.uid, [P, S] = shiftPS();
+  const t = today(), sel = bxDay || t, mon = monday(sel), tm = schedTeam(), me = user.uid, [P, S] = shiftPS(); let swBtn = "";
   const has = (d) => bxMode === "me" ? (() => { const x = shiftOf(me, d); return x && x !== "off"; })() : tm.some((id) => { const x = shiftOf(id, d); return x && x !== "off"; });
   const strip = range(mon, addD(mon, 6)).map((d) => { const dd = prs(d); return `<button class="${d === sel ? "sel" : ""} ${has(d) ? "has" : ""}" data-bxd="${d}"><small>${HARI[dd.getDay()].slice(0, 3)}</small><b>${dd.getDate()}</b><i></i></button>`; }).join("");
   const avs = (ids) => `<span class="bxs-av">${ids.slice(0, 3).map((id) => avatar(id, 1)).join("")}${ids.length > 3 ? `<span class="more">+${ids.length - 3}</span>` : ""}</span>`;
@@ -1047,7 +1048,7 @@ function renderBWeek() {
     const x = shiftOf(me, sel);
     if (x === "off") items.push(`<div class="bxs-it" style="--bg2:#F3F1EC;--dot:#C9C2B5"><div><b>Libur</b><small>Selamat istirahat 🌴</small></div></div>`);
     else if (x) { const mates = (P && x.id === P.id ? by.p : by.s); items.push(shiftCard(P && x.id === P.id ? ps : ss, mates, P && x.id === P.id ? "#EAF3F3" : "#E8EAEA", P && x.id === P.id ? "#94BCBE" : "#1C1F1F")); }
-    if (x && sel >= t && !isOff(sel)) { const pend = Object.values(swaps).find((w) => w.date === sel && (w.from === me || w.to === me) && ["mate", "hb"].includes(w.status)); items.push(pend ? `<div class="bxs-empty" style="text-align:left">⇄ Tukar shift dengan ${esc(nm(pend.from === me ? pend.to : pend.from).split(" ")[0])} ${pend.status === "mate" ? "menunggu rekan" : "menunggu head bar"}</div>` : `<button class="btn sm swbtn" data-swnew="${sel}">⇄ Tukar shift hari ini</button>`); }
+    if (x && sel >= t && !isOff(sel)) { const pend = Object.values(swaps).find((w) => w.date === sel && (w.from === me || w.to === me) && ["mate", "hb"].includes(w.status)); if (pend) items.push(`<div class="bxs-empty" style="text-align:left">⇄ Tukar shift dengan ${esc(nm(pend.from === me ? pend.to : pend.from).split(" ")[0])} ${pend.status === "mate" ? "menunggu rekan" : "menunggu head bar"}</div>`); else swBtn = `<button class="btn sm" data-swnew="${sel}">⇄ Tukar shift</button>`; }
     else items.push('<div class="bxs-empty">Belum ada jadwal.</div>');
     for (const p of myPiket(me, sel)) { const dn = pkDone(p.id, sel); items.push(`<div class="bxs-it" style="--bg2:#FBF3E4;--dot:#E2B66B"><div><b>${p.ic} ${esc(p.name)}</b><small>Piket${dn ? " · selesai ✓" : ""}</small></div></div>`); }
   } else {
@@ -1058,11 +1059,11 @@ function renderBWeek() {
     if (!items.length) items.push('<div class="bxs-empty">Belum ada jadwal.</div>');
   }
   const sd = prs(sel);
-  el.innerHTML = `<div class="bxc-h"><h2>Jadwal</h2><div class="bxc-nav"><button id="bxPrev" aria-label="Minggu sebelumnya">‹</button><button id="bxNext" aria-label="Minggu berikutnya">›</button></div></div>
+  el.innerHTML = `<div class="bxc-h"><h2>Minggu ini</h2><div class="bxc-nav"><button id="bxPrev" aria-label="Minggu sebelumnya">‹</button><button id="bxNext" aria-label="Minggu berikutnya">›</button></div></div>
   <div class="bxs-tg"><button class="${bxMode === "me" ? "on" : ""}" data-bxm="me">Hanya saya</button><button class="${bxMode === "all" ? "on" : ""}" data-bxm="all">Semua</button></div>
   <div class="bxs-wk">${strip}</div>
   <div class="bxs-day"><div><b>${sd.getDate()}</b>${HARI[sd.getDay()].slice(0, 3)}</div><div class="bxs-list">${items.join("")}</div></div>
-  <div class="bxs-f"><button class="btn sm" data-wkshare="${mon}">${SHARE_IC} Bagikan jadwal</button><button class="linkbtn" id="bHistOpen">Riwayat absen</button></div>`;
+  <div class="bxs-f"><span class="bxs-fb">${swBtn}<button class="btn sm" data-wkshare="${mon}">${SHARE_IC} Bagikan</button></span><button class="linkbtn" id="bHistOpen">Riwayat</button></div>`;
 }
 document.addEventListener("click", (e) => {
   const d = e.target.closest("[data-bxd]"), m = e.target.closest("[data-bxm]"), nv = e.target.closest("#bxPrev,#bxNext");
@@ -1150,7 +1151,7 @@ function renderRapor(ym) {
   $("#hRank").innerHTML = `<h2>Rapor & Barista of the Month <small>${ymTxt(ym)}</small></h2>
   ${top ? `<div class="botm"><span class="crown">🏆</span>${avatar(top.id)}<div><small>Barista of the Month (sementara)</small><b>${esc(nm(top.id))}</b><span>Skor ${top.score} · tepat waktu ${top.ontime ?? "-"}% · piket ${top.pkD}/${top.pkN}</span></div></div>` : '<p class="calc">Skor muncul setelah ada absen bulan ini.</p>'}
   <div class="rlist">${rows.map((r, i) => `<div class="rrow"><span class="rk">${r.score != null ? i + 1 : "–"}</span>${avatar(r.id, 1)}<span class="rn"><b>${esc(nm(r.id).split(" ").slice(0, 2).join(" "))}</b><small>hadir ${r.H} · telat ${r.T}${r.alpa ? ` · <span style="color:var(--A)">alpa ${r.alpa}</span>` : ""} · piket ${r.pkD}/${r.pkN}</small></span><span class="rs"><i style="width:${r.score ?? 0}%"></i></span><b class="rv">${r.score ?? "–"}</b></div>`).join("")}</div>
-  <div class="wkf"><span class="calc">Tepat waktu 50% · hadir 30% · piket 20%</span><button class="btn sm" id="rpShare">${SHARE_IC} Bagikan</button></div>`;
+  <div class="wkf"><span class="calc">Bobot: tepat waktu 50 · hadir 30 · piket 20</span><button class="btn sm" id="rpShare">${SHARE_IC} Bagikan</button></div>`;
 }
 document.addEventListener("click", (e) => { if (e.target.closest("#rpShare")) shareRapor(ymOf(today())); });
 async function shareRapor(ym) {
@@ -1250,12 +1251,12 @@ function slipOf(id, ym, live) {
   const gross = earn.reduce((a, e) => a + e[2], 0), cut = ded.reduce((a, e) => a + e[2], 0);
   return { id, ym, name: nm(id), title: titleOf(id) || "Barista", per: perTxt(ym), payDate: payPeriod(ym).pay, base, meal, daily, backup, kasbon, mealDays, st, earn, ded, gross, cut, total: gross - cut, note: p?.note || "", saved: !!p, autoBackup: st.bu };
 }
-const pyRow = (r) => { const pub = !!payOf(r.id, payYm)?.extra?.snap; return `${avatar(r.id)}<span><b>${esc(nm(r.id))}</b><small>${r.base ? `Pokok ${rpN(r.base)} · hadir ${r.st.H}` : '<span style="color:var(--terra)">Gaji pokok belum diisi</span>'}${r.backup ? ` · back up ${r.backup}` : ""}${r.kasbon ? ` · kasbon ${rpN(r.kasbon)}` : ""}</small></span><span class="q" style="font-size:15px">${rpN(r.total)}<small style="color:${pub ? "var(--H)" : "var(--mute)"}">${pub ? "terbit ✓" : "draf"}</small></span>`; };
+const pyRow = (r) => { const pub = !!payOf(r.id, payYm)?.extra?.snap; return `${avatar(r.id)}<span><b>${esc(nm(r.id))}</b><small>${r.base ? `Pokok ${rpN(r.base)} · hadir ${r.st.H}` : '<span style="color:var(--terra)">Gaji pokok belum diisi</span>'}${r.backup ? ` · back up ${r.backup}` : ""}${r.kasbon ? ` · kasbon ${rpN(r.kasbon)}` : ""}</small></span><span class="q" style="font-size:15px">${r.base ? rpN(r.total) : "—"}<small style="color:${pub ? "var(--H)" : "var(--mute)"}">${pub ? "terbit ✓" : "draf"}</small></span>`; };
 function openPayroll() {
-  const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), sum = rows.reduce((s, r) => s + r.total, 0), c = payCfg(), rel = released(payYm);
+  const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), sum = rows.reduce((s, r) => s + (r.base ? r.total : 0), 0), c = payCfg(), rel = released(payYm);
   const pubN = ids.filter((id) => payOf(id, payYm)?.extra?.snap).length;
   open(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;margin-right:auto">Rekap gaji</h2><button class="nav" id="pyPrev" aria-label="Periode sebelumnya">‹</button><button class="nav" id="pyNext" aria-label="Periode berikutnya">›</button></div>
-  <p class="sub" style="margin-top:-6px">Gajian ${nice(payPeriod(payYm).pay)} · periode ${perTxt(payYm)}<br>Total ${rpN(sum)} · ${pubN}/${ids.length} slip diterbitkan${rel ? "" : ` · barista bisa melihat mulai ${nice(payPeriod(payYm).pay)}`}</p>
+  <p class="sub" style="margin-top:-6px">Periode ${perTxt(payYm)} · gajian ${nice(payPeriod(payYm).pay)}<br>Total ${rpN(sum)} · ${pubN}/${ids.length} slip terbit</p>
   <div class="mlist" style="padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden">${rows.length ? rows.map((r) => `<button class="mrow" data-slip="${esc(r.id)}">${pyRow(r)}</button>`).join("") : '<p class="calc" style="padding:14px">Belum ada barista.</p>'}</div>
   <details class="pyset" ${ids.some((i) => !baseOf(i)) ? "open" : ""}><summary>Gaji pokok & uang makan</summary>
   <div class="pygrid"><span></span><small>Gaji pokok / bulan</small><small>Uang makan / hari</small>${ids.map((i) => `<b>${esc(nm(i).split(" ")[0])}</b><input type="number" min="0" step="50000" inputmode="numeric" aria-label="Gaji pokok ${esc(nm(i))}" data-pyb="${esc(i)}" value="${baseOf(i) || ""}" placeholder="0"><input type="number" min="0" step="1000" inputmode="numeric" aria-label="Uang makan ${esc(nm(i))}" data-pym="${esc(i)}" value="${+hr[i]?.meal || ""}" placeholder="${c.meal || 0}">`).join("")}</div>
@@ -1637,7 +1638,7 @@ function renderHWaste() {
   const all = wasteOn(wMon); let tot = 0; const byI = {}, byR = {}, byB = {}, names = new Set();
   for (const i of all) { const c = costOf(i); tot += c; byI[i.name] = (byI[i.name] || 0) + c; byR[i.reason] = (byR[i.reason] || 0) + 1; byB[nm(i.uid)] = (byB[nm(i.uid)] || 0) + 1; names.add(i.name); }
   const kal = all.filter((i) => i.reason === "Kalibrasi").reduce((a, i) => a + costOf(i), 0), noP = [...names].filter((n) => !priceOf(n));
-  $("#hwKpi").innerHTML = kpi("trash", "var(--A)", rp(tot), "Total rugi") + kpi("list", "var(--band)", all.length, "Catatan") + kpi("bean", "var(--S)", rp(kal), "Dari kalibrasi") + kpi("tag", "var(--C)", names.size, "Jenis item") + kpi("warn", "var(--acc)", noP.length, "Item belum ada harga", noP.length);
+  $("#hwKpi").innerHTML = kpi("trash", "var(--A)", rp(tot), "Total rugi") + kpi("list", "var(--band)", all.length, "Catatan") + kpi("bean", "var(--S)", rp(kal), "Dari kalibrasi") + kpi("tag", "var(--C)", names.size, "Jenis item") + (noP.length ? kpi("warn", "var(--acc)", noP.length, "Item belum ada harga", noP.length) : "");
   $("#hwBars").innerHTML = "<h2>Ringkasan</h2>" + (all.length ? bars("Rugi terbesar per item", byI, rp) + bars("Alasan", byR, (v) => v + "×", "var(--band)") + bars("Dicatat oleh", byB, (v) => v + "×", "var(--C)") : '<p class="calc">Belum ada waste bulan ini.</p>');
   const P = $("#hwPrice"); if (!editing(P)) P.innerHTML = [...names].sort().map((n) => `<label class="price"><span style="color:var(--ink)">${esc(n)} <small style="color:var(--mute)">/ ${esc(all.find((i) => i.name === n)?.unit || "")}</small></span><input type="number" min="0" inputmode="numeric" data-p="${esc(n)}" value="${priceOf(n) || ""}" placeholder="Rp" aria-label="Harga ${esc(n)}"></label>`).join("") || '<p class="calc">Item muncul di sini setelah barista mencatat waste.</p>';
   const byD = {}; for (const i of all) (byD[i.date] = byD[i.date] || []).push(i);
@@ -1656,7 +1657,7 @@ function renderHBelanja() {
   $("#oShop").hidden = !subs2.length;
   $("#oShop").innerHTML = `<h2>Kiriman barista <small>${subs2.length} list</small></h2>` + subs2.map((s) => `<div class="al" style="grid-template-columns:36px minmax(0,1fr)"><span>${avatar(s.uid, 1)}</span><div><b>${esc(nm(s.uid))} · ${s.items.length} barang · ${s.t ? hm(s.t) : ""}</b><small>${s.sent?.head === "ok" ? "✓ WA head bar" : "✗ WA head bar"} · ${s.sent?.vendor === "ok" ? "✓ grup vendor" : esc(s.sent?.vendor || "")}${s.note ? " · " + esc(s.note) : ""}</small></div></div>`).join("");
   $("#oVendor").hidden = !cfg.vendorGroup;
-  $("#oTitle").textContent = longD(oDay); const diff = Math.round((prs(oDay) - prs(today())) / 864e5);
+  $("#oTitle").textContent = short(oDay) + " " + oDay.slice(0, 4); const diff = Math.round((prs(oDay) - prs(today())) / 864e5);
   $("#oRel").textContent = "Belanja · " + (diff === 0 ? "hari ini" : diff === -1 ? "kemarin" : diff === 1 ? "besok" : diff < 0 ? -diff + " hari lalu" : diff + " hari lagi"); $("#oPick").value = oDay;
   const items = order[oDay]?.items || [], done = items.filter((i) => i.done), tot = items.reduce((a, i) => a + (+i.price || 0), 0), totD = done.reduce((a, i) => a + (+i.price || 0), 0);
   $("#oKpi").innerHTML = kpi("ok", "var(--H)", done.length + "/" + items.length, "Sudah dibeli") + kpi("tag", "var(--band)", rp(tot), "Perkiraan" + (totD ? " · terbeli " + rp(totD) : ""));
@@ -1739,7 +1740,7 @@ function renderHTim() {
   $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
   $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
   const tm2 = (s, k, f) => esc(k === "w" ? s[f] : s.days?.[k]?.[f] || s[f]);
-  const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shcard" data-i="${i}"><div class="shtop"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>${[["w", "Senin–Jumat"], ["6", "Sabtu"], ["0", "Minggu"]].map(([k, l]) => `<div class="shday"><span>${l}</span><input type="time" data-k="${k}" data-f="start" value="${tm2(s, k, "start")}" aria-label="${esc(s.name)} ${l} mulai"><span class="dash">–</span><input type="time" data-k="${k}" data-f="end" value="${tm2(s, k, "end")}" aria-label="${esc(s.name)} ${l} selesai"></div>`).join("")}</div>`).join("") || '<p class="calc" style="padding:12px 0">Belum ada shift.</p>';
+  const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shcard" data-i="${i}"><div class="shtop"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>${[["w", "Senin–Jumat"], ["6", "Sabtu"], ["0", "Minggu"]].map(([k, l]) => `<div class="shday"><span>${l}</span><input type="time" data-k="${k}" data-f="start" value="${tm2(s, k, "start")}" aria-label="${esc(s.name)} ${l} mulai"><span class="sdash">–</span><input type="time" data-k="${k}" data-f="end" value="${tm2(s, k, "end")}" aria-label="${esc(s.name)} ${l} selesai"></div>`).join("")}</div>`).join("") || '<p class="calc" style="padding:12px 0">Belum ada shift.</p>';
   const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === reasonOf(p.reason) ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
 }
 document.querySelectorAll("#tSeg [data-t]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); document.activeElement?.blur?.(); tTab = b.dataset.t; doRender(); toTop(); }));
@@ -1850,7 +1851,7 @@ function openSwap(d) {
   <div class="mlist" id="swList" style="padding:0">${opts.map((o) => `<button class="mrow" data-swto="${esc(o.id)}" style="grid-template-columns:auto minmax(0,1fr) auto">${avatar(o.id)}<span><b>${esc(nm(o.id))}</b><small>Hari itu: ${esc(o.sh)}</small></span><span class="tag">pilih</span></button>`).join("") || '<p class="calc">Tidak ada rekan dengan shift berbeda di hari itu.</p>'}</div>
   <label>Alasan (opsional)<input id="swNote" maxlength="200" placeholder="mis. ada acara keluarga"></label>
   <p class="calc">Rekan harus setuju dulu, lalu head bar menyetujui. Jadwal & piket otomatis pindah setelah disetujui.</p>
-  <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="swOk" disabled>Ajukan Sekarang</button></div>`, () => {
+  <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="swOk" disabled>Ajukan</button></div>`, () => {
     let to = null;
     $("#swList").onclick = (e) => { const b = e.target.closest("[data-swto]"); if (!b) return; to = b.dataset.swto; $("#swList").querySelectorAll("[data-swto]").forEach((x) => { const on = x === b; x.classList.toggle("sel", on); x.lastElementChild.textContent = on ? "✓ dipilih" : "pilih"; }); $("#swOk").disabled = false; };
     $("#swOk").onclick = async () => {
@@ -2090,7 +2091,7 @@ function specialList(from, days) {
 const inDays = (d) => { const n = Math.round((prs(d) - prs(today())) / 864e5); return n === 0 ? "hari ini" : n === 1 ? "besok" : `${n} hari lagi`; };
 function renderHSpecial() {
   const el = $("#hSpecial"); if (!el) return; const l = specialList(today(), 45), noBirth = team().filter((id) => !hr[id]?.birth).length;
-  el.innerHTML = `<h2>Hari spesial <small>45 hari ke depan</small></h2>${l.slice(0, 7).map((x) => `<div class="pki ${x.d === today() ? "hot" : ""}"><span class="ic">${x.ic}</span><span><b>${esc(x.b)}</b><small>${short(x.d)} · ${esc(x.s)}</small></span><span class="ok" style="color:var(--mute);font-size:12px;font-weight:700">${inDays(x.d)}</span></div>`).join("") || '<p class="calc">Tidak ada hari spesial dalam 45 hari.</p>'}${noBirth ? `<p class="calc" style="margin-top:6px">${noBirth} barista belum diisi tanggal lahir · <a href="#htim" class="linkbtn" style="padding:0">isi di Tim</a></p>` : ""}`;
+  el.innerHTML = `<h2>Hari spesial <small>45 hari ke depan</small></h2>${l.slice(0, 4).map((x) => `<div class="pki ${x.d === today() ? "hot" : ""}"><span class="ic">${x.ic}</span><span><b>${esc(x.b)}</b><small>${short(x.d)} · ${esc(x.s)}</small></span><span class="ok" style="color:var(--mute);font-size:12px;font-weight:700">${inDays(x.d)}</span></div>`).join("") || '<p class="calc">Tidak ada hari spesial dalam 45 hari.</p>'}${noBirth ? `<p class="calc" style="margin-top:6px">${noBirth} barista belum diisi tanggal lahir · <a href="#htim" class="linkbtn" style="padding:0">isi di Tim</a></p>` : ""}`;
 }
 
 /* ================= langganan data ================= */

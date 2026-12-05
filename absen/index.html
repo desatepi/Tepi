@@ -399,7 +399,7 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 .shtop input{min-height:42px}.shtop .x{grid-row:auto;grid-column:auto}.shtop input[type=color]{padding:3px}
 .shday{display:grid;grid-template-columns:96px minmax(0,1fr) 12px minmax(0,1fr);gap:6px;align-items:center;font-size:13px;font-weight:700;color:var(--ink-2)}
 .shday input{min-height:40px;padding:4px 8px}
-.shday .dash{text-align:center;color:var(--mute);line-height:40px}
+.shday .sdash{text-align:center;color:var(--mute);line-height:40px}
 #jLegend b{font-weight:800;color:var(--ink);margin-right:2px}
 
 /* belanja & lembur */
@@ -949,6 +949,42 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
 .sl2n{margin:0 18px 10px;font-size:12.5px;color:var(--ink-2)}
 .sl2f{display:flex;justify-content:space-between;gap:8px;padding:10px 18px;border-top:1px solid #EDF1F0;font-size:10.5px;color:#8A9393;font-weight:600}
 .pyset{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:10px 12px}.pyset summary{font-weight:800;font-size:13.5px;cursor:pointer}
+
+/* ===== polish: rapi, ringkas, konsisten untuk barista & head bar ===== */
+.hello,.dh,.mhead{padding:14px 0 12px;align-items:center}
+body.r-bar .hello{padding:14px 0 12px}
+.mhead .nav,.dh .nav{flex:none}
+.sub{line-height:1.45}
+body.r-hb .hello>div::before,body.r-hb .dh>div:first-child::before{content:none}
+body.r-hb h1.big,body.r-bar h1.big{font-size:clamp(26px,7vw,34px);line-height:1.1}
+body.r-hb .btn.pri{background:#244547;border-color:#244547;box-shadow:0 6px 14px -8px rgba(36,69,71,.55)}
+body.r-hb .btn.pri:hover{background:#1C3A3C}
+.fld{display:grid;gap:6px}
+.lbl{font-size:.8rem;font-weight:700;color:var(--ink-2)}
+.fld .pills{margin-top:0}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:2px 0 12px}
+.tools .btn{flex:none;min-height:42px;font-size:13.5px}
+.legend{gap:6px 12px;font-size:12px;margin:2px 0 10px}
+.legend>span{white-space:nowrap}
+.legend i{width:18px;height:18px;line-height:18px;font-size:10.5px;border-radius:5px;margin-right:4px;vertical-align:-4px}
+.hint{font-size:12.5px;margin:10px 4px 28px;line-height:1.5}
+#hWeek,#hCuti{display:none!important}
+.bxs-fb{display:flex;gap:8px}
+.shday input{font-size:15px;padding:4px 6px}
+.bxs-f{flex-wrap:wrap}.bxs-f .btn,.bxs-f .linkbtn{white-space:nowrap}.bxs-f .btn.sm{padding:0 12px}
+#v-hbelanja .tools .btn{white-space:nowrap;font-size:13px;padding:0 10px}
+.rrow{grid-template-columns:22px auto minmax(0,1fr) 52px 30px}
+.rrow .rn small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.botm span:last-child{display:block}
+.kpis,.k4{gap:10px}
+body.r-hb .kc{padding:14px 16px}
+.items .empty,.pnl>p.calc{font-size:13px}
+.sec{margin:20px 0 8px}
+.sec h2{font-size:1rem}
+body.r-hb .pnl h2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+body.r-hb .pnl h2 small{font-size:11.5px}
+.card.form{gap:12px}
+.card.form h2{font-size:1rem;margin:0}
 </style>
 </head>
 <body>
@@ -1042,8 +1078,8 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
         <div class="card otrow" id="bScore" hidden></div>
         <div class="card otrow" id="bSlip" hidden></div>
       </div>
-      <div class="card bx-cal" id="bCal"></div>
       <div class="card bx-sched" id="bWeekCard"></div>
+      <div class="card bx-cal" id="bCal"></div>
       <p id="greet" hidden></p><div id="bSum" hidden></div>
     </div>
   </div>
@@ -1080,7 +1116,7 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
         <div class="two"><label>Dari<input type="date" id="cA"></label><label>Sampai<input type="date" id="cB"></label></div>
         <label>Alasan<input id="cN" placeholder="mis. acara keluarga di Ciamis"></label>
         <p class="calc" id="cInfo"></p>
-        <button class="btn pri" id="cSend">Ajukan Sekarang</button>
+        <button class="btn pri" id="cSend">Ajukan</button>
       </div>
     </div>
     <div><div class="sec" style="margin-top:0"><h2>Pengajuanku</h2></div><ul class="items" id="cList"></ul></div>
@@ -1103,14 +1139,14 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
 </section>
 
 <section id="v-bwaste" hidden>
-  <div class="hello"><div><h1 class="big">Catatan <em>waste</em></h1><p class="sub">Kalibrasi, tumpah, icing: catat semuanya supaya bisa ditekan.</p></div></div>
+  <div class="hello"><div><h1 class="big">Catatan <em>waste</em></h1><p class="sub">Catat semua yang terbuang.</p></div></div>
   <div class="cols">
     <div class="card form">
       <h2>Catat waste</h2>
-      <div><span class="calc">Cepat</span><div class="pills" id="wPre"></div></div>
+      <div class="fld"><span class="lbl">Cepat</span><div class="pills" id="wPre"></div></div>
       <label>Item<input id="wItem" list="dlItems" placeholder="mis. Shot espresso, ice cream, susu" autocomplete="off"></label>
       <div class="two"><label>Jumlah<input id="wQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="wUnit"></select></label></div>
-      <div><span class="calc">Alasan</span><div class="pills rsn" id="wReason" role="group" aria-label="Alasan"></div></div>
+      <div class="fld"><span class="lbl">Alasan</span><div class="pills rsn" id="wReason" role="group" aria-label="Alasan"></div></div>
       <label>Catatan<input id="wNote" placeholder="opsional, mis. grind terlalu halus"></label>
       <button class="btn pri" id="wAdd">Simpan waste</button>
     </div>
@@ -1146,7 +1182,7 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
   <div class="tools"><button class="btn" id="copyTsv">Salin ke spreadsheet</button><button class="btn pri" id="dlCsv">Unduh CSV</button></div>
   <div class="legend" id="legend"></div>
   <div class="card scroll"><table class="grid" id="grid"></table></div>
-  <p class="hint">Titik jingga = telat masuk. Ketuk kotak untuk melihat selfie, lokasi, jam masuk/pulang atau mengoreksi.</p>
+  <p class="hint">Titik jingga = telat. Ketuk kotak untuk detail atau koreksi.</p>
 </section>
 
 <section id="v-hjadwal" hidden>
@@ -1157,8 +1193,7 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
   <div class="sec"><h2>Piket mingguan</h2><button class="btn sm pri" id="pkAcak">🎲 Acak piket</button></div>
   <p class="calc" id="pkInfo" style="margin:-4px 2px 10px"></p>
   <div class="card pnl"><div class="wkg pkg" id="pkTable"></div><div class="wkleg"><span>📋 Stock Opname</span><span>🧊 Bersihkan Freezer</span><span>🥤 Bersihkan Chiller/Showcase</span><span>📦 Bersihkan Storage/Property Cafe</span></div></div>
-  <p class="hint">Barista yang kebagian piket dapat pop-up pengingat saat absen masuk.</p>
-  <p class="hint">Telat dihitung dari jam mulai shift pada hari itu (jam Sabtu & Minggu bisa berbeda). Jam shift diatur di Tim → Pengaturan.</p>
+  <p class="hint">Petugas piket dapat pengingat saat absen masuk. Jam shift diatur di Tim → Pengaturan.</p>
 </section>
 
 <section id="v-hwaste" hidden>
@@ -1166,21 +1201,21 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
   <div class="kpis" id="hwKpi" style="margin-bottom:18px"></div>
   <div class="dash">
     <div class="card panel2" id="hwBars"></div>
-    <div class="card panel2"><h2>Harga per satuan <small>untuk hitung rugi</small></h2><p class="calc">Barista tidak perlu tahu harga. Isi di sini, total rugi dihitung otomatis, termasuk catatan lama.</p><div id="hwPrice" style="display:grid;gap:6px"></div></div>
+    <div class="card panel2"><h2>Harga per satuan <small>untuk hitung rugi</small></h2><p class="calc">Hanya terlihat oleh head bar.</p><div id="hwPrice" style="display:grid;gap:6px"></div></div>
     <div class="card panel2 wide"><h2>Semua catatan waste</h2><div id="hwAll"></div></div>
   </div>
 </section>
 
 <section id="v-hbelanja" hidden>
-  <div class="dayhead"><button class="nav" id="oDPrev" aria-label="Hari sebelumnya">‹</button><div><p class="sub" style="margin:0" id="oRel"></p><h1 class="big" id="oTitle"></h1></div><button class="nav" id="oDNext" aria-label="Hari berikutnya">›</button></div>
+  <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0" id="oRel"></p><h1 class="big" id="oTitle"></h1></div><button class="nav" id="oDPrev" aria-label="Hari sebelumnya">‹</button><button class="nav" id="oDNext" aria-label="Hari berikutnya">›</button></div>
   <div class="cols">
     <div class="card form">
       <h2>Tambah belanjaan</h2>
       <label>Barang<input id="oItem" list="dlItems" placeholder="mis. Susu UHT, gula aren, es batu" autocomplete="off"></label>
       <div class="two"><label>Jumlah<input id="oQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="oUnit"></select></label></div>
-      <div class="two"><label>Beli di<input id="oWhere" list="dlWhere" placeholder="mis. Pasar, Indogrosir"></label><label>Harga total (Rp)<input id="oPrice" type="number" min="0" inputmode="numeric" placeholder="0"></label></div>
+      <div class="two"><label>Beli di<input id="oWhere" list="dlWhere" placeholder="mis. Pasar"></label><label>Harga total (Rp)<input id="oPrice" type="number" min="0" inputmode="numeric" placeholder="0"></label></div>
       <button class="btn pri" id="oAdd">Tambah ke daftar</button>
-      <div class="tools" style="margin:0"><button class="btn pri" id="oVendor">Kirim ke grup vendor</button><button class="btn" id="oCopy">Salin daftar (WhatsApp)</button><button class="btn" id="oPrev">Ambil yang belum dibeli kemarin</button></div>
+      <div class="tools" style="margin:0"><button class="btn pri" id="oVendor">Kirim ke grup vendor</button><button class="btn" id="oCopy">Salin ke WhatsApp</button><button class="btn" id="oPrev">Ambil sisa kemarin</button></div>
       <label>Tanggal lain<input type="date" id="oPick"></label>
     </div>
     <div><div class="kpis" id="oKpi" style="margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div><div class="card pnl" id="oShop" hidden style="margin-bottom:12px"></div><div id="oList"></div><div class="card panel2" id="oMonth"></div></div>
@@ -1195,8 +1230,7 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
     <div class="card mlist" id="tList"></div>
     <div class="sec"><h2>Nama terdaftar</h2><button class="btn sm" id="invAdd">+ Tambah nama</button></div>
     <div class="card mlist" id="tInv"></div>
-    <p class="calc" style="margin:10px 4px 0">Barista yang daftar lewat WhatsApp dengan nama lengkap yang sama (huruf besar/kecil bebas) langsung tersambung dan aktif tanpa perlu disetujui.</p>
-    <p class="calc" style="margin:10px 4px 32px">Jatah cuti bertambah 1 hari tiap genap 1 bulan kerja dan menumpuk sampai dipakai. Ketuk nama untuk mengatur tanggal mulai, kuota cuti, nama, WA, atau menghapus barista.</p>
+    <p class="hint">Ketuk nama untuk atur tanggal mulai, cuti, WA, atau hapus. Barista yang daftar dengan nama terdaftar langsung aktif. Cuti bertambah 1 hari tiap bulan kerja.</p>
   </div>
   <div id="tPaneSet" class="sets" hidden>
     <div class="sgroup"><h3>Absen</h3><div class="card">
