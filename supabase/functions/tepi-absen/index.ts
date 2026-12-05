@@ -210,11 +210,14 @@ async function signUrl(path: string, secs = 7 * 86400) {
   if (!r.ok || !j.signedURL) throw new Error("Foto tidak ditemukan di penyimpanan");
   return URL_ + "/storage/v1" + j.signedURL;
 }
-// kirim foto amplop saja (tanpa teks); kalau paket Fonnte tidak mendukung lampiran, kirim tautan fotonya
-async function sendPhoto(target: string, url: string) {
-  try { await fonnte(target, "", url); return "ok"; }
-  catch (_) { await fonnte(target, url); return "ok"; }
+// kirim foto amplop saja. Fonnte menolak pesan kosong, jadi keterangannya karakter tak terlihat
+// (kalau ditolak, pakai "📷"); kalau lampiran tidak didukung sama sekali, kirim tautan fotonya.
+async function sendImg(target: string, url: string) {
+  let err = "";
+  for (const cap of ["\u200b", "📷"]) { try { await fonnte(target, cap, url); return { mode: "foto", cap }; } catch (e) { err = String((e as Error).message); } }
+  await fonnte(target, url); return { mode: "tautan", reason: err };
 }
+async function sendPhoto(target: string, url: string) { await sendImg(target, url); return "ok"; }
 // deno-lint-ignore no-explicit-any
 async function kasSend(user: any, admin: boolean, body: any) {
   const id = String(body.id || "").replace(/[^a-z0-9]/gi, "");
@@ -401,8 +404,7 @@ Deno.serve(async (req) => {
     if (body.action === "kas_photo_test") {
       const c = await cfg(); if (!c.hbWa) throw new Error("Nomor WA head bar belum diisi");
       const img = "https://tepipangandaran.web.id/absen/absen-512.png";
-      try { await fonnte(c.hbWa, "", img); return json({ ok: true, mode: "foto" }); }
-      catch (e) { await fonnte(c.hbWa, "🔔 Tes setoran kas: paket Fonnte belum bisa kirim gambar, jadi yang terkirim tautan ini:\n" + img); return json({ ok: true, mode: "tautan", reason: String((e as Error).message) }); }
+      return json({ ok: true, ...(await sendImg(c.hbWa, img)) });
     }
     if (body.action === "bday_now") { const now = wib(); return json({ ok: true, sent: await birthdays(await cfg(), iso(now), 0, true) }); }
     if (body.action === "groups") return json({ ok: true, groups: await fonnteGroups(!!body.refresh) });
