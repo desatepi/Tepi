@@ -1783,8 +1783,8 @@ function renderHTim() {
   if (document.activeElement !== $("#cfgHbWa")) $("#cfgHbWa").value = showWa(cfg.hbWa);
   if (document.activeElement !== $("#cfgOtRate")) $("#cfgOtRate").value = otRate();
   if (document.activeElement !== $("#cfgRemindAt")) $("#cfgRemindAt").value = cfg.remindAt || "20:00";
-  for (const [id, k, dv] of [["cfgTmrAt", "tmrAt", "19:00"], ["cfgReportAt", "reportAt", "08:00"], ["cfgLateAfter", "lateAfter", 15], ["cfgMissAt", "missAt", "17:30"]]) if (document.activeElement !== $("#" + id)) $("#" + id).value = cfg[k] ?? dv;
-  $("#cfgTmrOn").checked = cfg.tmrOn !== false; $("#cfgLateOn").checked = cfg.lateOn !== false; $("#cfgMissOn").checked = cfg.missOn !== false; $("#cfgReportOn").checked = cfg.reportOn !== false; $("#cfgSoBuy").checked = cfg.soToBuy !== false;
+  for (const [id, k, dv] of [["cfgTmrAt", "tmrAt", "19:00"], ["cfgReportAt", "reportAt", "08:00"], ["cfgLateAfter", "lateAfter", 15], ["cfgMissAt", "missAt", "17:30"], ["cfgOffAt", "offAt", "08:00"]]) if (document.activeElement !== $("#" + id)) $("#" + id).value = cfg[k] ?? dv;
+  $("#cfgTmrOn").checked = cfg.tmrOn !== false; $("#cfgLateOn").checked = cfg.lateOn !== false; $("#cfgMissOn").checked = cfg.missOn !== false; $("#cfgOffOn").checked = cfg.offOn !== false; $("#cfgReportOn").checked = cfg.reportOn !== false; $("#cfgSoBuy").checked = cfg.soToBuy !== false;
   $("#cfgKgName").textContent = cfg.kasGroup ? (cfg.kasGroupName || cfg.kasGroup) : "belum dipilih";
   $("#cfgKasOn").closest(".sgroup").hidden = !FEAT_KAS; $("#cfgKasOn").checked = cfg.kasOn !== false; $("#cfgKasFonnte").checked = cfg.kasFonnte === true; $("#cfgKasPhoto").hidden = cfg.kasFonnte !== true; $("#cfgKasRecap").checked = cfg.kasRecapOn !== false; $("#cfgBdayOn").checked = cfg.bdayOn !== false;
   $("#cfgVgName").textContent = cfg.vendorGroup ? (cfg.vendorGroupName || cfg.vendorGroup) : "belum dipilih";
@@ -1804,9 +1804,10 @@ $("#cfgOtRate").onchange = (e) => { cfg.otRate = Math.max(0, Math.round(+e.targe
 $("#cfgRemindAt").onchange = (e) => { cfg.remindAt = e.target.value || "20:00"; saveCfg(); };
 $("#cfgVendorAuto").onchange = (e) => { cfg.vendorAuto = e.target.checked; saveCfg(); };
 $("#cfgRemindOn").onchange = (e) => { cfg.remindOn = e.target.checked; saveCfg(); };
-for (const [id, k] of [["cfgKasFonnte", "kasFonnte"], ["cfgKasOn", "kasOn"], ["cfgKasRecap", "kasRecapOn"], ["cfgBdayOn", "bdayOn"], ["cfgTmrOn", "tmrOn"], ["cfgLateOn", "lateOn"], ["cfgMissOn", "missOn"], ["cfgReportOn", "reportOn"], ["cfgSoBuy", "soToBuy"]]) $("#" + id).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); };
+for (const [id, k] of [["cfgKasFonnte", "kasFonnte"], ["cfgKasOn", "kasOn"], ["cfgKasRecap", "kasRecapOn"], ["cfgBdayOn", "bdayOn"], ["cfgTmrOn", "tmrOn"], ["cfgLateOn", "lateOn"], ["cfgMissOn", "missOn"], ["cfgOffOn", "offOn"], ["cfgReportOn", "reportOn"], ["cfgSoBuy", "soToBuy"]]) $("#" + id).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); };
 $("#cfgTmrAt").onchange = (e) => { cfg.tmrAt = e.target.value || "19:00"; saveCfg(); };
 $("#cfgReportAt").onchange = (e) => { cfg.reportAt = e.target.value || "08:00"; saveCfg(); };
+$("#cfgOffAt").onchange = (e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) { cfg.offAt = e.target.value; saveCfg(); } };
 $("#cfgMissAt").onchange = (e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) { cfg.missAt = e.target.value; saveCfg(); } };
 $("#cfgLateAfter").onchange = (e) => { cfg.lateAfter = Math.min(120, Math.max(5, Math.round(+e.target.value || 15))); saveCfg(); };
 $("#cfgTmrNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("tmr_now"); const s = Object.entries(j.sent || {}); toast(s.length ? s.map(([k, v]) => k + ": " + v).join(" · ") : "Belum ada jadwal untuk besok"); } catch (er) { fail(er); } e.target.disabled = false; };

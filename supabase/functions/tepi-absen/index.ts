@@ -244,6 +244,18 @@ async function outRemind(c: any, day: string, nowMin: number) {
   }
   return { pulang: res };
 }
+// pagi hari: ucapan untuk barista yang libur hari ini (notifikasi aplikasi saja, tanpa WA)
+// deno-lint-ignore no-explicit-any
+async function offGreet(c: any, day: string, nowMin: number, force = false) {
+  if (!force && (c.offOn === false || !(await inWindow("last_off", mins(c.offAt || "08:00"), nowMin, day)))) return { skipped: true };
+  const rows = await q(`absen_sched?date=eq.${day}&shift=eq.off&select=user_id`); if (!rows.length) return { none: true };
+  const ids = rows.map((r: { user_id: string }) => r.user_id), nm = await names(ids), res: Record<string, string> = {};
+  for (const id of ids) {
+    const n = (nm[id] || "").split(" ")[0] || "kamu";
+    try { const k = await push([id], { title: "🌴 Selamat istirahat!", body: `Hari ini kamu libur, ${n}. Have a nice day ☀️`, tag: "libur" }); res[n] = k ? `notif ${k} perangkat` : "belum aktifkan notifikasi"; } catch (e) { res[n] = String((e as Error).message); }
+  }
+  return { libur: res };
+}
 // deno-lint-ignore no-explicit-any
 async function weeklyReport(c: any, day: string, nowMin: number, force = false) {
   const thisMon = mondayOf(day);
@@ -568,7 +580,7 @@ Deno.serve(async (req) => {
       const st = (await setting("absen")) || {};
       if (!st.tick_key || body.key !== st.tick_key) return json({ ok: false }, 403);
       const c = await cfg(), now = wib(), day = iso(now), nowMin = now.getUTCHours() * 60 + now.getUTCMinutes(), out: Record<string, unknown> = {};
-      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["miss", () => missCheck(c, day, nowMin)], ["pulang", () => outRemind(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)], ["ultah", () => birthdays(c, day, nowMin)], ["kas", () => kasRecap(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
+      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["miss", () => missCheck(c, day, nowMin)], ["pulang", () => outRemind(c, day, nowMin)], ["libur", () => offGreet(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)], ["ultah", () => birthdays(c, day, nowMin)], ["kas", () => kasRecap(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
       return json({ ok: true, ...out });
     }
     const user = await authUser(req);
