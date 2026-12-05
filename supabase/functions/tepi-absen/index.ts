@@ -210,6 +210,23 @@ async function signUrl(path: string, secs = 7 * 86400) {
   if (!r.ok || !j.signedURL) throw new Error("Foto tidak ditemukan di penyimpanan");
   return URL_ + "/storage/v1" + j.signedURL;
 }
+// Tautan foto yang ramah Fonnte: berakhiran .jpg, tanpa query string (Fonnte tidak bisa mengambil tautan bergaya S3).
+// Token = HMAC id setoran dengan kunci rahasia, jadi tautan tidak bisa ditebak.
+async function kasToken(id: string) {
+  const st = (await setting("absen")) || {};
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(st.tick_key || KEY)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("kas:" + id)));
+  return [...sig].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const kasUrl = async (id: string) => `${URL_}/functions/v1/tepi-absen/kas/${id}/${await kasToken(id)}.jpg`;
+async function kasImage(id: string, tok: string) {
+  if (tok !== (await kasToken(id))) return new Response("not found", { status: 404 });
+  const k = (await q(`absen_kas?id=eq.${id}&select=photo`))[0];
+  if (!k) return new Response("not found", { status: 404 });
+  const r = await fetch(`${URL_}/storage/v1/object/absen-kas/${k.photo.split("/").map(encodeURIComponent).join("/")}`, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } });
+  if (!r.ok) return new Response("not found", { status: 404 });
+  return new Response(r.body, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=604800" } });
+}
 // kirim foto amplop saja. Fonnte menolak pesan kosong, jadi keterangannya karakter tak terlihat
 // (kalau ditolak, pakai "📷"); kalau lampiran tidak didukung sama sekali, kirim tautan fotonya.
 async function sendImg(target: string, url: string) {
@@ -226,7 +243,7 @@ async function kasSend(user: any, admin: boolean, body: any) {
   if (!admin && k.user_id !== user.id) throw new Error("Bukan setoranmu");
   const prev = k.sent || {};
   if (!admin && prev.head === "ok" && prev.group === "ok") return { ok: true, sent: prev };
-  const c = await cfg(), url = await signUrl(k.photo);
+  const c = await cfg(), url = await kasUrl(id);
   const sent: Record<string, string> = { ...prev };
   const redo = admin && body.resend;
   if (redo || prev.head !== "ok") { if (c.hbWa) { try { sent.head = await sendPhoto(c.hbWa, url); } catch (e) { sent.head = String((e as Error).message); } } else sent.head = "Nomor WA head bar belum diatur"; }
@@ -374,6 +391,7 @@ async function suggestions() {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method === "GET") { const m = new URL(req.url).pathname.match(/\/kas\/([a-z0-9]+)\/([a-f0-9]+)\.jpg$/i); if (m) return await kasImage(m[1], m[2]); }
   if (req.method !== "POST") return json({ ok: true, name: "tepi-absen" });
   // deno-lint-ignore no-explicit-any
   let body: any = {};
