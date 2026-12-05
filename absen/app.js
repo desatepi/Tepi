@@ -180,6 +180,8 @@ function open(html, init) {
   // tombol kembali (Android) / gesture back menutup lembar, bukan pindah halaman
   if (!history.state?.sheet) { try { history.pushState({ sheet: 1 }, ""); } catch {} }
   sheet.hidden = false; init?.();
+  // tombol tutup di pojok kanan atas semua lembar (kecuali lembar wajib)
+  if (!sheetLock) pane.insertAdjacentHTML("afterbegin", '<button type="button" class="pxclose" data-close aria-label="Tutup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>');
   // di HP jangan langsung munculkan keyboard; fokus ke lembar saja
   const f = pane.querySelector("[autofocus]") || (touch ? null : pane.querySelector("input,select,button,textarea"));
   if (f) f.focus(); else { pane.tabIndex = -1; pane.focus({ preventScroll: true }); }
@@ -2346,6 +2348,10 @@ setTimeout(fitVH, 500);
 try { initSky(); } catch (e) { console.error(e); }
 try { navigator.storage?.persist?.(); } catch {}
 if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+// versi baru terbit → muat ulang otomatis saat aplikasi dibuka lagi (iPhone sering menyimpan halaman lama di memori)
+{ let ver = null; const v = async () => { try { const t = await (await fetch("sw.js", { cache: "no-store" })).text(); return (t.match(/tepi-absen-v\d+/) || [""])[0]; } catch { return null; } };
+  v().then((x) => (ver = x));
+  document.addEventListener("visibilitychange", async () => { if (document.visibilityState !== "visible" || !ver) return; const x = await v(); if (x && x !== ver && sheet.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) location.reload(); }); }
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 /* ---------- notifikasi aplikasi (Web Push): masuk walau aplikasi ditutup ---------- */

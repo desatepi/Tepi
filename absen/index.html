@@ -1053,7 +1053,7 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 
 /* rekap gaji halaman */
 #v-hgaji .gwrap{display:grid;gap:12px;max-width:720px}
-.ghead{margin-bottom:12px}.ghead .gback{display:inline-block;font-size:13.5px;margin-bottom:2px}
+
 #v-hgaji .py-per{max-width:720px;margin-bottom:12px;background:#fff;border:1px solid var(--line)}
 #v-hgaji .py-per .nav{background:var(--paper)}
 #v-hgaji .tools{max-width:720px;display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-bottom:12px}
@@ -1062,6 +1062,12 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 #v-hgaji .py-hint{margin:-4px 4px 0;line-height:1.45}
 #v-hgaji .nav:disabled{opacity:.35}
 .gback{color:var(--sea);font-weight:800;text-decoration:none}
+
+.pxclose{position:sticky;top:0;justify-self:end;width:36px;height:36px;margin:-6px -4px -50px 0;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center;z-index:5;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.pane>.pxclose+h2,.pane>.pxclose+.hrhead{padding-right:44px}
+.ghead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ghead small{display:block;font-size:12.5px;font-weight:700;color:var(--mute)}
+.gbk{flex:none;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);display:grid;place-items:center}
 </style>
 </head>
 <body>
@@ -1300,7 +1306,7 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 </section>
 
 <section id="v-hgaji" hidden>
-  <div class="ghead"><a href="#hdash" class="gback">‹ Dashboard</a><h1 class="big">Rekap gaji</h1></div>
+  <div class="ghead"><a href="#hdash" class="gbk" aria-label="Kembali ke dashboard"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><div><small>Dashboard</small><h1 class="big">Rekap gaji</h1></div></div>
   <div class="py-per"><button class="nav" id="gPrev" aria-label="Periode sebelumnya">‹</button><span><b id="gTitle"></b><small id="gState"></small></span><button class="nav" id="gNext" aria-label="Periode berikutnya">›</button></div>
   <div id="gBody"></div>
 </section>
