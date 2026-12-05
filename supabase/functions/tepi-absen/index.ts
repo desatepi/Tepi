@@ -210,10 +210,10 @@ async function signUrl(path: string, secs = 7 * 86400) {
   if (!r.ok || !j.signedURL) throw new Error("Foto tidak ditemukan di penyimpanan");
   return URL_ + "/storage/v1" + j.signedURL;
 }
-// kirim foto + keterangan; kalau paket Fonnte tidak mendukung lampiran, kirim teks berisi tautan foto
-async function sendPhoto(target: string, caption: string, url: string) {
-  try { await fonnte(target, caption, url); return "ok"; }
-  catch (_) { await fonnte(target, caption + `\n\n📷 Foto amplop: ${url}`); return "ok"; }
+// kirim foto amplop saja (tanpa teks); kalau paket Fonnte tidak mendukung lampiran, kirim tautan fotonya
+async function sendPhoto(target: string, url: string) {
+  try { await fonnte(target, "", url); return "ok"; }
+  catch (_) { await fonnte(target, url); return "ok"; }
 }
 // deno-lint-ignore no-explicit-any
 async function kasSend(user: any, admin: boolean, body: any) {
@@ -223,14 +223,11 @@ async function kasSend(user: any, admin: boolean, body: any) {
   if (!admin && k.user_id !== user.id) throw new Error("Bukan setoranmu");
   const prev = k.sent || {};
   if (!admin && prev.head === "ok" && prev.group === "ok") return { ok: true, sent: prev };
-  const c = await cfg(), nm = await names([k.user_id]), url = await signUrl(k.photo);
-  const t = new Date(new Date(k.created_at).getTime() + 7 * 3600e3), jam = pad(t.getUTCHours()) + "." + pad(t.getUTCMinutes());
-  const diff = k.sales != null ? k.amount - k.sales : null;
-  const cap = `💰 *Setoran kas Tepi Pangandaran*\n${tgl(k.date)} · ${jam} WIB${k.shift ? `\nShift: ${k.shift}` : ""}\nBarista: ${nm[k.user_id] || "-"}\n\n*Setoran: ${rpx(k.amount)}*${k.sales != null ? `\nPenjualan kasir: ${rpx(k.sales)}\nSelisih: ${diff === 0 ? "0 ✓" : (diff! > 0 ? "+" : "−") + rpx(Math.abs(diff!))}` : ""}${k.note ? `\nCatatan: ${k.note}` : ""}`;
+  const c = await cfg(), url = await signUrl(k.photo);
   const sent: Record<string, string> = { ...prev };
   const redo = admin && body.resend;
-  if (redo || prev.head !== "ok") { if (c.hbWa) { try { sent.head = await sendPhoto(c.hbWa, cap, url); } catch (e) { sent.head = String((e as Error).message); } } else sent.head = "Nomor WA head bar belum diatur"; }
-  if (redo || prev.group !== "ok") { if (c.kasGroup) { try { sent.group = await sendPhoto(c.kasGroup, cap, url); } catch (e) { sent.group = String((e as Error).message); } } else sent.group = "Grup pemasukan belum dipilih"; }
+  if (redo || prev.head !== "ok") { if (c.hbWa) { try { sent.head = await sendPhoto(c.hbWa, url); } catch (e) { sent.head = String((e as Error).message); } } else sent.head = "Nomor WA head bar belum diatur"; }
+  if (redo || prev.group !== "ok") { if (c.kasGroup) { try { sent.group = await sendPhoto(c.kasGroup, url); } catch (e) { sent.group = String((e as Error).message); } } else sent.group = "Grup pemasukan belum dipilih"; }
   await rest(`absen_kas?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent }) });
   return { ok: true, sent };
 }
@@ -249,7 +246,8 @@ async function kasRecap(c: any, day: string, nowMin: number, force = "") {
     await fonnte(c.kasGroup, `📊 *${title}*\n${from === to ? tgl(from) : `${tgl(from)} – ${tgl(to)}`}\n\n${body || "Belum ada setoran."}\n\n*Total: ${rpx(tot)}* (${rows.length} setoran)\n\n_Otomatis dari Tepi Absen_`);
     return "ok";
   };
-  if (force === "day" || (!force && await inWindow("last_kas_day", mins(c.kasDayAt || "23:00"), nowMin, day))) out.harian = await send(day, day, "Pemasukan harian Tepi");
+  // rekap harian tidak dikirim otomatis (setoran harian cukup foto amplop); hanya lewat tombol manual
+  if (force === "day") out.harian = await send(day, day, "Pemasukan harian Tepi");
   const mon = mondayOf(day);
   if (force === "week" || (!force && dowOf(day) === 1 && await inWindow("last_kas_week", mins(c.reportAt || "08:00"), nowMin, mon))) out.mingguan = await send(addDays(mon, -7), addDays(mon, -1), "Pemasukan mingguan Tepi");
   const m1 = day.slice(0, 8) + "01";
