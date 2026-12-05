@@ -43,7 +43,7 @@ async function fonnte(target: string, message: string, fileUrl = "") {
   const r = await fetch("https://api.fonnte.com/send", { method: "POST", headers: { Authorization: String(w.token).trim() }, body: fd });
   const j = await r.json().catch(() => ({}));
   if (!(j.status === true || j.Status === true)) throw new Error("Fonnte: " + (j.reason || j.detail || "HTTP " + r.status));
-  return true;
+  return j;
 }
 async function fonnteGroups(refresh: boolean) {
   const w = (await setting("wa")) || {};
@@ -403,8 +403,9 @@ Deno.serve(async (req) => {
     if (body.action === "kas_recap_now") { const now = wib(); return json({ ok: true, ...(await kasRecap(await cfg(), iso(now), 0, String(body.kind || "day"))) }); }
     if (body.action === "kas_photo_test") {
       const c = await cfg(); if (!c.hbWa) throw new Error("Nomor WA head bar belum diisi");
-      const img = "https://tepipangandaran.web.id/absen/absen-512.png";
-      return json({ ok: true, ...(await sendImg(c.hbWa, img)) });
+      // gambar contoh milik Fonnte sendiri (pasti bisa diambil) + teks, untuk tahu apakah paket mendukung lampiran
+      const j = await fonnte(c.hbWa, "🔔 Tes foto setoran kas (Tepi Absen). Kalau di atas teks ini ada gambar logo WhatsApp, kirim foto berhasil.", "https://md.fonnte.com/images/wa-logo.png");
+      return json({ ok: true, mode: "cek", detail: String(j.detail || ""), process: String(j.process || "") });
     }
     if (body.action === "bday_now") { const now = wib(); return json({ ok: true, sent: await birthdays(await cfg(), iso(now), 0, true) }); }
     if (body.action === "groups") return json({ ok: true, groups: await fonnteGroups(!!body.refresh) });
