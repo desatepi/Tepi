@@ -267,7 +267,7 @@ function renderBAbsen() {
   renderBWeek(); renderBCal();
   const wa = waMap[id]?.wa;
   $("#bWaBar").hidden = !!wa;
-  $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu untuk pengingat belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
+  $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu untuk pengingat penting (cadangan kalau notifikasi aplikasi belum aktif).</span><button class="btn sm" id="bWaSet">Isi</button>`;
   const pp = payPeriod(curPayYm()), o = otOf(id, null, pp.from, pp.to);
   $("#bOt").innerHTML = `<button class="otl" id="bOtOpen"><small>Total lembur · ${dm(pp.from)} – ${dm(pp.to)}</small><b>${rp(o.okRp)}</b><span class="otsplit"><span>Back up <b>${o.bu}×</b> · ${rpN(o.buRp)}</span><span>Per jam <b>${jamTxt(o.okMin)}</b> · ${rpN(o.hRp)}</span></span>${o.n ? `<em>${o.n} menunggu persetujuan</em>` : ""}</button><button class="btn sm pri" id="bOtNew">+ Lembur</button>`;
 }
@@ -323,7 +323,7 @@ function openOtList() {
 }
 function openWa() {
   const id = user.uid;
-  open(`<h2>Nomor WhatsApp</h2><p class="sub" style="margin-top:-6px">Untuk pengingat list belanja jam ${esc(cfg.remindAt || "20:00")}. Hanya bisa diisi sekali, perubahan lewat head bar.</p><label>Nomor WA<input id="waN" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(showWa(waMap[id]?.wa))}" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="waOk">Simpan</button></div>`, () => {
+  open(`<h2>Nomor WhatsApp</h2><p class="sub" style="margin-top:-6px">Untuk pengingat penting (telat absen, lupa absen, tukar shift) kalau notifikasi aplikasi belum aktif. Hanya bisa diisi sekali, perubahan lewat head bar.</p><label>Nomor WA<input id="waN" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(showWa(waMap[id]?.wa))}" autofocus></label><div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="waOk">Simpan</button></div>`, () => {
     $("#waOk").onclick = async () => { const w = normWa($("#waN").value); if (!w) { toast("Nomor WA belum benar, contoh 081234567890"); return; } try { await api.set("wa/" + id, { wa: w }); waMap[id] = { wa: w }; close(); toast("Nomor WA tersimpan"); render(); } catch (e) { fail(e); } };
   });
 }

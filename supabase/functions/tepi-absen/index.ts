@@ -94,12 +94,13 @@ async function push(uids: string[], n: Note) {
 }
 const adminIds = async () => (await q("admins?select=user_id")).map((r: { user_id: string }) => r.user_id);
 const pushAdmins = async (n: Note) => { try { return await push(await adminIds(), n); } catch (_) { return 0; } };
-// kirim ke satu barista: notifikasi aplikasi + WhatsApp (kalau ada nomor)
-async function notify(uid: string, wa: string | undefined, msg: string, n: Note) {
-  const r: string[] = [];
-  try { const k = await push([uid], n); if (k) r.push(`notif ${k} perangkat`); } catch (_) { /* abaikan */ }
-  if (wa) { try { await fonnte(wa, msg); r.push("WA terkirim"); } catch (e) { r.push("WA gagal: " + String((e as Error).message)); } }
-  return r.length ? r.join(" · ") : "belum ada nomor WA / notifikasi";
+// kirim ke satu barista: notifikasi aplikasi dulu. WhatsApp (hemat kuota Fonnte) hanya untuk pengingat penting
+// dan hanya kalau notifikasi aplikasi tidak sampai ke perangkat mana pun.
+async function notify(uid: string, wa: string | undefined, msg: string, n: Note, important = false) {
+  const r: string[] = []; let k = 0;
+  try { k = await push([uid], n); if (k) r.push(`notif ${k} perangkat`); } catch (_) { /* abaikan */ }
+  if (important && !k && wa) { try { await fonnte(wa, msg); r.push("WA terkirim"); } catch (e) { r.push("WA gagal: " + String((e as Error).message)); } }
+  return r.length ? r.join(" · ") : important ? "belum ada nomor WA / notifikasi" : "notifikasi aplikasi belum aktif (WA tidak dikirim)";
 }
 
 const isAdmin = async (uid: string) => (await q(`admins?user_id=eq.${uid}&select=user_id`)).length > 0;
@@ -195,7 +196,7 @@ async function lateAlerts(c: any, day: string, nowMin: number) {
   const nm = await names(ids), ph = await phones(ids), res: Record<string, string> = {};
   for (const r of miss) {
     const s = shiftOfRow(c, r.shift, day);
-    res[nm[r.user_id] || r.user_id] = await notify(r.user_id, ph[r.user_id], `⏰ Halo ${nm[r.user_id] || "barista"}, shift *${s.name}* mulai ${s.start} tapi kamu belum absen masuk.\nKalau sudah di kedai, absen sekarang ya: ${(c.siteUrl || "https://tepipangandaran.web.id/absen/")}`, { title: "⏰ Kamu belum absen masuk", body: `Shift ${s.name} mulai ${s.start}. Kalau sudah di kedai, absen sekarang ya.`, url: APP + "#babsen", tag: "telat" });
+    res[nm[r.user_id] || r.user_id] = await notify(r.user_id, ph[r.user_id], `⏰ Halo ${nm[r.user_id] || "barista"}, shift *${s.name}* mulai ${s.start} tapi kamu belum absen masuk.\nKalau sudah di kedai, absen sekarang ya: ${(c.siteUrl || "https://tepipangandaran.web.id/absen/")}`, { title: "⏰ Kamu belum absen masuk", body: `Shift ${s.name} mulai ${s.start}. Kalau sudah di kedai, absen sekarang ya.`, url: APP + "#babsen", tag: "telat" }, true);
   }
   await pushAdmins({ title: `⏰ ${miss.length} barista belum absen`, body: miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `${nm[r.user_id] || "?"} (${s.name} ${s.start})`; }).join(", "), url: APP + "#habsen", tag: "telat-hb" });
   if (c.hbWa) { try { await fonnte(c.hbWa, `⏰ *Belum absen* (${tgl(day)})\n${miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `• ${nm[r.user_id] || "?"} — shift ${s.name} ${s.start}`; }).join("\n")}`); } catch (_) { /* abaikan */ } }
@@ -377,17 +378,18 @@ async function swapNotify(user: any, admin: boolean, body: any) {
   if (!admin && w.from_uid !== user.id && w.to_uid !== user.id) throw new Error("Bukan permintaanmu");
   const c = await cfg(), nm = await names([w.from_uid, w.to_uid]), ph = await phones([w.from_uid, w.to_uid]);
   const A = nm[w.from_uid] || "Rekan", B = nm[w.to_uid] || "Rekan", link = c.siteUrl || "https://tepipangandaran.web.id/absen/", d = tgl(w.date);
-  const msgs: [string, string][] = [], P = (uid: string, title: string, b: string) => push([uid], { title, body: b, url: APP + "#babsen", tag: "swap-" + id }).catch(() => 0);
+  const got: Record<string, number> = {}, P = async (uid: string, title: string, b: string) => { got[uid] = (got[uid] || 0) + await push([uid], { title, body: b, url: APP + "#babsen", tag: "swap-" + id }).catch(() => 0); };
+  // WA ke barista hanya untuk yang penting (ajakan & hasil akhir) dan hanya kalau notifikasi aplikasi tidak sampai
+  const msgs: [string, string][] = [], W = (uid: string, m: string) => { if (!got[uid]) msgs.push([ph[uid], m]); };
   if (w.status === "mate") await P(w.to_uid, "🔁 Ajakan tukar shift", `${A} mengajak tukar shift ${d}. Setuju atau tolak di aplikasi.`);
   else if (w.status === "hb") { await pushAdmins({ title: "🔁 Tukar shift menunggu persetujuan", body: `${d}: ${A} (${w.from_shift}) ⇄ ${B} (${w.to_shift})`, url: APP + "#hdash", tag: "swap-" + id }); await P(w.from_uid, "🔁 Tukar shift disetujui rekan", `${B} setuju tukar shift ${d}. Menunggu head bar.`); }
   else if (w.status === "ok") { await P(w.from_uid, "✅ Tukar shift disetujui", `${d}: shift kamu sekarang ${w.to_shift}.`); await P(w.to_uid, "✅ Tukar shift disetujui", `${d}: shift kamu sekarang ${w.from_shift}.`); }
   else if (w.status === "no") { await P(w.from_uid, "❌ Tukar shift tidak disetujui", `${d} dengan ${B}. Jadwal tetap.`); if (w.decided_at && user.id !== w.to_uid) await P(w.to_uid, "❌ Tukar shift tidak disetujui", `${d} dengan ${A}. Jadwal tetap.`); }
   else if (w.status === "cancel") await P(w.to_uid, "↩️ Ajakan tukar shift dibatalkan", `${A} membatalkan ajakan tukar shift ${d}.`);
-  if (w.status === "mate") msgs.push([ph[w.to_uid], `🔁 *Ajakan tukar shift*\n${A} mengajak tukar shift pada *${d}*.\nKamu: ${w.to_shift} → *${w.from_shift}*\n${A}: ${w.from_shift} → ${w.to_shift}${w.note ? `\nAlasan: ${w.note}` : ""}\n\nSetuju atau tolak di aplikasi:\n${link}`]);
-  else if (w.status === "hb") { msgs.push([c.hbWa, `🔁 *Tukar shift menunggu persetujuan*\n${d}\n${A} (${w.from_shift}) ⇄ ${B} (${w.to_shift})${w.note ? `\nAlasan: ${w.note}` : ""}\n${B} sudah setuju. Putuskan di dashboard:\n${link}`]); msgs.push([ph[w.from_uid], `🔁 ${B} setuju tukar shift ${d}. Menunggu persetujuan head bar.`]); }
-  else if (w.status === "ok") for (const [u, sh] of [[w.from_uid, w.to_shift], [w.to_uid, w.from_shift]]) msgs.push([ph[u], `✅ *Tukar shift disetujui*\n${d}: shift kamu sekarang *${sh}*. Jadwal & piket sudah diperbarui.`]);
-  else if (w.status === "no") { msgs.push([ph[w.from_uid], `❌ Tukar shift ${d} dengan ${B} tidak disetujui. Jadwal tetap.`]); if (w.decided_at && user.id !== w.to_uid) msgs.push([ph[w.to_uid], `❌ Tukar shift ${d} dengan ${A} tidak disetujui head bar. Jadwal tetap.`]); }
-  else if (w.status === "cancel") msgs.push([ph[w.to_uid], `↩️ ${A} membatalkan ajakan tukar shift ${d}.`]);
+  if (w.status === "mate") W(w.to_uid, `🔁 *Ajakan tukar shift*\n${A} mengajak tukar shift pada *${d}*.\nKamu: ${w.to_shift} → *${w.from_shift}*\n${A}: ${w.from_shift} → ${w.to_shift}${w.note ? `\nAlasan: ${w.note}` : ""}\n\nSetuju atau tolak di aplikasi:\n${link}`);
+  else if (w.status === "hb") { msgs.push([c.hbWa, `🔁 *Tukar shift menunggu persetujuan*\n${d}\n${A} (${w.from_shift}) ⇄ ${B} (${w.to_shift})${w.note ? `\nAlasan: ${w.note}` : ""}\n${B} sudah setuju. Putuskan di dashboard:\n${link}`]); }
+  else if (w.status === "ok") for (const [u, sh] of [[w.from_uid, w.to_shift], [w.to_uid, w.from_shift]]) W(u, `✅ *Tukar shift disetujui*\n${d}: shift kamu sekarang *${sh}*. Jadwal & piket sudah diperbarui.`);
+  else if (w.status === "no") { W(w.from_uid, `❌ Tukar shift ${d} dengan ${B} tidak disetujui. Jadwal tetap.`); if (w.decided_at && user.id !== w.to_uid) W(w.to_uid, `❌ Tukar shift ${d} dengan ${A} tidak disetujui head bar. Jadwal tetap.`); }
   const res: string[] = [];
   for (const [to, m] of msgs) { if (!to) { res.push("tanpa nomor"); continue; } try { await fonnte(to, m); res.push("ok"); } catch (e) { res.push(String((e as Error).message)); } }
   return { ok: true, sent: res };
