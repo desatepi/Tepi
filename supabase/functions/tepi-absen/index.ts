@@ -482,6 +482,23 @@ async function sheetKey(make: boolean) {
   await saveSetting("absen", { sheet_key: k }); return k;
 }
 
+/* ---------- waste untuk sheet "Waste - Bar" di Purchasing Form (IMPORTDATA) ---------- */
+// kolom sama dengan sheet: Date, PIC, Categories, Case, Product Name, Unit, Unit Details, Price,
+// Pcs per Unit, Price per Unit, ml/gr per Pcs, Pcs (waste), ml/gr (waste), Total
+async function wasteCsv(m: string) {
+  const [y, mo] = m.split("-").map(Number), from = `${y}-${pad(mo)}-01`, to = addDays(`${mo === 12 ? y + 1 : y}-${pad(mo === 12 ? 1 : mo + 1)}-01`, -1);
+  const [rows, hb] = await Promise.all([q(`absen_wst?date=gte.${from}&date=lte.${to}&select=user_id,date,name,qty,unit,reason,created_at&order=date.asc,created_at.asc`), q("absen_cfg?id=eq.2&select=data")]);
+  const cat = hb[0]?.data?.witem || {}, nm = await names([...new Set(rows.map((r: { user_id: string }) => r.user_id))] as string[]);
+  const cell = (v: unknown) => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const out = rows.map((r: { user_id: string; date: string; name: string; qty: number; unit: string; reason: string }) => {
+    const e = cat[r.name] || null, q2 = Number(r.qty) || 0, isMg = /^(ml|gr)$/.test(String(r.unit || "")), price = e ? Number(e[5]) || 0 : 0, ppu = e ? Number(e[6]) || 1 : 1, ppp = price / ppu, mg = e ? Number(e[3]) || 0 : 0;
+    const total = e ? Math.round(isMg ? (mg ? q2 / mg * ppp : 0) : q2 * ppp) : "";
+    const [yy, mm, dd] = r.date.split("-");
+    return [`${dd}/${mm}/${yy}`, String(nm[r.user_id] || "").split(" ")[0], e ? e[0] : "", r.reason || "", r.name, e ? e[1] : r.unit, e ? e[2] : "", e ? price : "", e ? ppu : "", e ? Math.round(ppp * 100) / 100 : "", e && mg ? mg : "", isMg ? "" : q2, isMg ? q2 : "", total].map(cell).join(",");
+  });
+  return out.length ? out.join("\n") : ",".repeat(13); // sheet tetap rapi walau belum ada waste
+}
+
 /* ---------- backup lengkap (untuk disimpan di Google Drive) ---------- */
 // tanpa data rahasia: token WA, kunci notifikasi & foto selfie tidak ikut
 const BACKUP_T = ["absen_att", "absen_att_inv", "absen_cal", "absen_cfg", "absen_hr", "absen_invite", "absen_kas", "absen_order", "absen_ot", "absen_ot_inv", "absen_pay", "absen_piket", "absen_req", "absen_sched", "absen_sched_inv", "absen_shop", "absen_so", "absen_swap", "absen_wa", "absen_wst", "staff", "admins"];
@@ -574,6 +591,11 @@ Deno.serve(async (req) => {
     if (/\/backup\.json$/.test(u.pathname)) {
       if (!(await sheetKeyOk(u.searchParams.get("key") || ""))) return json({ ok: false, error: "kunci salah" }, 403);
       try { return new Response(JSON.stringify(await backup()), { headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } }); } catch (e) { return json({ ok: false, error: String((e as Error).message) }, 500); }
+    }
+    if (/\/waste\.csv$/.test(u.pathname)) {
+      if (!(await sheetKeyOk(u.searchParams.get("key") || ""))) return json({ ok: false, error: "kunci salah" }, 403);
+      let m = u.searchParams.get("m") || ""; if (!/^\d{4}-\d{2}$/.test(m)) m = iso(wib()).slice(0, 7);
+      try { return new Response(await wasteCsv(m), { headers: { ...CORS, "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store" } }); } catch (e) { return json({ ok: false, error: String((e as Error).message) }, 500); }
     }
     if (/\/sheet(\.csv)?$/.test(u.pathname)) {
       if (!(await sheetKeyOk(u.searchParams.get("key") || ""))) return json({ ok: false, error: "kunci salah" }, 403);

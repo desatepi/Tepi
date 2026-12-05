@@ -1120,6 +1120,8 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 .nt-day:last-child{border-bottom:0}.nt-day>svg{color:var(--mute)}
 .nt-day b{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}.nt-day small{display:block;font-size:11.5px;color:var(--mute);font-weight:600}
 .nt-day i{font-style:normal;font-size:12.5px;font-weight:800;color:var(--A);text-align:right}.nt-day i small{color:var(--mute);font-weight:600}
+#wReason{grid-template-columns:repeat(2,minmax(0,1fr))}
+#wReason button{font-size:.8rem;min-height:40px}
 </style>
 </head>
 <body>
@@ -1279,7 +1281,8 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
     <div class="card form">
       <h2>Catat waste</h2>
       <div class="fld"><span class="lbl">Cepat</span><div class="pills" id="wPre"></div></div>
-      <label>Item<input id="wItem" list="dlItems" placeholder="mis. Shot espresso, ice cream, susu" autocomplete="off"></label>
+      <label>Barang<input id="wItem" list="dlW" placeholder="Cari dari Item List, mis. UHT Milk, Espresso" autocomplete="off"></label>
+      <p class="calc" id="wInfo" style="margin:-6px 0 0">Ketik nama barang, lalu pilih dari daftar Item List.</p>
       <div class="two"><label>Jumlah<input id="wQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="wUnit"></select></label></div>
       <div class="fld"><span class="lbl">Alasan</span><div class="pills rsn" id="wReason" role="group" aria-label="Alasan"></div></div>
       <label>Catatan<input id="wNote" placeholder="opsional, mis. grind terlalu halus"></label>
@@ -1436,7 +1439,7 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 
 <div class="sheet" id="sheet" hidden><div class="pane" id="pane" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
-<datalist id="dlItems"></datalist><datalist id="dlWhere"></datalist>
+<datalist id="dlItems"></datalist><datalist id="dlW"></datalist><datalist id="dlWhere"></datalist>
 <script src="../config.js"></script>
 <script src="../supabase.js"></script>
 <script type="module" src="app.js"></script>

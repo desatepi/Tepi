@@ -12,13 +12,13 @@ const SL = Object.fromEntries(ST);
 const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const BLN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const UNITS = ["shot", "cup", "porsi", "scoop", "pcs", "gr", "kg", "ml", "liter", "botol", "pack", "sachet"];
-const REASONS = ["Kalibrasi", "Tumpah", "Icing", "Compliment", "Konten", "Basi"];
+const REASONS = ["Kalibrasi / QC", "Basi / Tidak Layak", "Tumpah", "Pecah", "Icing", "Squad Drinks", "Photo Shoot", "Compliment", "Talent/Band", "Content"];
 // alasan lama -> alasan baru (tombol cepat yang sudah tersimpan)
-const reasonOf = (r) => REASONS.includes(r) ? r : ({ "Icing / tester": "Icing", "Tumpah / jatuh": "Tumpah", "Basi / rusak": "Basi", "Kadaluarsa": "Basi" })[r] || REASONS[0];
+const reasonOf = (r) => REASONS.includes(r) ? r : ({ Kalibrasi: "Kalibrasi / QC", Basi: "Basi / Tidak Layak", Konten: "Content", "Icing / tester": "Icing", "Tumpah / jatuh": "Tumpah", "Basi / rusak": "Basi / Tidak Layak", Kadaluarsa: "Basi / Tidak Layak" })[r] || REASONS[0];
 const DEF_CFG = {
   off: [], jam: "08:00", tol: 5, geoOn: false, loc: null, rad: 100, picOn: false,
   shifts: [{ id: "pagi", name: "Pagi", start: "09:30", end: "17:30", days: { 6: { start: "08:30", end: "16:30" }, 0: { start: "08:30", end: "16:30" } }, color: "#F0A04B" }, { id: "sore", name: "Sore", start: "14:30", end: "22:00", days: { 6: { start: "15:30", end: "23:00" }, 0: { start: "14:30", end: "22:00" } }, color: "#1F5C5A" }],
-  presets: [{ name: "Shot espresso", unit: "shot", reason: "Kalibrasi" }, { name: "Ice cream", unit: "scoop", reason: "Icing" }],
+  presets: [{ label: "Espresso", name: "Hot Coffee - Espresso", unit: "pcs", reason: "Kalibrasi / QC" }, { label: "Susu UHT", name: "UHT Milk Diamond (Bar)", unit: "ml", reason: "Tumpah" }, { label: "Fresh milk", name: "Fresh Milk Indomilk", unit: "ml", reason: "Tumpah" }],
   price: {}, otRate: 10000, remindAt: "20:00", remindOn: true, vendorAuto: true, hbWa: "", vendorGroup: "", vendorGroupName: ""
 };
 const pad = (n) => String(n).padStart(2, "0");
@@ -73,7 +73,9 @@ const shiftTimesTxt = (s) => { const w = `${s.start}–${s.end}`, sa = s.days?.[
 const startTime = (id, d) => { const s = shiftOf(id, d); return s && s !== "off" ? s.start : cfg.jam; };
 const lateMin = (v, id, d) => { if (v?.s !== "H" || !tIn(v)) return 0; const st = startTime(id, d); if (!st) return 0; const m = mins(tIn(v)) - mins(st); return m > (+cfg.tol || 0) ? m : 0; };
 const priceOf = (n) => +(cfg.price || {})[String(n).trim().toLowerCase()] || 0;
-const costOf = (i) => (+i.qty || 0) * priceOf(i.name);
+// harga waste dari Item List (Purchasing Form), khusus head bar: [kategori, unit, detail, ml/gr per pcs, ml|gr, harga, pcs per unit]
+const wCat = (n) => hbc.witem?.[n] || null;
+const costOf = (i) => { const e = wCat(i.name); if (e) { const ppp = (+e[5] || 0) / (+e[6] || 1), q = +i.qty || 0; return Math.round(/^(ml|gr)$/.test(i.unit) ? (e[3] ? q / e[3] * ppp : 0) : q * ppp); } return (+i.qty || 0) * priceOf(i.name); };
 const avatar = (id, sm) => { let x = 0; for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) % 360; const w = nm(id).trim().split(/\s+/); return `<span class="av ${sm ? "sm" : ""}" style="--h:${x}" aria-hidden="true">${esc((((w[0] || "")[0] || "") + ((w[1] || "")[0] || "")).toUpperCase())}</span>`; };
 const KI = { ok: '<path d="m5 12 4 4 10-10"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>', bean: '<ellipse cx="12" cy="12" rx="6" ry="9" transform="rotate(30 12 12)"/><path d="M9 5c2 4 4 10 6 14"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>', warn: '<path d="M12 3 2 21h20zM12 10v5M12 18v.5"/>', pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' };
 const svg = (k, s = 19) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KI[k]}</svg>`;
@@ -637,18 +639,31 @@ $("#wUnit").innerHTML = $("#oUnit").innerHTML = UNITS.map((u) => `<option>${u}</
 $("#wReason").innerHTML = REASONS.map((r) => `<button data-r="${r}" aria-pressed="${r === wReason}">${r}</button>`).join("");
 const pickReason = (r) => { wReason = r; $("#wReason").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.r === r)); };
 $("#wReason").onclick = (e) => { const b = e.target.closest("button"); if (b) pickReason(b.dataset.r); };
-$("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; if (UNITS.includes(p.unit)) $("#wUnit").value = p.unit; pickReason(reasonOf(p.reason)); $("#wQty").focus(); $("#wQty").select(); };
+$("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; wItemSync(); if ([...$("#wUnit").options].some((o) => o.value === p.unit)) $("#wUnit").value = p.unit; pickReason(reasonOf(p.reason)); $("#wQty").focus(); $("#wQty").select(); };
+// daftar barang Bar dari Item List (tanpa harga)
+let WITEMS = [], WMAP = {};
+fetch("items.json?v=1").then((r) => r.json()).then((a) => { WITEMS = a; WMAP = Object.fromEntries(a.map((x) => [x.n.toLowerCase(), x])); $("#dlW").innerHTML = a.map((x) => `<option value="${esc(x.n)}">${esc([x.u, x.d].filter(Boolean).join(" · "))}</option>`).join(""); wItemSync(); }).catch(() => {});
+const wFind = (n) => WMAP[String(n || "").trim().toLowerCase()] || null;
+function wItemSync() {
+  const it = wFind($("#wItem").value), U = $("#wUnit"), cur = U.value;
+  const opts = it ? (it.m ? [it.k, "pcs"] : ["pcs"]) : UNITS;
+  U.innerHTML = opts.map((u) => `<option value="${u}">${u === "pcs" && it ? `pcs (${esc(it.u || "pcs")}${it.d ? " " + esc(it.d) : ""})` : u}</option>`).join("");
+  U.value = opts.includes(cur) ? cur : opts[0];
+  $("#wInfo").innerHTML = it ? `<b>${esc(it.c)}</b> · ${esc([it.u, it.d].filter(Boolean).join(" "))}${it.m ? ` · isi dalam ${it.k} atau pcs` : ""}` : $("#wItem").value.trim() ? '<span style="color:var(--A)">Tidak ada di Item List. Pilih dari daftar supaya harga terhitung.</span>' : "Ketik nama barang, lalu pilih dari daftar Item List.";
+}
+$("#wItem").addEventListener("input", wItemSync); $("#wItem").addEventListener("change", wItemSync);
 $("#wAdd").onclick = async () => {
-  const name = $("#wItem").value.trim(); if (!name) { $("#wItem").focus(); toast("Isi nama item dulu"); return; }
+  let name = $("#wItem").value.trim(); if (!name) { $("#wItem").focus(); toast("Isi nama item dulu"); return; }
+  const it = wFind(name); if (it) name = it.n;
   const t = today();
   try {
     await api.set("wst/" + newId(), { uid: user.uid, date: t, ym: ymOf(t), y: t.slice(0, 4), name, qty: +$("#wQty").value || 0, unit: $("#wUnit").value, reason: wReason, note: $("#wNote").value.trim(), t: api.now() });
-    $("#wItem").value = ""; $("#wNote").value = ""; $("#wQty").value = 1; toast("Waste dicatat");
+    $("#wItem").value = ""; $("#wNote").value = ""; $("#wQty").value = 1; wItemSync(); toast("Waste dicatat");
   } catch (e) { fail(e); }
 };
 $("#wMine").onclick = (e) => { const b = e.target.closest("[data-del]"); if (b) api.del("wst/" + b.dataset.del).catch(fail); };
 function renderBWaste() {
-  $("#wPre").innerHTML = (cfg.presets || []).map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join("") || '<span class="calc">Belum ada.</span>';
+  $("#wPre").innerHTML = (cfg.presets || []).map((p, i) => `<button data-i="${i}">${esc(p.label || p.name)}</button>`).join("") || '<span class="calc">Belum ada.</span>';
   const it = Object.values(wst).filter((i) => i.uid === user.uid && i.date === today()).sort((a, b) => (b.t || 0) - (a.t || 0));
   $("#wMyN").textContent = it.length ? it.length + " catatan" : "";
   $("#wMine").innerHTML = it.length ? it.map((i) => `<li class="it"><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><small>${esc(i.reason)}${i.note ? " · " + esc(i.note) : ""}${i.t ? " · " + hm(i.t) : ""}</small><span></span><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("") : '<li class="empty">Belum ada waste hari ini.</li>';
@@ -699,7 +714,7 @@ function renderHDash() {
   const y = addD(t, -1); for (const id of tm) { const v = dayOf(id, y); if (v?.s === "H" && tIn(v) && !tOut(v)) al.push(["noout", `${esc(nm(id))} lupa absen pulang`, `Kemarin, masuk ${esc(tIn(v))}`, `<button class="btn sm" data-cell="${esc(id)}|${y}">Isi jam</button>`]); }
   const noStart = tm.filter((id) => !hr[id]?.start); if (noStart.length) al.push(["setup", `${noStart.length} barista belum diatur tanggal mulai kerja`, "Jatah cuti baru dihitung setelah tanggal mulai diisi", `<a class="btn sm" href="#htim">Atur</a>`]);
   for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa kuota cuti di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
-  const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
+  const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n) && !wCat(n)).length;
   if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
   { const w = doneWeek(), n = notaCalc(w); if (n.byDay.length && !hbc.vnota?.[w]?.dl) al.push(["price", n.missing ? `Nota vendor ${dm(w)} – ${dm(addD(w, 6))}: ${n.missing} hari belum diisi` : `Report vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, n.missing ? "Isi total nota vendor supaya report untuk purchasing lengkap" : `Bayar vendor ${today() === payDay(w) ? "hari ini" : short(payDay(w))}: ${rp(n.total)} · kirim ke purchasing`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">${n.missing ? "Isi nota" : "Lihat report"}</a>`]); }
   if (!cfg.loc) al.push(["setup", "Lokasi kafe belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
@@ -1729,10 +1744,10 @@ function renderHWaste() {
   const [y, m] = wMon.split("-").map(Number); $("#hwTitle").textContent = BLN[m - 1] + " " + y;
   const all = wasteOn(wMon); let tot = 0; const byI = {}, byR = {}, byB = {}, names = new Set();
   for (const i of all) { const c = costOf(i); tot += c; byI[i.name] = (byI[i.name] || 0) + c; byR[i.reason] = (byR[i.reason] || 0) + 1; byB[nm(i.uid)] = (byB[nm(i.uid)] || 0) + 1; names.add(i.name); }
-  const kal = all.filter((i) => i.reason === "Kalibrasi").reduce((a, i) => a + costOf(i), 0), noP = [...names].filter((n) => !priceOf(n));
+  const kal = all.filter((i) => reasonOf(i.reason) === "Kalibrasi / QC").reduce((a, i) => a + costOf(i), 0), noP = [...names].filter((n) => !priceOf(n) && !wCat(n));
   $("#hwKpi").innerHTML = kpi("trash", "var(--A)", rp(tot), "Total rugi") + kpi("list", "var(--band)", all.length, "Catatan") + kpi("bean", "var(--S)", rp(kal), "Dari kalibrasi") + kpi("tag", "var(--C)", names.size, "Jenis item") + (noP.length ? kpi("warn", "var(--acc)", noP.length, "Item belum ada harga", noP.length) : "");
   $("#hwBars").innerHTML = "<h2>Ringkasan</h2>" + (all.length ? bars("Rugi terbesar per item", byI, rp) + bars("Alasan", byR, (v) => v + "×", "var(--band)") + bars("Dicatat oleh", byB, (v) => v + "×", "var(--C)") : '<p class="calc">Belum ada waste bulan ini.</p>');
-  const P = $("#hwPrice"); if (!editing(P)) P.innerHTML = [...names].sort().map((n) => `<label class="price"><span style="color:var(--ink)">${esc(n)} <small style="color:var(--mute)">/ ${esc(all.find((i) => i.name === n)?.unit || "")}</small></span><input type="number" min="0" inputmode="numeric" data-p="${esc(n)}" value="${priceOf(n) || ""}" placeholder="Rp" aria-label="Harga ${esc(n)}"></label>`).join("") || '<p class="calc">Item muncul di sini setelah barista mencatat waste.</p>';
+  const P = $("#hwPrice"); if (!editing(P)) P.innerHTML = [...names].filter((n) => !wCat(n)).sort().map((n) => `<label class="price"><span style="color:var(--ink)">${esc(n)} <small style="color:var(--mute)">/ ${esc(all.find((i) => i.name === n)?.unit || "")}</small></span><input type="number" min="0" inputmode="numeric" data-p="${esc(n)}" value="${priceOf(n) || ""}" placeholder="Rp" aria-label="Harga ${esc(n)}"></label>`).join("") || '<p class="calc">Harga waste otomatis dari Item List (Purchasing Form). Barang di luar Item List muncul di sini untuk diisi harganya.</p>';
   const byD = {}; for (const i of all) (byD[i.date] = byD[i.date] || []).push(i);
   $("#hwAll").innerHTML = Object.keys(byD).sort().reverse().map((d) => `<div class="grp"><h3><span>${longD(d)}</span><span class="num">${rp(byD[d].reduce((a, i) => a + costOf(i), 0))}</span></h3><ul class="items" style="margin:0">${byD[d].map((i) => `<li class="it"><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><small>${esc(i.reason)} · ${esc(nm(i.uid))}${i.note ? " · " + esc(i.note) : ""}</small><span class="rp num">${costOf(i) ? rp(costOf(i)) : ""}</span><button class="x" data-wdel="${esc(i.id)}" aria-label="Hapus">×</button></li>`).join("")}</ul></div>`).join("") || '<p class="calc">Kosong.</p>';
 }
