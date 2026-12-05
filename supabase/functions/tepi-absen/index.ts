@@ -176,7 +176,7 @@ async function weeklyReport(c: any, day: string, nowMin: number, force = false) 
   const mon = addDays(thisMon, -7), sun = addDays(thisMon, -1), rng = `date=gte.${mon}&date=lte.${sun}`;
   const [staff, sched, att, ot, wst, pk, so] = await Promise.all([
     q(`staff?role=in.(barista,kasir,dapur)&select=user_id,name`), q(`absen_sched?${rng}&select=user_id,date,shift`), q(`absen_att?${rng}&select=user_id,date,s,in_txt`),
-    q(`absen_ot?${rng}&status=eq.ok&select=user_id,minutes,rate`), q(`absen_wst?${rng}&select=name,qty,unit`), q(`absen_piket?${rng}&select=date,task`), q(`absen_so?${rng}&select=date,user_id,kind&order=created_at.desc&limit=1`)]);
+    q(`absen_ot?${rng}&status=eq.ok&select=user_id,minutes,rate,kind`), q(`absen_wst?${rng}&select=name,qty,unit`), q(`absen_piket?${rng}&select=date,task`), q(`absen_so?${rng}&select=date,user_id,kind&order=created_at.desc&limit=1`)]);
   const nm: Record<string, string> = Object.fromEntries(staff.map((r: { user_id: string; name: string }) => [r.user_id, r.name]));
   // deno-lint-ignore no-explicit-any
   const row: Record<string, any> = {}; for (const id of Object.keys(nm)) row[id] = { H: 0, T: 0, I: 0, A: 0, ot: 0 };
@@ -191,12 +191,12 @@ async function weeklyReport(c: any, day: string, nowMin: number, force = false) 
     if (r.s === "H") { x.H++; const s = shiftOfRow(c, sc[r.user_id + r.date], r.date), st = s?.start || c.jam; if (st && r.in_txt && mins(r.in_txt) - mins(st) > (Number(c.tol) || 0)) x.T++; }
     else if (["I", "S", "C"].includes(r.s)) x.I++;
   }
-  let otMin = 0, otRp = 0; for (const o of ot) { otMin += o.minutes; otRp += Math.round((o.minutes / 60) * (o.rate || 0)); if (row[o.user_id]) row[o.user_id].ot += o.minutes; }
+  let otMin = 0, otRp = 0; for (const o of ot) { if (o.kind === "bu") { otRp += o.rate || 0; if (row[o.user_id]) row[o.user_id].bu = (row[o.user_id].bu || 0) + 1; continue; } otMin += o.minutes; otRp += Math.round((o.minutes / 60) * (o.rate || 0)); if (row[o.user_id]) row[o.user_id].ot += o.minutes; }
   const price = c.price || {}; let wRp = 0; for (const w of wst) wRp += (Number(w.qty) || 0) * (Number(price[String(w.name).trim().toLowerCase()]) || 0);
   const doneP = new Set(pk.map((p: { date: string; task: string }) => p.date + p.task)), missP: string[] = [];
   for (let i = 0; i < 7; i++) { const d = addDays(mon, i); for (const t of Object.keys(PIKET)) { const w = pkWho(c, t, d); if (w && !doneP.has(d + t)) missP.push(`${tgl(d).split(",")[0]} ${PIKET[t]} (${nm[w] || "?"})`); } }
   const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
-  const lines = Object.entries(row).filter(([, x]) => x.H || x.T || x.I || x.A).sort((a, b) => b[1].H - a[1].H).map(([id, x]) => `• ${nm[id]}: hadir ${x.H}${x.T ? `, telat ${x.T}` : ""}${x.I ? `, izin/cuti ${x.I}` : ""}${x.A ? `, *alpa ${x.A}*` : ""}${x.ot ? `, lembur ${x.ot / 60} jam` : ""}`);
+  const lines = Object.entries(row).filter(([, x]) => x.H || x.T || x.I || x.A).sort((a, b) => b[1].H - a[1].H).map(([id, x]) => `• ${nm[id]}: hadir ${x.H}${x.T ? `, telat ${x.T}` : ""}${x.I ? `, izin/cuti ${x.I}` : ""}${x.A ? `, *alpa ${x.A}*` : ""}${x.ot ? `, lembur ${x.ot / 60} jam` : ""}${x.bu ? `, back up ${x.bu} shift` : ""}`);
   const msg = `📊 *Laporan mingguan Tepi*\n${tgl(mon)} – ${tgl(sun)}\n\n*Kehadiran*\n${lines.join("\n") || "Belum ada data absen."}\n\n*Lembur disetujui:* ${otMin / 60} jam · ${rp(otRp)}\n*Waste:* ${wst.length} catatan${wRp ? ` · ${rp(wRp)}` : ""}\n*Piket terlewat:* ${missP.length ? `${missP.length}\n${missP.slice(0, 10).map((x) => "• " + x).join("\n")}` : "tidak ada 👍"}\n*Stock opname:* ${so[0] ? `${tgl(so[0].date)} oleh ${nm[so[0].user_id] || "?"}` : "belum ada minggu ini"}\n\n_Terkirim otomatis dari Tepi Absen_`;
   await fonnte(c.hbWa, msg);
   return { ok: true, mon };
@@ -331,14 +331,14 @@ async function sheetData(c: any, startYm: string) {
   const rng = `date=gte.${from}&date=lte.${to}`;
   const [staff, inv, hr, sched, att, ot] = await Promise.all([
     q(`staff?role=in.(barista,kasir,dapur)&select=user_id,name,email`), q(`absen_invite?select=claimed_by,title,name`), q(`absen_hr?select=user_id,active`),
-    q(`absen_sched?${rng}&select=user_id,date,shift`), q(`absen_att?${rng}&select=user_id,date,s,ts,out_ts,in_txt,out_txt`), q(`absen_ot?${rng}&status=eq.ok&select=user_id,date,minutes`)]);
+    q(`absen_sched?${rng}&select=user_id,date,shift`), q(`absen_att?${rng}&select=user_id,date,s,ts,out_ts,in_txt,out_txt`), q(`absen_ot?${rng}&status=eq.ok&select=user_id,date,minutes,kind`)]);
   const off = new Set(hr.filter((h: { active: boolean }) => h.active === false).map((h: { user_id: string }) => h.user_id));
   const RANK: Record<string, number> = { "head bar": 0, "senior barista": 1, "junior barista": 2 };
   const ttl: Record<string, string> = {}; for (const i of inv) if (i.claimed_by) ttl[i.claimed_by] = String(i.title || "").toLowerCase();
   const sc: Record<string, string> = {}; for (const r of sched) sc[r.user_id + r.date] = r.shift;
   // deno-lint-ignore no-explicit-any
   const at: Record<string, any> = {}; for (const r of att) at[r.user_id + r.date] = r;
-  const om: Record<string, number> = {}; for (const r of ot) om[r.user_id + r.date] = (om[r.user_id + r.date] || 0) + r.minutes;
+  const om: Record<string, number> = {}; const bm: Record<string, number> = {}; for (const r of ot) { if (r.kind === "bu") bm[r.user_id + r.date] = (bm[r.user_id + r.date] || 0) + 1; else om[r.user_id + r.date] = (om[r.user_id + r.date] || 0) + r.minutes; }
   const today = iso(wib()), tol = Number(c.tol) || 0;
   const people = staff.filter((p: { user_id: string }) => !off.has(p.user_id) || att.some((a: { user_id: string }) => a.user_id === p.user_id))
     .map((p: { user_id: string; name: string; email: string }) => ({ id: p.user_id, name: String(p.name || p.email.split("@")[0]).trim().split(/\s+/)[0], rank: RANK[ttl[p.user_id]] ?? 3 }))
@@ -350,7 +350,7 @@ async function sheetData(c: any, startYm: string) {
     people: people.map((p: { id: string; name: string }) => ({
       name: p.name,
       days: days.map((d) => {
-        const a = at[p.id + d], sh = sc[p.id + d], o = om[p.id + d] || 0, r = { d: +d.slice(8), text: "", t15: 0, t30: 0, ot: o ? Math.round((o / 60) * 100) / 100 : 0 };
+        const a = at[p.id + d], sh = sc[p.id + d], o = om[p.id + d] || 0, bu = bm[p.id + d] || 0, oh = o ? Math.round((o / 60) * 100) / 100 : 0, r: any = { d: +d.slice(8), text: "", t15: 0, t30: 0, ot: bu ? `${bu} Shift${oh ? " + " + oh : ""}` : oh };
         if (a && a.s === "H") {
           const i = a.ts ? hhmm(a.ts) : String(a.in_txt || "").replace(":", "."), oo = a.out_ts ? hhmm(a.out_ts) : String(a.out_txt || "").replace(":", ".");
           r.text = `${i} - ${oo}`.trim();

@@ -89,8 +89,16 @@ function cuti(id) {
 }
 /* ---------- lembur ---------- */
 const otRate = () => +cfg.otRate || 10000;
-const otAmt = (o) => Math.round(((+o.minutes || 0) / 60) * (+o.rate || otRate()));
-const otOf = (id, ym) => { const r = { okMin: 0, okRp: 0, waitMin: 0, waitRp: 0, n: 0 }; for (const o of Object.values(ot)) { if (o.uid !== id || (ym && o.ym !== ym)) continue; if (o.status === "ok") { r.okMin += +o.minutes; r.okRp += otAmt(o); } else if (o.status === "wait") { r.waitMin += +o.minutes; r.waitRp += otAmt(o); r.n++; } } return r; };
+const isBu = (o) => o.kind === "bu";
+const otAmt = (o) => isBu(o) ? +o.rate || 0 : Math.round(((+o.minutes || 0) / 60) * (+o.rate || otRate()));
+// gaji pokok & uang makan per barista (diatur head bar) -> nilai 1 shift back up
+const dayDiv = () => Math.max(20, +cfg.dayDiv || 26);
+const baseOf = (id) => +hr[id]?.base || 0;
+const mealOf = (id) => +hr[id]?.meal || +cfg.mealRate || 0;
+const buRate = (id) => (baseOf(id) ? Math.round(baseOf(id) / dayDiv()) : 0) + mealOf(id);
+const otTxt = (o) => isBu(o) ? "Back up 1 shift" : jamTxt(+o.minutes);
+// rekap lembur; bisa per bulan (ym) atau rentang tanggal (periode gaji 25-24)
+const otOf = (id, ym, from, to) => { const r = { okMin: 0, okRp: 0, hRp: 0, bu: 0, buRp: 0, waitMin: 0, waitRp: 0, n: 0 }; for (const o of Object.values(ot)) { if (o.uid !== id || (ym && o.ym !== ym) || (from && (o.date < from || o.date > to))) continue; if (o.status === "ok") { r.okRp += otAmt(o); if (isBu(o)) { r.bu++; r.buRp += otAmt(o); } else { r.okMin += +o.minutes; r.hRp += otAmt(o); } } else if (o.status === "wait") { r.waitMin += +o.minutes; r.waitRp += otAmt(o); r.n++; } } return r; };
 const jamTxt = (m) => { if (m % 60 === 0) return m / 60 + " jam"; const h = Math.floor(m / 60), r = m % 60; return (h ? h + " j" : "") + (h && r ? " " : "") + (r || !h ? r + " m" : ""); };
 const normWa = (s) => { let d = String(s || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "62" + d.slice(1); else if (d.startsWith("8")) d = "62" + d; return /^62\d{8,14}$/.test(d) ? d : null; };
 const showWa = (d) => (d ? "0" + String(d).slice(2) : "");
@@ -241,8 +249,8 @@ function renderBAbsen() {
   const wa = waMap[id]?.wa;
   $("#bWaBar").hidden = !!wa;
   $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu untuk pengingat belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
-  const o = otOf(id, ym);
-  $("#bOt").innerHTML = `<button class="otl" id="bOtOpen"><small>Lembur bulan ini</small><b>${rp(o.okRp)}<span>${jamTxt(o.okMin)}</span></b>${o.n ? `<em>${o.n} menunggu persetujuan</em>` : ""}</button><button class="btn sm pri" id="bOtNew">+ Lembur</button>`;
+  const pp = payPeriod(curPayYm()), o = otOf(id, null, pp.from, pp.to);
+  $("#bOt").innerHTML = `<button class="otl" id="bOtOpen"><small>Total lembur · ${short(pp.from)} – ${short(pp.to)}</small><b>${rp(o.okRp)}</b><span class="otsplit"><span>Back up <b>${o.bu}×</b> · ${rpN(o.buRp)}</span><span>Per jam <b>${jamTxt(o.okMin)}</b> · ${rpN(o.hRp)}</span></span>${o.n ? `<em>${o.n} menunggu persetujuan</em>` : ""}</button><button class="btn sm pri" id="bOtNew">+ Lembur</button>`;
 }
 function openHist() {
   const id = user.uid, ym = ymOf(today()), rows = Object.values(attM).filter((x) => x.uid === id && x.ym === ym).sort((a, b) => (b.date < a.date ? -1 : 1));
@@ -250,35 +258,45 @@ function openHist() {
 }
 function otPrompt(id, t) {
   const mine = Object.values(ot).filter((o) => o.uid === id && o.date === t && o.status !== "x" && o.status !== "no");
-  return mine.length ? `<p class="calc">Lembur hari ini: ${mine.map((o) => jamTxt(+o.minutes) + (o.status === "wait" ? " (menunggu)" : " ✓")).join(", ")}</p>` : "";
+  return mine.length ? `<p class="calc">Lembur hari ini: ${mine.map((o) => otTxt(o) + (o.status === "wait" ? " (menunggu)" : " ✓")).join(", ")}</p>` : "";
 }
 function openOt() {
   const id = user.uid, t = today(), y = addD(t, -1);
-  let h = 1;
-  const draw = () => { $("#otJ").textContent = h; $("#otPick").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.h === h)); $("#otSum").innerHTML = `<span>${h} jam × ${rp(otRate())}</span><b>${rp(h * otRate())}</b>`; };
+  let h = 1, kind = "jam";
+  const bu = buRate(id), daily = baseOf(id) ? Math.round(baseOf(id) / dayDiv()) : 0;
+  const draw = () => {
+    $("#otKind").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === kind));
+    $("#otJam").hidden = kind !== "jam"; $("#otJ").textContent = h;
+    $("#otPick").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.h === h));
+    $("#otSum").innerHTML = kind === "jam" ? `<span>${h} jam × ${rp(otRate())}</span><b>${rp(h * otRate())}</b>` : bu ? `<span>1 hari gaji ${rpN(daily)} + uang makan ${rpN(mealOf(id))}</span><b>${rp(bu)}</b>` : `<span style="color:var(--terra)">Gaji pokokmu belum diatur head bar, back up belum bisa diajukan.</span>`;
+    $("#otOk").disabled = kind === "bu" && !bu;
+  };
   open(`<h2>Ajukan lembur</h2>
+  <div class="durpick otkind" id="otKind"><button data-k="jam">Per jam</button><button data-k="bu">Back up 1 shift</button></div>
   <label>Tanggal<select id="otD"><option value="${t}">Hari ini · ${short(t)}</option><option value="${y}">Kemarin · ${short(y)}</option></select></label>
-  <div><span class="calc">Berapa jam? (dihitung per jam penuh)</span><div class="durpick" id="otPick" style="margin-top:6px">${[1, 2, 3, 4, 5, 6].map((x) => `<button data-h="${x}">${x} jam</button>`).join("")}</div></div>
-  <div class="stepper"><button class="btn" id="otMin" aria-label="Kurangi 1 jam">−</button><span><b id="otJ">1</b> jam</span><button class="btn" id="otPlus" aria-label="Tambah 1 jam">+</button></div>
+  <div id="otJam" style="display:grid;gap:12px"><div><span class="calc">Berapa jam? (dihitung per jam penuh)</span><div class="durpick" id="otPick" style="margin-top:6px">${[1, 2, 3, 4, 5, 6].map((x) => `<button data-h="${x}">${x} jam</button>`).join("")}</div></div>
+  <div class="stepper"><button class="btn" id="otMin" aria-label="Kurangi 1 jam">−</button><span><b id="otJ">1</b> jam</span><button class="btn" id="otPlus" aria-label="Tambah 1 jam">+</button></div></div>
   <div class="otsum" id="otSum"></div>
   <label>Keterangan<input id="otN" placeholder="mis. bantu closing & stok opname"></label>
   <p class="calc">Masuk ke total lemburmu setelah disetujui head bar.</p>
   <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="otOk">Ajukan</button></div>`, () => {
+    $("#otKind").onclick = (e) => { const b = e.target.closest("[data-k]"); if (b) { kind = b.dataset.k; draw(); } };
     $("#otPick").onclick = (e) => { const b = e.target.closest("[data-h]"); if (b) { h = +b.dataset.h; draw(); } };
     $("#otMin").onclick = () => { h = Math.max(1, h - 1); draw(); };
     $("#otPlus").onclick = () => { h = Math.min(12, h + 1); draw(); };
     draw();
     $("#otOk").onclick = async () => {
       $("#otOk").disabled = true;
-      try { await api.set("ot/" + newId(), { uid: id, date: $("#otD").value, ym: $("#otD").value.slice(0, 7), minutes: h * 60, note: $("#otN").value.trim(), rate: otRate(), status: "wait", t: Date.now() }); close(); toast(`Lembur ${h} jam diajukan ke head bar`); }
+      const b = kind === "bu";
+      try { await api.set("ot/" + newId(), { uid: id, date: $("#otD").value, ym: $("#otD").value.slice(0, 7), kind, minutes: b ? 0 : h * 60, note: $("#otN").value.trim(), rate: b ? bu : otRate(), status: "wait", t: Date.now() }); close(); toast(b ? "Back up 1 shift diajukan ke head bar" : `Lembur ${h} jam diajukan ke head bar`); }
       catch (e) { $("#otOk").disabled = false; fail(e); }
     };
   });
 }
 function openOtList() {
-  const id = user.uid, list = Object.values(ot).filter((o) => o.uid === id).sort((a, b) => (b.date + b.t > a.date + a.t ? 1 : -1)).slice(0, 30), o = otOf(id, ymOf(today()));
-  open(`<h2>Lemburku</h2><div class="otsum"><span>Disetujui bulan ini · ${jamTxt(o.okMin)}</span><b>${rp(o.okRp)}</b></div>
-  <ul class="otlist">${list.length ? list.map((x) => `<li><span><b>${short(x.date)} · ${jamTxt(+x.minutes)}</b><br><small>${esc(x.note || "—")}${x.hnote ? " · head bar: " + esc(x.hnote) : ""}</small></span><span style="text-align:right"><b class="num">${rp(otAmt(x))}</b><br><span class="tag st-${x.status}">${ST_TXT[x.status]}</span>${x.status === "wait" ? `<br><button class="linkbtn" data-otx="${esc(x.id)}" style="font-size:12.5px">Batalkan</button>` : ""}</span></li>`).join("") : '<li class="calc">Belum ada lembur.</li>'}</ul>
+  const id = user.uid, list = Object.values(ot).filter((o) => o.uid === id).sort((a, b) => (b.date + b.t > a.date + a.t ? 1 : -1)).slice(0, 30), pp = payPeriod(curPayYm()), o = otOf(id, null, pp.from, pp.to);
+  open(`<h2>Lemburku</h2><div class="otsum"><span>Periode ${short(pp.from)} – ${short(pp.to)}<br><small>Back up ${o.bu}× ${rpN(o.buRp)} · per jam ${jamTxt(o.okMin)} ${rpN(o.hRp)}</small></span><b>${rp(o.okRp)}</b></div>
+  <ul class="otlist">${list.length ? list.map((x) => `<li><span><b>${short(x.date)} · ${otTxt(x)}</b><br><small>${esc(x.note || "—")}${x.hnote ? " · head bar: " + esc(x.hnote) : ""}</small></span><span style="text-align:right"><b class="num">${rp(otAmt(x))}</b><br><span class="tag st-${x.status}">${ST_TXT[x.status]}</span>${x.status === "wait" ? `<br><button class="linkbtn" data-otx="${esc(x.id)}" style="font-size:12.5px">Batalkan</button>` : ""}</span></li>`).join("") : '<li class="calc">Belum ada lembur.</li>'}</ul>
   <div class="acts"><button class="btn" data-close>Tutup</button><button class="btn pri" id="otNew">Ajukan lembur</button></div>`, () => {
     $("#otNew").onclick = () => openOt();
     pane.querySelector(".otlist").onclick = (e) => { const b = e.target.closest("[data-otx]"); if (b) api.set("ot/" + b.dataset.otx, { status: "x" }, true).then(() => { toast("Dibatalkan"); openOtList(); }, fail); };
@@ -537,7 +555,7 @@ function reqLine(r, mine) {
 }
 function renderBCuti() {
   const cu = cuti(user.uid);
-  $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span><strong>hari cuti tersisa</strong><small>Kuota ${cu.earned + (cu.saldo || 0)} · terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sblm aplikasi)` : ""}</small><small>+1 hari pada ${nice(cu.next)}</small></span>`;
+  $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span><strong>hari cuti tersisa</strong><small>+1 hari pada ${short(cu.next)}</small></span>`;
   $("#cCalc").hidden = true; $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sebelum aplikasi)` : ""}. Tambah 1 hari pada ${nice(cu.next)}.`;
   if (!$("#cA").value) $("#cA").value = $("#cB").value = addD(today(), 1);
   cInfo();
@@ -604,7 +622,7 @@ function renderHDash() {
   const al = [];
   for (const r of reqsOf().filter((r) => r.status === "wait")) { const n = workDays(r.from, r.to).length, cu = cuti(r.uid);
     al.push(["req", `${esc(nm(r.uid))} minta ${SL[r.type].toLowerCase()} ${n} hari`, `${r.from === r.to ? nice(r.from) : nice(r.from) + " – " + nice(r.to)}${r.note ? " · " + esc(r.note) : ""}${r.type === "C" ? ` · jatah ${cu.sisa} → ${cu.sisa - n}` : ""}`, `<button class="btn sm danger" data-no="${esc(r.id)}">Tolak</button><button class="btn sm pri" data-ok="${esc(r.id)}">Setujui</button>`]); }
-  for (const o of Object.values(ot).filter((o) => o.status === "wait").sort((a, b) => (a.t || 0) - (b.t || 0))) al.push(["ot", `${esc(nm(o.uid))} lembur ${jamTxt(+o.minutes)} · ${rp(otAmt(o))}`, `${short(o.date)}${o.note ? " · " + esc(o.note) : ""}`, `<button class="btn sm danger" data-otno="${esc(o.id)}">Tolak</button><button class="btn sm pri" data-otok="${esc(o.id)}">Setujui</button>`]);
+  for (const o of Object.values(ot).filter((o) => o.status === "wait").sort((a, b) => (a.t || 0) - (b.t || 0))) al.push(["ot", `${esc(nm(o.uid))} ${isBu(o) ? "back up 1 shift" : "lembur " + jamTxt(+o.minutes)} · ${rp(otAmt(o))}`, `${short(o.date)}${o.note ? " · " + esc(o.note) : ""}`, `<button class="btn sm danger" data-otno="${esc(o.id)}">Tolak</button><button class="btn sm pri" data-otok="${esc(o.id)}">Setujui</button>`]);
   for (const w of Object.values(swaps).filter((w) => w.status === "hb").sort((a, b) => (a.t || 0) - (b.t || 0))) al.push(["swap", `Tukar shift ${esc(nm(w.from).split(" ")[0])} ⇄ ${esc(nm(w.to).split(" ")[0])}`, `${short(w.date)} · ${esc(swapTxt(w))}${w.note ? " · " + esc(w.note) : ""} · rekan sudah setuju`, `<button class="btn sm danger" data-swno="${esc(w.id)}">Tolak</button><button class="btn sm pri" data-swok="${esc(w.id)}">Setujui</button>`]);
   for (const id of pendingStaff()) al.push(["staff", `${esc(nm(id))} mendaftar sebagai staf`, esc(people[id]?.email || ""), `<button class="btn sm danger" data-role="${esc(id)}|remove">Tolak</button><button class="btn sm pri" data-role="${esc(id)}|barista">Setujui</button>`]);
   for (const id of tm) { const s = shiftOf(id, t), v = dayOf(id, t); if (s && s !== "off" && !v) { const late = nowMin - mins(s.start); if (late > (+cfg.tol || 0) && nowMin < mins(s.end)) al.push(["noshow", `${esc(nm(id))} belum absen`, `Shift ${esc(s.name)} mulai ${esc(s.start)} · lewat ${durTxt(late)}`, `<button class="btn sm" data-cell="${esc(id)}|${t}">Tandai</button>`]); } }
@@ -873,7 +891,7 @@ function openCutiEdit(id) {
     $("#cuS").oninput = calc; $("#cuU").oninput = calc;
     pane.querySelector("[data-vm]").onclick = () => { $("#cuU").value = Math.max(0, (+$("#cuU").value || 0) - 1); calc(); };
     pane.querySelector("[data-vp]").onclick = () => { $("#cuU").value = (+$("#cuU").value || 0) + 1; calc(); };
-    $("#cuOk").onclick = () => { const d = { start: $("#cuS").value || today(), saldo: +h.saldo || 0, birth: h.birth || null, used0: Math.min(365, Math.max(0, Math.round(+$("#cuU").value || 0))), active: true }; hr[id] = d; render(); api.set("hr/" + id, d).then(() => toast("Cuti tersimpan"), fail); close(); };
+    $("#cuOk").onclick = () => { const d = { ...h, start: $("#cuS").value || today(), saldo: +h.saldo || 0, birth: h.birth || null, used0: Math.min(365, Math.max(0, Math.round(+$("#cuU").value || 0))), active: true }; hr[id] = d; render(); api.set("hr/" + id, d).then(() => toast("Cuti tersimpan"), fail); close(); };
   });
 }
 // daftar jadwal per hari (dipakai head bar & barista)
@@ -1181,6 +1199,9 @@ function missDays(id, ym) {
 }
 const lastPay = (id, ym) => Object.values(pay).filter((p) => p.uid === id && p.ym < ym && p.base).sort((a, b) => (a.ym < b.ym ? 1 : -1))[0] || null;
 const payCfg = () => ({ meal: +cfg.mealRate || 0, div: +cfg.dayDiv || 26, t15: cfg.late15 ?? 15000, t30: cfg.late30 ?? 30000, alpa: +cfg.alpaPenalty || 0 });
+// periode gaji berjalan (tgl 25 ke atas -> periode bulan depan)
+const curPayYm = () => { const t = today(); return +t.slice(8) >= 25 ? shiftYm(ymOf(t), 1) : ymOf(t); };
+async function saveHr(id, patch) { const h = hr[id] || {}; const d = { start: startOf(id), saldo: +h.saldo || 0, used0: +h.used0 || 0, birth: h.birth || null, base: +h.base || 0, meal: +h.meal || 0, active: h.active !== false, ...patch }; hr[id] = d; render(); await api.set("hr/" + id, d); }
 const released = (ym) => today() >= payPeriod(ym).pay;
 // terbilang Indonesia
 function terbilang(n) {
@@ -1190,7 +1211,7 @@ function terbilang(n) {
 }
 // hitung otomatis dari absen periode
 function payStats(id, ym) {
-  const { from, to } = payPeriod(ym), t = today(), r = { H: 0, I: 0, S: 0, C: 0, L: 0, A: 0, t15: 0, t30: 0, otMin: 0, otRp: 0, long: 0 };
+  const { from, to } = payPeriod(ym), t = today(), r = { H: 0, I: 0, S: 0, C: 0, L: 0, A: 0, t15: 0, t30: 0, otMin: 0, otRp: 0, bu: 0, buRp: 0, long: 0 };
   for (const d of range(from, to)) {
     const v = dayOf(id, d), sh = shiftOf(id, d);
     if (v?.s === "H") { r.H++; const lm = lateMin(v, id, d); if (lm) lm <= 15 ? r.t15++ : r.t30++; if (workMin(v) >= 12 * 60) r.long++; }
@@ -1198,7 +1219,7 @@ function payStats(id, ym) {
     else if (!v && sh === "off") r.L++;
     else if (!v && sh && d < t && !isOff(d)) r.A++;
   }
-  for (const o of Object.values(ot)) if (o.uid === id && o.status === "ok" && o.date >= from && o.date <= to) { r.otMin += +o.minutes; r.otRp += otAmt(o); }
+  const o = otOf(id, null, from, to); r.otMin = o.okMin; r.otRp = o.hRp; r.bu = o.bu; r.buRp = o.buRp;
   return r;
 }
 // slip: kalau sudah disimpan & diterbitkan head bar → pakai salinan tersimpan (tidak berubah lagi)
@@ -1206,10 +1227,10 @@ function slipOf(id, ym, live) {
   const p = payOf(id, ym), x = p?.extra || {};
   if (p?.extra?.snap && !live) return { ...p.extra.snap, saved: true };
   const lp = lastPay(id, ym), c = payCfg(), st = payStats(id, ym);
-  const base = p ? +p.base || 0 : +lp?.base || 0;
-  const meal = x.meal ?? c.meal;
+  const base = +p?.base || baseOf(id) || +lp?.base || 0;
+  const meal = x.meal ?? mealOf(id);
   const daily = x.daily || (base ? Math.round(base / c.div) : 0);
-  const backup = x.backup ?? st.long, kasbon = x.kasbon ?? (p ? +p.cut || 0 : 0);
+  const backup = x.backup ?? st.bu, kasbon = x.kasbon ?? (p ? +p.cut || 0 : 0);
   const mealDays = x.mealDays ?? st.H;
   const earn = [
     ["Gaji pokok", "1 bulan", base],
@@ -1225,16 +1246,20 @@ function slipOf(id, ym, live) {
     ...(st.A && c.alpa ? [["Tidak masuk tanpa keterangan", `${st.A} hari × ${rpN(c.alpa)}`, st.A * c.alpa]] : [])
   ];
   const gross = earn.reduce((a, e) => a + e[2], 0), cut = ded.reduce((a, e) => a + e[2], 0);
-  return { id, ym, name: nm(id), title: titleOf(id) || "Barista", per: perTxt(ym), payDate: payPeriod(ym).pay, base, meal, daily, backup, kasbon, mealDays, st, earn, ded, gross, cut, total: gross - cut, note: p?.note || "", saved: !!p, autoBackup: st.long };
+  return { id, ym, name: nm(id), title: titleOf(id) || "Barista", per: perTxt(ym), payDate: payPeriod(ym).pay, base, meal, daily, backup, kasbon, mealDays, st, earn, ded, gross, cut, total: gross - cut, note: p?.note || "", saved: !!p, autoBackup: st.bu };
 }
+const pyRow = (r) => { const pub = !!payOf(r.id, payYm)?.extra?.snap; return `${avatar(r.id)}<span><b>${esc(nm(r.id))}</b><small>${r.base ? `Pokok ${rpN(r.base)} · hadir ${r.st.H}` : '<span style="color:var(--terra)">Gaji pokok belum diisi</span>'}${r.backup ? ` · back up ${r.backup}` : ""}${r.kasbon ? ` · kasbon ${rpN(r.kasbon)}` : ""}</small></span><span class="q" style="font-size:15px">${rpN(r.total)}<small style="color:${pub ? "var(--H)" : "var(--mute)"}">${pub ? "terbit ✓" : "draf"}</small></span>`; };
 function openPayroll() {
   const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), sum = rows.reduce((s, r) => s + r.total, 0), c = payCfg(), rel = released(payYm);
   const pubN = ids.filter((id) => payOf(id, payYm)?.extra?.snap).length;
   open(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;margin-right:auto">Rekap gaji</h2><button class="nav" id="pyPrev" aria-label="Periode sebelumnya">‹</button><button class="nav" id="pyNext" aria-label="Periode berikutnya">›</button></div>
   <p class="sub" style="margin-top:-6px">Gajian ${nice(payPeriod(payYm).pay)} · periode ${perTxt(payYm)}<br>Total ${rpN(sum)} · ${pubN}/${ids.length} slip diterbitkan${rel ? "" : ` · barista bisa melihat mulai ${nice(payPeriod(payYm).pay)}`}</p>
-  <div class="mlist" style="padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden">${rows.length ? rows.map((r) => { const pub = !!payOf(r.id, payYm)?.extra?.snap; return `<button class="mrow" data-slip="${esc(r.id)}">${avatar(r.id)}<span><b>${esc(nm(r.id))}</b><small>${r.base ? `Pokok ${rpN(r.base)} · hadir ${r.st.H}` : '<span style="color:var(--terra)">Gaji pokok belum diisi</span>'}${r.backup ? ` · back up ${r.backup}` : ""}${r.kasbon ? ` · kasbon ${rpN(r.kasbon)}` : ""}</small></span><span class="q" style="font-size:15px">${rpN(r.total)}<small style="color:${pub ? "var(--H)" : "var(--mute)"}">${pub ? "terbit ✓" : "draf"}</small></span></button>`; }).join("") : '<p class="calc" style="padding:14px">Belum ada barista.</p>'}</div>
+  <div class="mlist" style="padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden">${rows.length ? rows.map((r) => `<button class="mrow" data-slip="${esc(r.id)}">${pyRow(r)}</button>`).join("") : '<p class="calc" style="padding:14px">Belum ada barista.</p>'}</div>
+  <details class="pyset" ${ids.some((i) => !baseOf(i)) ? "open" : ""}><summary>Gaji pokok & uang makan</summary>
+  <div class="pygrid"><span></span><small>Gaji pokok / bulan</small><small>Uang makan / hari</small>${ids.map((i) => `<b>${esc(nm(i).split(" ")[0])}</b><input type="number" min="0" step="50000" inputmode="numeric" aria-label="Gaji pokok ${esc(nm(i))}" data-pyb="${esc(i)}" value="${baseOf(i) || ""}" placeholder="0"><input type="number" min="0" step="1000" inputmode="numeric" aria-label="Uang makan ${esc(nm(i))}" data-pym="${esc(i)}" value="${+hr[i]?.meal || ""}" placeholder="${c.meal || 0}">`).join("")}</div>
+  <p class="calc">Back up 1 shift otomatis = gaji pokok ÷ ${c.div} + uang makan 1 hari. Barista mengajukan back up dari tombol + Lembur.</p></details>
   <details class="pyset"><summary>Pengaturan perhitungan</summary>
-  <div class="two"><label>Uang makan / hari<span class="unit">Rp <input type="number" min="0" step="1000" id="pyMeal" value="${c.meal || ""}" placeholder="0" inputmode="numeric"></span></label><label>Pembagi gaji harian<span class="unit"><input type="number" min="20" max="31" id="pyDiv" value="${c.div}" inputmode="numeric"> hari</span></label></div>
+  <div class="two"><label>Uang makan default / hari<span class="unit">Rp <input type="number" min="0" step="1000" id="pyMeal" value="${c.meal || ""}" placeholder="0" inputmode="numeric"></span></label><label>Pembagi gaji harian<span class="unit"><input type="number" min="20" max="31" id="pyDiv" value="${c.div}" inputmode="numeric"> hari</span></label></div>
   <div class="two"><label>Denda telat ≤ 15 mnt<span class="unit">Rp <input type="number" min="0" step="1000" id="pyT15" value="${c.t15}" inputmode="numeric"></span></label><label>Denda telat > 15 mnt<span class="unit">Rp <input type="number" min="0" step="1000" id="pyT30" value="${c.t30}" inputmode="numeric"></span></label></div>
   <label>Potongan per alpa<span class="unit">Rp <input type="number" min="0" step="5000" id="pyAlpa" value="${c.alpa}" inputmode="numeric"></span></label>
   <p class="calc">Back up 1 shift = gaji harian (gaji pokok ÷ pembagi) + uang makan 1 hari. Lembur memakai tarif di Pengaturan (${rpN(otRate())}/jam).</p></details>
@@ -1242,6 +1267,7 @@ function openPayroll() {
     $("#pyPrev").onclick = () => { payYm = prevYm(payYm); syncSubs(); setTimeout(openPayroll, 400); };
     $("#pyNext").onclick = () => { payYm = shiftYm(payYm, 1); syncSubs(); setTimeout(openPayroll, 400); };
     for (const [id, k, mn] of [["pyMeal", "mealRate", 0], ["pyDiv", "dayDiv", 20], ["pyT15", "late15", 0], ["pyT30", "late30", 0], ["pyAlpa", "alpaPenalty", 0]]) $("#" + id).onchange = (e) => { cfg[k] = Math.max(mn, Math.round(+e.target.value || 0)); saveCfg(); openPayroll(); };
+    pane.querySelectorAll("[data-pyb],[data-pym]").forEach((inp) => (inp.onchange = () => { const i = inp.dataset.pyb || inp.dataset.pym, k = inp.dataset.pyb ? "base" : "meal", v = Math.max(0, Math.round(+inp.value || 0)); const pr = saveHr(i, { [k]: v }); const row = pane.querySelector(`[data-slip="${CSS.escape(i)}"]`); if (row) row.innerHTML = pyRow(slipOf(i, payYm)); pr.then(() => toast(`${k === "base" ? "Gaji pokok" : "Uang makan"} ${nm(i).split(" ")[0]} tersimpan`), fail); }));
     $("#pyCsv").onclick = () => { download(`rekap-gaji-${payYm}.csv`, "﻿" + payCsv(payYm)); toast("Rekap gaji diunduh"); };
     $("#pyPub").onclick = async (e) => {
       const miss = ids.filter((id) => !slipOf(id, payYm, true).base);
@@ -1289,7 +1315,7 @@ function openSlip(id, ym, edit) {
   open(`<h2 style="margin-bottom:0">Slip gaji</h2>${edit && pub ? '<p class="calc" style="margin:4px 0 0;color:var(--H)">Sudah diterbitkan. Ubah isian lalu Terbitkan lagi untuk memperbarui.</p>' : ""}${slipHtml(s)}
   ${edit ? `<div class="two"><label>Gaji pokok / bulan<input type="number" min="0" step="50000" id="slB" value="${s.base || ""}" inputmode="numeric" placeholder="0"></label><label>Gaji harian (back up)<input type="number" min="0" step="1000" id="slD" value="${x.daily || ""}" inputmode="numeric" placeholder="${s.base ? Math.round(s.base / payCfg().div) : "otomatis"}"></label></div>
   <div class="two"><label>Back up 1 shift (kali)<input type="number" min="0" step="1" id="slBu" value="${x.backup ?? ""}" inputmode="numeric" placeholder="${s.autoBackup}"></label><label>Hari uang makan<input type="number" min="0" step="1" id="slMd" value="${x.mealDays ?? ""}" inputmode="numeric" placeholder="${s.st.H}"></label></div>
-  <p class="calc" style="margin-top:-4px">Back up otomatis terdeteksi ${s.autoBackup}× (hari kerja ≥ 12 jam). Kosongkan untuk pakai angka otomatis.</p>
+  <p class="calc" style="margin-top:-4px">Back up dari pengajuan barista yang disetujui: ${s.autoBackup}×. Kosongkan untuk pakai angka itu.</p>
   <div class="two"><label>Potongan kasbon<input type="number" min="0" step="10000" id="slK" value="${x.kasbon ?? (p?.cut || "")}" inputmode="numeric" placeholder="0"></label><label>Keterangan kasbon<input id="slKn" maxlength="80" value="${esc(x.kasbonNote || "")}" placeholder="mis. cicilan ke-2"></label></div>
   <div class="two"><label>Bonus (opsional)<input type="number" min="0" step="10000" id="slBo" value="${+p?.bonus || ""}" inputmode="numeric" placeholder="0"></label><label>Catatan di slip<input id="slN" maxlength="300" value="${esc(p?.note || "")}" placeholder="opsional"></label></div>` : ""}
   <div class="acts">${edit ? '<button class="btn" id="slBack">‹ Rekap</button><button class="btn" id="slSave">Simpan draf</button>' : ""}<button class="btn" id="slImg">⬇ Unduh</button>${edit ? `<button class="btn pri" id="slPub">${pub ? "Terbitkan lagi" : "Terbitkan"}</button>` : '<button class="btn pri" data-close>Tutup</button>'}</div>`, () => {
@@ -1780,14 +1806,14 @@ function openHr(id) {
   const h = hr[id] || {};
   const cu = cuti(id), c = count(id, ymOf(today()));
   open(`<div class="hrhead">${avatar(id)}<div><h2 style="margin:0">${esc(nm(id))}</h2><p class="sub" style="margin:0;word-break:break-all">${esc(people[id]?.email || "")}${waMap[id]?.wa ? " · WA " + esc(showWa(waMap[id].wa)) : " · WA belum diisi"}</p></div></div>
-  <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div><div class="otsum" style="padding:10px 12px"><span>Lembur disetujui bulan ini · ${jamTxt(otOf(id, ymOf(today())).okMin)}</span><b style="font-size:20px">${rp(otOf(id, ymOf(today())).okRp)}</b></div>
+  <div class="hrstats"><div><b style="color:${cu.sisa < 0 ? "var(--A)" : "var(--sea-deep)"}">${cu.sisa}</b>Sisa cuti</div><div><b>${c.H}</b>Hadir</div><div><b>${c.T}</b>Telat</div><div><b>${c.I + c.S}</b>Izin/sakit</div></div>${(() => { const pp = payPeriod(curPayYm()), o = otOf(id, null, pp.from, pp.to); return `<div class="otsum" style="padding:10px 12px"><span>Lembur periode ini · back up ${o.bu}× · ${jamTxt(o.okMin)}</span><b style="font-size:20px">${rp(o.okRp)}</b></div>`; })()}
   <p class="calc" style="margin-top:-4px">Bulan ini. Cuti: ${cu.earned} bulan kerja = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sebelum aplikasi)` : ""}${hr[id]?.start ? ` · +1 pada ${nice(cu.next)}` : ""}.</p>
   <div class="two"><label>Nama<input id="hN" value="${esc(nm(id))}" maxlength="60"></label><label>No. WhatsApp<input id="hW" inputmode="tel" value="${esc(waMap[id]?.wa ? showWa(waMap[id].wa) : "")}" placeholder="08…"></label></div>
   <div class="two"><label>Mulai kerja<input type="date" id="hS" value="${startOf(id)}"></label><label>Kuota cuti awal<input type="number" step="1" id="hQ" value="${+h.saldo || 0}" inputmode="numeric"></label></div>
   <div class="two"><label>Cuti terpakai sblm aplikasi<input type="number" step="1" min="0" id="hU" value="${+h.used0 || 0}" inputmode="numeric"></label><label>Tanggal lahir<input type="date" id="hB" value="${esc(h.birth || "")}"></label></div>
   <p class="calc">Kalau cuti lama dicatat di spreadsheet: isi tanggal mulai = hari ini, kuota cuti awal = sisa cuti sekarang.</p>
   <div class="acts"><button class="btn danger" id="hDel">Hapus</button><button class="btn" data-close>Batal</button><button class="btn pri" id="hOk">Simpan</button></div>`, () => {
-    const save = (x) => { const d = { start: startOf(id), saldo: +h.saldo || 0, used0: +h.used0 || 0, birth: h.birth || null, active: true, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
+    const save = (x) => { const d = { ...h, start: startOf(id), saldo: +h.saldo || 0, used0: +h.used0 || 0, birth: h.birth || null, active: true, ...x }; hr[id] = d; render(); api.set("hr/" + id, d).catch(fail); };
     $("#hOk").onclick = () => {
       const n = $("#hN").value.trim(), wv = $("#hW").value.trim(), w = wv ? normWa(wv) : "";
       if (!n) { toast("Nama tidak boleh kosong"); return; }
