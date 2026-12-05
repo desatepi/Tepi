@@ -265,3 +265,4 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- policy "absen so isi" memakai fungsi itu.
 -- absen_gaji: absen_pay(ym, user_id, base, bonus, cut, note) admin semua, staf baca milik sendiri.
 -- absen_qr (aktif): absen_qr_get(p_rotate) + absen_punch(..., p_qr) cek kode QR di tepi_private.absen.qr bila cfg.qrOn.
+-- absen_qr_fix_random: kode QR dibuat dengan gen_random_uuid() (pgcrypto ada di schema extensions)
