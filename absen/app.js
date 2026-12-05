@@ -1028,8 +1028,7 @@ function bxHero(id, t, v, sh, h) {
   return `<div class="bx-hi">${hi}</div><div class="bx-time"><span id="tick">${tm}</span><small>WIB</small></div><div class="bx-date">${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()].slice(0, 3)} ${d.getFullYear()}</div>
   ${mid}
   <div class="bx-loc" id="bxLoc">${BXI.pin}<span>${cfg.geoOn && cfg.loc ? "Lokasi dicek saat absen" : sh === "off" ? "Hari ini kamu libur" : shTime ? `Jadwal ${shName.toLowerCase()} ${shTime}` : "Belum ada jadwal hari ini"}</span></div>
-  <div class="bx-stats"><div><i>${BXI.cin}</i><b>${tIn(v) ? esc(tIn(v)) : "--:--"}</b><span>Masuk</span></div><div><i>${BXI.cout}</i><b>${tOut(v) ? esc(tOut(v)) : "--:--"}</b><span>Pulang</span></div><div><i>${BXI.hrs}</i><b id="bxHrs">${w ? hmm(w.el) : "--:--"}</b><span>Jam kerja</span></div><div><i>${BXI.days}</i><b>${payStats(id, curPayYm()).H}<small>hari</small></b><span>Hari kerja</span></div></div>
-  <p class="bx-per">Hari kerja periode gaji ${dm(payPeriod(curPayYm()).from)} – ${dm(payPeriod(curPayYm()).to)}</p>`;
+  <div class="bx-stats"><div><i>${BXI.cin}</i><b>${tIn(v) ? esc(tIn(v)) : "--:--"}</b><span>Masuk</span></div><div><i>${BXI.cout}</i><b>${tOut(v) ? esc(tOut(v)) : "--:--"}</b><span>Pulang</span></div><div><i>${BXI.hrs}</i><b id="bxHrs">${w ? hmm(w.el) : "--:--"}</b><span>Jam kerja</span></div><div><i>${BXI.days}</i><b>${payStats(id, curPayYm()).H}<small>hari</small></b><span>Hari kerja</span></div></div>`;
 }
 function bxTick() {
   if (role !== "bar" || !user) return;
