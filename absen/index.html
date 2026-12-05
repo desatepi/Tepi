@@ -1050,6 +1050,18 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 .pyset .pygrid{margin-top:0}
 .py-acts{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin:0 0 -6px;position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom));padding:10px 0 calc(4px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--card,#fff) 30%)}
 .py-acts .btn{width:100%;justify-content:center;gap:6px}
+
+/* rekap gaji halaman */
+#v-hgaji .gwrap{display:grid;gap:12px;max-width:720px}
+.ghead{margin-bottom:12px}.ghead .gback{display:inline-block;font-size:13.5px;margin-bottom:2px}
+#v-hgaji .py-per{max-width:720px;margin-bottom:12px;background:#fff;border:1px solid var(--line)}
+#v-hgaji .py-per .nav{background:var(--paper)}
+#v-hgaji .tools{max-width:720px;display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-bottom:12px}
+#v-hgaji .tools .btn{width:100%;justify-content:center;gap:6px}
+#v-hgaji .py-lh{margin:6px 4px -4px}
+#v-hgaji .py-hint{margin:-4px 4px 0;line-height:1.45}
+#v-hgaji .nav:disabled{opacity:.35}
+.gback{color:var(--sea);font-weight:800;text-decoration:none}
 </style>
 </head>
 <body>
@@ -1285,6 +1297,12 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
     </div>
     <div><div class="kpis" id="oKpi" style="margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div><div class="card pnl" id="oShop" hidden style="margin-bottom:12px"></div><div id="oList"></div><div class="card panel2" id="oMonth"></div></div>
   </div>
+</section>
+
+<section id="v-hgaji" hidden>
+  <div class="ghead"><a href="#hdash" class="gback">‹ Dashboard</a><h1 class="big">Rekap gaji</h1></div>
+  <div class="py-per"><button class="nav" id="gPrev" aria-label="Periode sebelumnya">‹</button><span><b id="gTitle"></b><small id="gState"></small></span><button class="nav" id="gNext" aria-label="Periode berikutnya">›</button></div>
+  <div id="gBody"></div>
 </section>
 
 <section id="v-htim" hidden>

@@ -97,8 +97,10 @@ const otAmt = (o) => isBu(o) ? +o.rate || 0 : Math.round(((+o.minutes || 0) / 60
 // gaji pokok & uang makan per barista (diatur head bar) -> nilai 1 shift back up
 const dayDiv = () => Math.max(20, +cfg.dayDiv || 26);
 const baseOf = (id) => +hr[id]?.base || 0;
+// gaji dihitung per hari: hr.day (lama: gaji pokok ÷ pembagi)
+const dailyOf = (id) => +hr[id]?.day || (baseOf(id) ? Math.round(baseOf(id) / dayDiv()) : 0);
 const mealOf = (id) => +hr[id]?.meal || +cfg.mealRate || 0;
-const buRate = (id) => (baseOf(id) ? Math.round(baseOf(id) / dayDiv()) : 0) + mealOf(id);
+const buRate = (id) => (dailyOf(id) ? dailyOf(id) + mealOf(id) : 0);
 const otTxt = (o) => isBu(o) ? "Back up 1 shift" : jamTxt(+o.minutes);
 // rekap lembur; bisa per bulan (ym) atau rentang tanggal (periode gaji 25-24)
 const otOf = (id, ym, from, to) => { const r = { okMin: 0, okRp: 0, hRp: 0, bu: 0, buRp: 0, waitMin: 0, waitRp: 0, n: 0 }; for (const o of Object.values(ot)) { if (o.uid !== id || (ym && o.ym !== ym) || (from && (o.date < from || o.date > to))) continue; if (o.status === "ok") { r.okRp += otAmt(o); if (isBu(o)) { r.bu++; r.buRp += otAmt(o); } else { r.okMin += +o.minutes; r.hRp += otAmt(o); } } else if (o.status === "wait") { r.waitMin += +o.minutes; r.waitRp += otAmt(o); r.n++; } } return r; };
@@ -136,7 +138,7 @@ function renderMenu() {
   const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""} aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg><span class="lb">${l}</span>${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
   if (html !== menuHtml) { menuHtml = html; $("#menu").innerHTML = html; }
 }
-const VIEWS = { bar: ["babsen", "bso", "bbelanja", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim"] };
+const VIEWS = { bar: ["babsen", "bso", "bbelanja", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim", "hgaji"] };
 let rq = 0;
 const toTop = () => { document.body.scrollTop = 0; scrollTo(0, 0); };
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
@@ -154,7 +156,7 @@ function doRender() {
   $("#sideFoot").hidden = !user;
   $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" && user ? "Barista · " + nm(user.uid) : "Absensi & operasional";
   if (user && vs.length) try {
-    ({ babsen: renderBAbsen, bso: renderBSo, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim }[view] || (() => {}))();
+    ({ babsen: renderBAbsen, bso: renderBSo, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim, hgaji: renderHGaji }[view] || (() => {}))();
   } catch (e) { console.error(e); }
   const names = new Set((cfg.presets || []).map((p) => p.name)), wh = new Set();
   for (const i of Object.values(wst)) names.add(i.name);
@@ -280,12 +282,12 @@ function otPrompt(id, t) {
 function openOt() {
   const id = user.uid, t = today(), y = addD(t, -1);
   let h = 1, kind = "jam";
-  const bu = buRate(id), daily = baseOf(id) ? Math.round(baseOf(id) / dayDiv()) : 0;
+  const bu = buRate(id), daily = dailyOf(id);
   const draw = () => {
     $("#otKind").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === kind));
     $("#otJam").hidden = kind !== "jam"; $("#otJ").textContent = h;
     $("#otPick").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.h === h));
-    $("#otSum").innerHTML = kind === "jam" ? `<span>${h} jam × ${rp(otRate())}</span><b>${rp(h * otRate())}</b>` : bu ? `<span>1 hari gaji ${rpN(daily)} + uang makan ${rpN(mealOf(id))}</span><b>${rp(bu)}</b>` : `<span style="color:var(--terra)">Gaji pokokmu belum diatur head bar, back up belum bisa diajukan.</span>`;
+    $("#otSum").innerHTML = kind === "jam" ? `<span>${h} jam × ${rp(otRate())}</span><b>${rp(h * otRate())}</b>` : bu ? `<span>1 hari gaji ${rpN(daily)} + uang makan ${rpN(mealOf(id))}</span><b>${rp(bu)}</b>` : `<span style="color:var(--terra)">Gaji harianmu belum diatur head bar, back up belum bisa diajukan.</span>`;
     $("#otOk").disabled = kind === "bu" && !bu;
   };
   open(`<h2>Ajukan lembur</h2>
@@ -1266,7 +1268,7 @@ const lastPay = (id, ym) => Object.values(pay).filter((p) => p.uid === id && p.y
 const payCfg = () => ({ meal: +cfg.mealRate || 0, div: +cfg.dayDiv || 26, t15: cfg.late15 ?? 15000, t30: cfg.late30 ?? 30000, alpa: +cfg.alpaPenalty || 0 });
 // periode gaji berjalan (tgl 25 ke atas -> periode bulan depan)
 const curPayYm = () => { const t = today(); return +t.slice(8) >= 25 ? shiftYm(ymOf(t), 1) : ymOf(t); };
-async function saveHr(id, patch) { const h = hr[id] || {}; const d = { start: startOf(id), saldo: +h.saldo || 0, used0: +h.used0 || 0, birth: h.birth || null, base: +h.base || 0, meal: +h.meal || 0, active: h.active !== false, ...patch }; hr[id] = d; render(); await api.set("hr/" + id, d); }
+async function saveHr(id, patch) { const h = hr[id] || {}; const d = { start: startOf(id), saldo: +h.saldo || 0, used0: +h.used0 || 0, birth: h.birth || null, base: +h.base || 0, day: +h.day || 0, meal: +h.meal || 0, active: h.active !== false, ...patch }; hr[id] = d; render(); await api.set("hr/" + id, d); }
 const released = (ym) => today() >= payPeriod(ym).pay;
 // terbilang Indonesia
 function terbilang(n) {
@@ -1291,77 +1293,84 @@ function payStats(id, ym) {
 function slipOf(id, ym, live) {
   const p = payOf(id, ym), x = p?.extra || {};
   if (p?.extra?.snap && !live) return { ...p.extra.snap, saved: true };
-  const lp = lastPay(id, ym), c = payCfg(), st = payStats(id, ym);
-  const base = +p?.base || baseOf(id) || +lp?.base || 0;
+  const c = payCfg(), st = payStats(id, ym);
+  const daily = +p?.base || dailyOf(id) || 0, base = daily;
   const meal = x.meal ?? mealOf(id);
-  const daily = x.daily || (base ? Math.round(base / c.div) : 0);
   const backup = x.backup ?? st.bu, kasbon = x.kasbon ?? (p ? +p.cut || 0 : 0);
-  const mealDays = x.mealDays ?? st.H;
+  const mealDays = x.mealDays ?? st.H, paidDays = st.H + st.S;
+  // aturan: dibayar per hari masuk; sakit tetap digaji tanpa uang makan; izin & cuti tidak digaji & tanpa uang makan
   const earn = [
-    ["Gaji pokok", "1 bulan", base],
+    ["Gaji harian", `${paidDays} hari × ${rpN(daily)}${st.S ? ` (${st.H} hadir + ${st.S} sakit)` : ""}`, paidDays * daily],
     ["Uang makan", `${mealDays} hari × ${rpN(meal)}`, mealDays * meal],
     ["Lembur", `${jamTxt(st.otMin)} × ${rpN(otRate())}/jam`, st.otRp],
     ["Back up 1 shift", `${backup} × (${rpN(daily)} gaji + ${rpN(meal)} makan)`, backup * (daily + meal)],
     ...(+p?.bonus ? [["Bonus", x.bonusNote || "", +p.bonus]] : [])
   ];
-  // aturan: izin & cuti = tidak digaji & tidak dapat uang makan; sakit = tetap digaji, tanpa uang makan
-  const unpaid = st.I + st.C;
   const ded = [
-    ...(unpaid && daily ? [["Izin / cuti (tidak digaji)", [st.I ? `${st.I} izin` : "", st.C ? `${st.C} cuti` : ""].filter(Boolean).join(" + ") + ` × ${rpN(daily)}`, unpaid * daily]] : []),
     ["Potongan kasbon", x.kasbonNote || "", kasbon],
     ...(st.t15 && c.t15 ? [["Telat ≤ 15 menit", `${st.t15} × ${rpN(c.t15)}`, st.t15 * c.t15]] : []),
     ...(st.t30 && c.t30 ? [["Telat > 15 menit", `${st.t30} × ${rpN(c.t30)}`, st.t30 * c.t30]] : []),
     ...(st.A && c.alpa ? [["Tidak masuk tanpa keterangan", `${st.A} hari × ${rpN(c.alpa)}`, st.A * c.alpa]] : [])
   ];
   const gross = earn.reduce((a, e) => a + e[2], 0), cut = ded.reduce((a, e) => a + e[2], 0);
-  return { id, ym, name: nm(id), title: titleOf(id) || "Barista", per: perTxt(ym), payDate: payPeriod(ym).pay, base, meal, daily, backup, kasbon, mealDays, st, earn, ded, gross, cut, total: gross - cut, note: p?.note || "", saved: !!p, autoBackup: st.bu };
+  return { id, ym, name: nm(id), title: titleOf(id) || "Barista", per: perTxt(ym), payDate: payPeriod(ym).pay, base, meal, daily, paidDays, dayPay: paidDays * daily, backup, kasbon, mealDays, st, earn, ded, gross, cut, total: gross - cut, note: p?.note || "", saved: !!p, autoBackup: st.bu };
 }
 const PYI = { chev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>', dl: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>' };
 const pyRow = (r) => {
   const pub = !!payOf(r.id, payYm)?.extra?.snap, st = r.st || {};
-  const meta = r.base ? [`${st.H || 0} hadir`, st.I ? `${st.I} izin` : "", st.S ? `${st.S} sakit` : "", st.C ? `${st.C} cuti` : "", r.backup ? `back up ${r.backup}` : ""].filter(Boolean).join(" · ") : "";
-  return `${avatar(r.id)}<span class="py-who"><b>${esc(nm(r.id))}</b><small${r.base ? "" : ' class="need"'}>${r.base ? esc(meta) : "Gaji pokok belum diisi"}</small></span><span class="py-amt"><b${r.base ? "" : ' class="nil"'}>${r.base ? rpN(r.total) : "—"}</b><i class="py-st${pub ? " on" : ""}">${pub ? "Terbit" : "Draf"}</i></span>${PYI.chev}`;
+  const meta = r.daily ? [`${rpN(r.daily)}/hari`, `${st.H || 0} hadir`, st.S ? `${st.S} sakit` : "", st.I ? `${st.I} izin` : "", st.C ? `${st.C} cuti` : "", r.backup ? `back up ${r.backup}` : ""].filter(Boolean).join(" · ") : "";
+  return `${avatar(r.id)}<span class="py-who"><b>${esc(nm(r.id))}</b><small${r.daily ? "" : ' class="need"'}>${r.daily ? esc(meta) : "Gaji per hari belum diisi"}</small></span><span class="py-amt"><b${r.daily ? "" : ' class="nil"'}>${r.daily ? rpN(r.total) : "—"}</b><i class="py-st${pub ? " on" : ""}">${pub ? "Terbit" : "Draf"}</i></span>${PYI.chev}`;
 };
-function openPayroll() {
+const openPayroll = () => { if (location.hash !== "#hgaji") location.hash = "#hgaji"; else render(); };
+let gOpen = { set: null, rule: false };
+function renderHGaji() {
+  const pg = $("#v-hgaji"), ae = document.activeElement;
+  if (ae && pg.contains(ae) && ae.matches("input")) { pg.dataset.dirty = 1; return; }
   const cur = curPayYm(); if (payYm > cur) payYm = cur;
-  const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), ok = rows.filter((r) => r.base), c = payCfg();
-  const sum = ok.reduce((s, r) => s + r.total, 0), basT = ok.reduce((s, r) => s + r.base, 0), cutT = ok.reduce((s, r) => s + r.cut, 0), addT = ok.reduce((s, r) => s + r.gross - r.base, 0);
-  const pubN = ids.filter((id) => payOf(id, payYm)?.extra?.snap).length, pp = payPeriod(payYm), live = payYm === cur, noBase = ids.filter((i) => !baseOf(i)).length;
+  const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), ok = rows.filter((r) => r.daily), c = payCfg();
+  const sum = ok.reduce((t, r) => t + r.total, 0), dayT = ok.reduce((t, r) => t + r.dayPay, 0), cutT = ok.reduce((t, r) => t + r.cut, 0), addT = ok.reduce((t, r) => t + r.gross - r.dayPay, 0);
+  const pubN = ids.filter((id) => payOf(id, payYm)?.extra?.snap).length, pp = payPeriod(payYm), live = payYm === cur, noDay = ids.filter((i) => !dailyOf(i)).length;
   const state = live ? "Periode berjalan" : today() >= pp.pay ? "Sudah gajian" : "Menunggu gajian";
-  open(`<div class="py-head"><h2>Rekap gaji</h2><div class="py-per"><button class="nav" id="pyPrev" aria-label="Periode sebelumnya">‹</button><span><b>${dm(pp.from)} – ${nice(pp.to)}</b><small>${state}</small></span><button class="nav" id="pyNext" aria-label="Periode berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
+  $("#gTitle").textContent = `${dm(pp.from)} – ${nice(pp.to)}`;
+  $("#gState").textContent = state;
+  $("#gNext").disabled = live;
+  const setOpen = gOpen.set ?? !!noDay;
+  $("#gBody").innerHTML = `<div class="tools"><button class="btn" id="pyCsv">${PYI.dl}Unduh CSV</button><button class="btn pri" id="pyPub">${pubN === ids.length && ids.length ? "Perbarui semua slip" : "Terbitkan semua slip"}</button></div>
+  <div class="gwrap">
   <section class="py-sum"><small>Total gaji dibayarkan</small><b>${rpN(sum)}</b><p>Gajian ${longD(pp.pay)}</p>
-  <div class="py-brk"><div><span>Gaji pokok</span><b>${rpN(basT)}</b></div><div><span>Tambahan</span><b>${addT ? "+" + rpN(addT) : "Rp 0"}</b></div><div><span>Potongan</span><b>${cutT ? "−" + rpN(cutT) : "Rp 0"}</b></div></div>
+  <div class="py-brk"><div><span>Gaji harian</span><b>${rpN(dayT)}</b></div><div><span>Makan & lembur</span><b>${addT ? "+" + rpN(addT) : "Rp 0"}</b></div><div><span>Potongan</span><b>${cutT ? "−" + rpN(cutT) : "Rp 0"}</b></div></div>
   <div class="py-prog"><span>Slip terbit</span><i><em style="width:${ids.length ? (pubN / ids.length) * 100 : 0}%"></em></i><b>${pubN}/${ids.length}</b></div></section>
   <div class="py-lh"><span>Barista · ${ids.length}</span><span>Gaji bersih</span></div>
   <div class="py-list">${rows.length ? rows.map((r) => `<button class="py-row" data-slip="${esc(r.id)}">${pyRow(r)}</button>`).join("") : '<p class="calc" style="padding:14px">Belum ada barista.</p>'}</div>
-  <p class="py-hint">Ketuk nama untuk melihat & mengubah rincian slip.</p>
-  <details class="pyset" ${noBase ? "open" : ""}><summary><span><b>Gaji per barista</b><small>${noBase ? `${noBase} barista belum diisi` : "Gaji pokok & uang makan"}</small></span>${PYI.chev}</summary>
-  <div class="pygrid"><span></span><small>Gaji pokok / bulan</small><small>Uang makan / hari</small>${ids.map((i) => `<b>${esc(nm(i).split(" ")[0])}</b><input type="number" min="0" step="50000" inputmode="numeric" aria-label="Gaji pokok ${esc(nm(i))}" data-pyb="${esc(i)}" value="${baseOf(i) || ""}" placeholder="0"><input type="number" min="0" step="1000" inputmode="numeric" aria-label="Uang makan ${esc(nm(i))}" data-pym="${esc(i)}" value="${+hr[i]?.meal || ""}" placeholder="${c.meal || 0}">`).join("")}</div>
-  <p class="calc">Izin & cuti: gaji dipotong 1 hari, tanpa uang makan. Sakit: tetap digaji, tanpa uang makan.</p></details>
-  <details class="pyset"><summary><span><b>Aturan perhitungan</b><small>Pembagi ${c.div} hari · denda telat · alpa</small></span>${PYI.chev}</summary>
-  <div class="two"><label>Uang makan default / hari<span class="unit">Rp <input type="number" min="0" step="1000" id="pyMeal" value="${c.meal || ""}" placeholder="0" inputmode="numeric"></span></label><label>Pembagi gaji harian<span class="unit"><input type="number" min="20" max="31" id="pyDiv" value="${c.div}" inputmode="numeric"> hari</span></label></div>
+  <p class="py-hint">Gaji = hari masuk × gaji per hari. Sakit tetap digaji tanpa uang makan; izin & cuti tidak digaji. Ketuk nama untuk rincian slip.</p>
+  <details class="pyset" data-g="set" ${setOpen ? "open" : ""}><summary><span><b>Gaji per hari</b><small>${noDay ? `${noDay} barista belum diisi` : "Gaji & uang makan per hari"}</small></span>${PYI.chev}</summary>
+  <div class="pygrid"><span></span><small>Gaji / hari</small><small>Uang makan / hari</small>${ids.map((i) => `<b>${esc(nm(i).split(" ")[0])}</b><input type="number" min="0" step="1000" inputmode="numeric" aria-label="Gaji per hari ${esc(nm(i))}" data-pyb="${esc(i)}" value="${dailyOf(i) || ""}" placeholder="0"><input type="number" min="0" step="1000" inputmode="numeric" aria-label="Uang makan ${esc(nm(i))}" data-pym="${esc(i)}" value="${+hr[i]?.meal || ""}" placeholder="${c.meal || 0}">`).join("")}</div>
+  <p class="calc">Back up 1 shift = gaji 1 hari + uang makan 1 hari.</p></details>
+  <details class="pyset" data-g="rule" ${gOpen.rule ? "open" : ""}><summary><span><b>Aturan perhitungan</b><small>Uang makan default · denda telat · alpa</small></span>${PYI.chev}</summary>
+  <div class="two"><label>Uang makan default / hari<span class="unit">Rp <input type="number" min="0" step="1000" id="pyMeal" value="${c.meal || ""}" placeholder="0" inputmode="numeric"></span></label><label>Potongan per alpa<span class="unit">Rp <input type="number" min="0" step="5000" id="pyAlpa" value="${c.alpa}" inputmode="numeric"></span></label></div>
   <div class="two"><label>Denda telat ≤ 15 mnt<span class="unit">Rp <input type="number" min="0" step="1000" id="pyT15" value="${c.t15}" inputmode="numeric"></span></label><label>Denda telat > 15 mnt<span class="unit">Rp <input type="number" min="0" step="1000" id="pyT30" value="${c.t30}" inputmode="numeric"></span></label></div>
-  <label>Potongan per alpa<span class="unit">Rp <input type="number" min="0" step="5000" id="pyAlpa" value="${c.alpa}" inputmode="numeric"></span></label>
-  <p class="calc">Back up 1 shift = gaji harian (gaji pokok ÷ pembagi) + uang makan 1 hari. Lembur memakai tarif di Pengaturan (${rpN(otRate())}/jam).</p></details>
-  <div class="py-acts"><button class="btn" id="pyCsv">${PYI.dl}CSV</button><button class="btn pri" id="pyPub">${pubN === ids.length && ids.length ? "Perbarui slip" : "Terbitkan slip"} (${ids.length})</button></div>`, () => {
-    $("#pyPrev").onclick = () => { payYm = prevYm(payYm); syncSubs(); setTimeout(openPayroll, 400); };
-    $("#pyNext").onclick = () => { if (payYm >= curPayYm()) return; payYm = shiftYm(payYm, 1); syncSubs(); setTimeout(openPayroll, 400); };
-    for (const [id, k, mn] of [["pyMeal", "mealRate", 0], ["pyDiv", "dayDiv", 20], ["pyT15", "late15", 0], ["pyT30", "late30", 0], ["pyAlpa", "alpaPenalty", 0]]) $("#" + id).onchange = (e) => { cfg[k] = Math.max(mn, Math.round(+e.target.value || 0)); saveCfg(); openPayroll(); };
-    pane.querySelectorAll("[data-pyb],[data-pym]").forEach((inp) => (inp.onchange = () => { const i = inp.dataset.pyb || inp.dataset.pym, k = inp.dataset.pyb ? "base" : "meal", v = Math.max(0, Math.round(+inp.value || 0)); const pr = saveHr(i, { [k]: v }); const row = pane.querySelector(`[data-slip="${CSS.escape(i)}"]`); if (row) row.innerHTML = pyRow(slipOf(i, payYm)); pr.then(() => toast(`${k === "base" ? "Gaji pokok" : "Uang makan"} ${nm(i).split(" ")[0]} tersimpan`), fail); }));
-    $("#pyCsv").onclick = () => { download(`rekap-gaji-${payYm}.csv`, "﻿" + payCsv(payYm)); toast("Rekap gaji diunduh"); };
-    $("#pyPub").onclick = async (e) => {
-      const miss = ids.filter((id) => !slipOf(id, payYm, true).base);
-      if (miss.length) { toast(`Isi gaji pokok dulu: ${miss.map((id) => nm(id).split(" ")[0]).join(", ")}`); return; }
-      e.target.disabled = true; try { for (const id of ids) await savePay(id, payYm, {}, true); toast(`${ids.length} slip diterbitkan · barista bisa melihat mulai ${nice(payPeriod(payYm).pay)}`); openPayroll(); } catch (er) { fail(er); e.target.disabled = false; }
-    };
-    pane.querySelectorAll("[data-slip]").forEach((b) => (b.onclick = () => openSlip(b.dataset.slip, payYm, true)));
-  });
+  <p class="calc">Lembur memakai tarif di Pengaturan (${rpN(otRate())}/jam).</p></details>
+  </div>`;
+  const b = $("#gBody");
+  b.querySelectorAll("details[data-g]").forEach((d) => d.addEventListener("toggle", () => { gOpen[d.dataset.g] = d.open; }));
+  for (const [id, k] of [["pyMeal", "mealRate"], ["pyT15", "late15"], ["pyT30", "late30"], ["pyAlpa", "alpaPenalty"]]) $("#" + id).onchange = (e) => { cfg[k] = Math.max(0, Math.round(+e.target.value || 0)); saveCfg(); render(); };
+  b.querySelectorAll("[data-pyb],[data-pym]").forEach((inp) => (inp.onchange = () => { const i = inp.dataset.pyb || inp.dataset.pym, k = inp.dataset.pyb ? "day" : "meal", v = Math.max(0, Math.round(+inp.value || 0)); saveHr(i, { [k]: v }).then(() => toast(`${k === "day" ? "Gaji per hari" : "Uang makan"} ${nm(i).split(" ")[0]} tersimpan`), fail); }));
+  $("#pyCsv").onclick = () => { download(`rekap-gaji-${payYm}.csv`, "﻿" + payCsv(payYm)); toast("Rekap gaji diunduh"); };
+  $("#pyPub").onclick = async (e) => {
+    const miss = ids.filter((id) => !slipOf(id, payYm, true).daily);
+    if (miss.length) { toast(`Isi gaji per hari dulu: ${miss.map((id) => nm(id).split(" ")[0]).join(", ")}`); return; }
+    e.target.disabled = true; try { for (const id of ids) await savePay(id, payYm, {}, true); toast(`${ids.length} slip diterbitkan · barista bisa melihat mulai ${nice(payPeriod(payYm).pay)}`); } catch (er) { fail(er); e.target.disabled = false; }
+  };
+  b.querySelectorAll("[data-slip]").forEach((x) => (x.onclick = () => openSlip(x.dataset.slip, payYm, true)));
 }
+$("#gPrev").onclick = () => { payYm = prevYm(payYm); syncSubs(); render(); };
+$("#gNext").onclick = () => { if (payYm >= curPayYm()) return; payYm = shiftYm(payYm, 1); syncSubs(); render(); };
+$("#v-hgaji").addEventListener("focusout", () => setTimeout(() => { const pg = $("#v-hgaji"); if (pg.dataset.dirty && !(document.activeElement && pg.contains(document.activeElement) && document.activeElement.matches("input"))) { delete pg.dataset.dirty; render(); } }, 250));
 // simpan isian head bar; publish=true menyimpan salinan slip final yang dilihat barista
 async function savePay(id, ym, patch, publish) {
   const key = ym + "_" + id, p = payOf(id, ym) || {}, x = { ...(p.extra || {}) }; delete x.snap;
   for (const [k, v] of Object.entries(patch.extra || {})) { if (v === undefined) delete x[k]; else x[k] = v; }
-  const base = patch.base ?? (p.base ?? slipOf(id, ym, true).base);
+  const base = patch.base ?? (+p.base || 0);
   const d = { base, bonus: patch.bonus ?? (+p.bonus || 0), cut: x.kasbon ?? (+p.cut || 0), note: patch.note ?? (p.note || "") };
   pay[key] = { id: key, ym, uid: id, ...d, extra: x };
   if (publish) { const s = slipOf(id, ym, true); x.snap = { ...s, pubAt: Date.now() }; pay[key] = { ...pay[key], extra: x }; }
@@ -1370,10 +1379,10 @@ async function savePay(id, ym, patch, publish) {
 }
 function payCsv(ym) {
   const q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
-  const out = [["Periode", "Gajian", "Nama", "Hadir", "Gaji pokok", "Uang makan", "Lembur (jam)", "Lembur (Rp)", "Back up (shift)", "Back up (Rp)", "Bonus", "Kasbon", "Izin/cuti (hari)", "Potongan izin/cuti", "Denda telat", "Potongan alpa", "Total diterima", "Catatan"].join(",")];
+  const out = [["Periode", "Gajian", "Nama", "Hadir", "Sakit", "Izin", "Cuti", "Gaji per hari", "Hari dibayar", "Gaji harian (Rp)", "Uang makan", "Lembur (jam)", "Lembur (Rp)", "Back up (shift)", "Back up (Rp)", "Bonus", "Kasbon", "Denda telat", "Potongan alpa", "Total diterima", "Catatan"].join(",")];
   for (const id of allTeam()) {
     const s = slipOf(id, ym), g = (l) => (s.earn.find((e) => e[0] === l) || [0, 0, 0])[2], dl = (re) => s.ded.filter((e) => re.test(e[0])).reduce((a, e) => a + e[2], 0);
-    out.push([s.per, s.payDate, nm(id), s.st.H, s.base, g("Uang makan"), s.st.otMin / 60, g("Lembur"), s.backup, g("Back up 1 shift"), g("Bonus"), s.kasbon, s.st.I + s.st.C, dl(/^Izin \/ cuti/), dl(/^Telat/), dl(/^Tidak masuk/), s.total, s.note].map(q).join(","));
+    out.push([s.per, s.payDate, nm(id), s.st.H, s.st.S, s.st.I, s.st.C, s.daily, s.paidDays ?? s.st.H, g("Gaji harian") || g("Gaji pokok"), g("Uang makan"), s.st.otMin / 60, g("Lembur"), s.backup, g("Back up 1 shift"), g("Bonus"), s.kasbon, dl(/^Telat/), dl(/^Tidak masuk/), s.total, s.note].map(q).join(","));
   }
   return out.join("\n");
 }
@@ -1393,18 +1402,18 @@ function slipHtml(s) {
 function openSlip(id, ym, edit) {
   const s = slipOf(id, ym, edit), p = payOf(id, ym), x = p?.extra || {}, pub = !!x.snap;
   open(`<h2 style="margin-bottom:0">Slip gaji</h2>${edit && pub ? '<p class="calc" style="margin:4px 0 0;color:var(--H)">Sudah diterbitkan. Ubah isian lalu Terbitkan lagi untuk memperbarui.</p>' : ""}${slipHtml(s)}
-  ${edit ? `<div class="two"><label>Gaji pokok / bulan<input type="number" min="0" step="50000" id="slB" value="${s.base || ""}" inputmode="numeric" placeholder="0"></label><label>Gaji harian (back up)<input type="number" min="0" step="1000" id="slD" value="${x.daily || ""}" inputmode="numeric" placeholder="${s.base ? Math.round(s.base / payCfg().div) : "otomatis"}"></label></div>
-  <div class="two"><label>Back up 1 shift (kali)<input type="number" min="0" step="1" id="slBu" value="${x.backup ?? ""}" inputmode="numeric" placeholder="${s.autoBackup}"></label><label>Hari uang makan<input type="number" min="0" step="1" id="slMd" value="${x.mealDays ?? ""}" inputmode="numeric" placeholder="${s.st.H}"></label></div>
-  <p class="calc" style="margin-top:-4px">Back up dari pengajuan barista yang disetujui: ${s.autoBackup}×. Kosongkan untuk pakai angka itu.</p>
+  ${edit ? `<div class="two"><label>Gaji per hari<input type="number" min="0" step="1000" id="slB" value="${+p?.base || ""}" inputmode="numeric" placeholder="${dailyOf(id) || 0}"></label><label>Hari uang makan<input type="number" min="0" step="1" id="slMd" value="${x.mealDays ?? ""}" inputmode="numeric" placeholder="${s.st.H}"></label></div>
+  <div class="two"><label>Back up 1 shift (kali)<input type="number" min="0" step="1" id="slBu" value="${x.backup ?? ""}" inputmode="numeric" placeholder="${s.autoBackup}"></label><span></span></div>
+  <p class="calc" style="margin-top:-4px">Kosongkan untuk pakai angka otomatis (gaji per hari dari pengaturan, back up ${s.autoBackup}× dari pengajuan yang disetujui).</p>
   <div class="two"><label>Potongan kasbon<input type="number" min="0" step="10000" id="slK" value="${x.kasbon ?? (p?.cut || "")}" inputmode="numeric" placeholder="0"></label><label>Keterangan kasbon<input id="slKn" maxlength="80" value="${esc(x.kasbonNote || "")}" placeholder="mis. cicilan ke-2"></label></div>
   <div class="two"><label>Bonus (opsional)<input type="number" min="0" step="10000" id="slBo" value="${+p?.bonus || ""}" inputmode="numeric" placeholder="0"></label><label>Catatan di slip<input id="slN" maxlength="300" value="${esc(p?.note || "")}" placeholder="opsional"></label></div>` : ""}
   <div class="acts">${edit ? '<button class="btn" id="slBack">‹ Rekap</button><button class="btn" id="slSave">Simpan draf</button>' : ""}<button class="btn" id="slImg">⬇ Unduh</button>${edit ? `<button class="btn pri" id="slPub">${pub ? "Terbitkan lagi" : "Terbitkan"}</button>` : '<button class="btn pri" data-close>Tutup</button>'}</div>`, () => {
     if (edit) {
       const num = (sel) => { const v = $(sel).value.trim(); return v === "" ? undefined : Math.max(0, Math.round(+v || 0)); };
-      const patch = () => ({ base: num("#slB") ?? 0, bonus: num("#slBo") ?? 0, note: $("#slN").value.trim(), extra: { daily: num("#slD") || 0, backup: num("#slBu"), mealDays: num("#slMd"), kasbon: num("#slK") ?? 0, kasbonNote: $("#slKn").value.trim() } });
+      const patch = () => ({ base: num("#slB") ?? 0, bonus: num("#slBo") ?? 0, note: $("#slN").value.trim(), extra: { daily: undefined, backup: num("#slBu"), mealDays: num("#slMd"), kasbon: num("#slK") ?? 0, kasbonNote: $("#slKn").value.trim() } });
       $("#slSave").onclick = async () => { try { await savePay(id, ym, patch(), false); toast("Draf tersimpan (belum terlihat barista)"); openSlip(id, ym, true); } catch (e) { fail(e); } };
-      $("#slPub").onclick = async () => { const pt = patch(); if (!pt.base) { toast("Isi gaji pokok dulu"); return; } try { await savePay(id, ym, pt, true); toast(released(ym) ? "Slip diterbitkan, barista sudah bisa melihat" : `Slip diterbitkan · terlihat oleh barista mulai ${nice(payPeriod(ym).pay)}`); openSlip(id, ym, true); } catch (e) { fail(e); } };
-      $("#slBack").onclick = () => openPayroll();
+      $("#slPub").onclick = async () => { const pt = patch(); if (!pt.base && !dailyOf(id)) { toast("Isi gaji per hari dulu"); return; } try { await savePay(id, ym, pt, true); toast(released(ym) ? "Slip diterbitkan, barista sudah bisa melihat" : `Slip diterbitkan · terlihat oleh barista mulai ${nice(payPeriod(ym).pay)}`); openSlip(id, ym, true); } catch (e) { fail(e); } };
+      $("#slBack").onclick = () => close();
     }
     $("#slImg").onclick = () => shareSlip(slipOf(id, ym, edit));
   });

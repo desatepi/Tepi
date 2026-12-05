@@ -38,7 +38,7 @@ function supabaseBackend(C) {
     req: (r) => ({ id: r.id, uid: r.user_id, type: r.type, from: r.d_from, to: r.d_to, note: r.note, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     wst: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), y: r.date.slice(0, 4), name: r.name, qty: +r.qty, unit: r.unit, reason: r.reason, note: r.note, t: ms(r.created_at) }),
     order: (r) => ({ id: r.date, ym: r.date.slice(0, 7), items: r.items || [] }),
-    hr: (r) => ({ id: r.user_id, start: r.start, saldo: r.saldo, used0: r.used0 || 0, birth: r.birth || null, base: r.base || 0, meal: r.meal || 0, active: r.active }),
+    hr: (r) => ({ id: r.user_id, start: r.start, saldo: r.saldo, used0: r.used0 || 0, birth: r.birth || null, base: r.base || 0, day: r.day || 0, meal: r.meal || 0, active: r.active }),
     ot: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), minutes: r.minutes, note: r.note, rate: r.rate, kind: r.kind || "jam", status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     shop: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), items: r.items || [], note: r.note, sent: r.sent || {}, t: ms(r.created_at) }),
     wa: (r) => ({ id: r.user_id, wa: r.wa }),
@@ -139,7 +139,7 @@ function supabaseBackend(C) {
     else if (col === "piket") chk(await sb.from(T.piket).insert({ date: data.date, task: data.task, user_id: data.uid }));
     else if (col === "wa") chk(await sb.from(T.wa).upsert({ user_id: id, wa: data.wa, updated_at: iso() }));
     else if (col === "order") chk(await sb.from(T.order).upsert({ date: id, items: data.items || [], updated_at: iso() }));
-    else if (col === "hr") chk(await sb.from(T.hr).upsert({ user_id: id, start: data.start || null, saldo: +data.saldo || 0, used0: Math.max(0, Math.round(+data.used0 || 0)), birth: data.birth || null, base: Math.max(0, Math.round(+data.base || 0)), meal: Math.max(0, Math.round(+data.meal || 0)), active: data.active !== false, updated_at: iso() }));
+    else if (col === "hr") chk(await sb.from(T.hr).upsert({ user_id: id, start: data.start || null, saldo: +data.saldo || 0, used0: Math.max(0, Math.round(+data.used0 || 0)), birth: data.birth || null, base: Math.max(0, Math.round(+data.base || 0)), day: Math.max(0, Math.round(+data.day || 0)), meal: Math.max(0, Math.round(+data.meal || 0)), active: data.active !== false, updated_at: iso() }));
     else if (col === "cfg") chk(await sb.from(T.cfg).upsert({ id: 1, data, updated_at: iso() }));
     else if (col === "sched") {
       const ups = [], dels = [];
