@@ -1745,6 +1745,7 @@ $("#hwNext").onclick = () => { wMon = shiftYm(wMon, 1); syncSubs(); render(); };
 const putOrder = (d, items) => { order[d] = { ...(order[d] || {}), items }; render(); api.set("order/" + d, { y: d.slice(0, 4), ym: ymOf(d), items }).catch(fail); };
 const oItems = () => structuredClone(order[oDay]?.items || []);
 const vPrice = (n) => +(hbc.vprice || {})[n] || 0;
+const vName = () => hbc.vendorName || "AGUS / ISAH";
 function notaCalc(w) {
   const lines = {}, days = range(w, addD(w, 6));
   for (const d of days) for (const i of order[d]?.items || []) { const v = vMatch(i.name); if (!v || !(+i.qty > 0)) continue; const unit = i.unit || v.unit, k = v.name + "|" + unit; (lines[k] = lines[k] || { name: v.name, unit, qty: 0, days: new Set() }).qty += +i.qty; lines[k].days.add(d); }
@@ -1764,11 +1765,11 @@ const notaOf = (w) => { const snap = hbc.vnota?.[w]; if (snap?.dl && snap.items)
 const notaNo = (w) => "RV-" + addD(w, 7).replace(/-/g, "");
 const payDay = (w) => addD(w, 7);
 const snapOf = (n) => ({ items: n.items.map(({ name, unit, qty, price, sum }) => ({ name, unit, qty, price, sum })), byDay: n.byDay, total: n.total });
-const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${n.items.map((i) => `• ${i.name} ${qn(i.qty)} ${i.unit} × ${rp(i.price)} = ${rp(i.sum)}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.noPrice ? `\n(${n.noPrice} barang belum ada harga)` : ""}`;
+const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nVendor: ${vName()}\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${(n.byDay || []).map((x) => `• ${longD(x.d)}: ${rp(x.sum)}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.noPrice ? `\n(${n.noPrice} barang belum ada harga)` : ""}`;
 function renderNota() {
   const w = nWeek || doneWeek(), n = notaOf(w), live = w > doneWeek(), C = $("#oNota"), pd = payDay(w);
   const state = live ? `Minggu berjalan · dibayar ${short(pd)}` : !n.items.length ? `Dibayar ${short(pd)}` : today() >= pd ? `Dibayar ${short(pd)}${n.snap ? " · sudah dilaporkan" : ""}` : `Dibayar ${short(pd)}`;
-  C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Report vendor mingguan</h2><small>Untuk purchasing · bayar vendor tiap Selasa</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
+  C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Report vendor mingguan</h2><small>Vendor ${esc(vName())} · untuk purchasing</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
   <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>${esc(state)}</span></div>
   ${n.items.length ? `<div class="nt-tot"><span>Total dibayar ke vendor</span><b>${rp(n.total)}</b></div>
   <table class="nt-tab"><thead><tr><th>Barang</th><th class="n">Qty</th><th class="n">Harga</th><th class="n">Jumlah</th></tr></thead><tbody>${n.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${qn(i.qty)} <small>${esc(i.unit)}</small></td><td class="n${i.price ? "" : " miss"}">${i.price ? rpN(i.price) : "belum"}</td><td class="n"><b>${i.price ? rpN(i.sum) : "—"}</b></td></tr>`).join("")}</tbody></table>
@@ -1785,9 +1786,10 @@ function renderNota() {
 }
 function openVPrice() {
   open(`<h2>Harga satuan vendor</h2><p class="sub" style="margin-top:-6px">Dipakai untuk menghitung total report vendor mingguan.</p>
+  <label>Nama vendor<input id="vpName" value="${esc(vName())}" placeholder="AGUS / ISAH"></label>
   <div class="vp-list">${VENDOR.map((v) => `<label class="vp"><span>${esc(v.name)}<small>per ${esc(v.unit)}</small></span><span class="unit">Rp <input type="number" min="0" step="500" inputmode="numeric" data-vp="${esc(v.name)}" value="${vPrice(v.name) || ""}" placeholder="0"></span></label>`).join("")}</div>
   <div class="acts"><button class="btn pri" id="vpOk" style="flex:1">Simpan harga</button></div>`, () => {
-    $("#vpOk").onclick = () => { const m = { ...(hbc.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); hbc.vprice = m; saveHb(); close(); toast("Harga satuan tersimpan"); };
+    $("#vpOk").onclick = () => { const m = { ...(hbc.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); hbc.vprice = m; hbc.vendorName = $("#vpName").value.trim() || "AGUS / ISAH"; saveHb(); close(); toast("Harga satuan tersimpan"); };
   });
 }
 // report vendor sebagai gambar PNG (dikirim ke purchasing lewat WhatsApp)
@@ -1807,7 +1809,7 @@ async function notaImg(w, btn) {
     F(800, 17); c.letterSpacing = "6px"; T("PANGANDARAN", P + 2, 148, "left", "#B4D4D6"); c.letterSpacing = "0px";
     F(800, 34); T("REPORT BELANJA VENDOR", W - P, 100, "right", "#fff");
     F(600, 22); T(notaNo(w), W - P, 140, "right", "#DCEBEC"); T(`${nice(n.from)} – ${nice(n.to)}`, W - P, 174, "right", "#DCEBEC");
-    const info = [["UNTUK", "Purchasing"], ["VENDOR", cfg.vendorGroupName || "Vendor bahan baku"], ["DIBAYAR", longD(payDay(w))]];
+    const info = [["UNTUK", "Purchasing"], ["VENDOR", vName()], ["DIBAYAR", longD(payDay(w))]];
     info.forEach(([k, v], i) => { const x = P + i * 330; F(800, 15); c.letterSpacing = "2px"; T(k, x, head + 52, "left", "#7E8989"); c.letterSpacing = "0px"; F(700, 23); let t = v; while (c.measureText(t).width > 310 && t.length > 4) t = t.slice(0, -2); T(t === v ? v : t + "…", x, head + 88); });
     let y = top; rr(P, y, W - 2 * P, 56, 14, "#EEF5F5"); F(800, 16); c.letterSpacing = "1.5px";
     T("TANGGAL", P + 20, y + 35, "left", "#465151"); T("BARANG", 720, y + 35, "right", "#465151"); T("JUMLAH", W - P - 20, y + 35, "right", "#465151");
