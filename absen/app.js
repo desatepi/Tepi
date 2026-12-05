@@ -1795,7 +1795,7 @@ async function notaImg(w, btn) {
   const n = notaOf(w); if (!n.items.length) return; if (btn) btn.disabled = true;
   try {
     try { await document.fonts.ready; } catch {}
-    const S = 2, W = 1080, P = 64, RH = 74, DH = 46, head = 250, top = head + 150, days = n.byDay || [], H = top + 70 + n.items.length * RH + 200 + (days.length ? 90 + days.length * DH : 0);
+    const days = n.byDay || [], S = 2, W = 1080, P = 64, RH = 78, head = 250, top = head + 150, H = top + 60 + Math.max(1, days.length) * RH + 230;
     const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S; const c = cv.getContext("2d"); c.scale(S, S);
     const F = (wt, sz, fam = "Figtree") => (c.font = `${wt} ${sz}px ${fam}, system-ui, sans-serif`);
     const T = (t, x, y, al = "left", col = "#1C2626") => { c.fillStyle = col; c.textAlign = al; c.fillText(t, x, y); };
@@ -1809,27 +1809,19 @@ async function notaImg(w, btn) {
     F(600, 22); T(notaNo(w), W - P, 140, "right", "#DCEBEC"); T(`${nice(n.from)} – ${nice(n.to)}`, W - P, 174, "right", "#DCEBEC");
     const info = [["UNTUK", "Purchasing"], ["VENDOR", cfg.vendorGroupName || "Vendor bahan baku"], ["DIBAYAR", longD(payDay(w))]];
     info.forEach(([k, v], i) => { const x = P + i * 330; F(800, 15); c.letterSpacing = "2px"; T(k, x, head + 52, "left", "#7E8989"); c.letterSpacing = "0px"; F(700, 23); let t = v; while (c.measureText(t).width > 310 && t.length > 4) t = t.slice(0, -2); T(t === v ? v : t + "…", x, head + 88); });
-    const X = { no: P + 14, nm: P + 64, qty: 590, un: 608, pr: 812, sum: W - P - 14 };
     let y = top; rr(P, y, W - 2 * P, 56, 14, "#EEF5F5"); F(800, 16); c.letterSpacing = "1.5px";
-    [["NO", X.no, "left"], ["BARANG", X.nm, "left"], ["QTY", X.qty, "right"], ["SATUAN", X.un, "left"], ["HARGA", X.pr, "right"], ["JUMLAH", X.sum, "right"]].forEach(([t, x, al]) => T(t, x, y + 35, al, "#465151"));
+    T("TANGGAL", P + 20, y + 35, "left", "#465151"); T("BARANG", 720, y + 35, "right", "#465151"); T("JUMLAH", W - P - 20, y + 35, "right", "#465151");
     c.letterSpacing = "0px"; y += 56;
-    n.items.forEach((it, i) => {
+    if (!days.length) { F(600, 22); T("Tidak ada belanja vendor minggu ini", P + 20, y + RH / 2 + 8, "left", "#7E8989"); y += RH; }
+    for (const x of days) {
       const cy = y + RH / 2 + 9;
-      F(600, 22); T(String(i + 1), X.no, cy, "left", "#7E8989");
-      F(700, 24); T(it.name, X.nm, cy); F(600, 24); T(qn(it.qty), X.qty, cy, "right"); F(500, 21); T(it.unit, X.un, cy, "left", "#7E8989");
-      F(600, 22); T(it.price ? money(it.price) : "belum ada", X.pr, cy, "right", it.price ? "#465151" : "#B9472F");
-      F(800, 24); T(it.price ? money(it.sum) : "—", X.sum, cy, "right");
+      F(700, 25); T(longD(x.d), P + 20, cy); F(500, 22); T(`${x.n} barang`, 720, cy, "right", "#7E8989"); F(800, 25); T(money(x.sum), W - P - 20, cy, "right");
       y += RH; c.fillStyle = "#E3ECEC"; c.fillRect(P, y - 1, W - 2 * P, 1.5);
-    });
-    y += 30; rr(P, y, W - 2 * P, 96, 20, "#244547");
-    F(700, 22); T(`Total dibayar ke vendor · ${n.items.length} barang`, P + 30, y + 58, "left", "#DCEBEC");
-    F(800, 40); T(money(n.total), W - P - 30, y + 62, "right", "#fff");
-    y += 96;
-    if (days.length) {
-      y += 62; F(800, 16); c.letterSpacing = "2px"; T("RINCIAN PER HARI", P, y, "left", "#7E8989"); c.letterSpacing = "0px"; y += 22;
-      for (const x of days) { y += DH; F(600, 21); T(longD(x.d), P, y - 14); F(500, 19); T(`${x.n} barang`, 700, y - 14, "right", "#7E8989"); F(700, 21); T(money(x.sum), W - P, y - 14, "right"); c.fillStyle = "#EEF3F3"; c.fillRect(P, y - 1, W - 2 * P, 1.2); }
     }
-    y += 52; F(500, 17); T(`Dibuat otomatis oleh Tepi Absen${n.noPrice ? ` · ${n.noPrice} barang belum ada harga satuan` : ""}`, W / 2, y, "center", "#9AA3A3");
+    y += 30; rr(P, y, W - 2 * P, 100, 20, "#244547");
+    F(700, 22); T(`Total dibayar ke vendor · ${days.length} hari`, P + 30, y + 60, "left", "#DCEBEC");
+    F(800, 42); T(money(n.total), W - P - 30, y + 65, "right", "#fff");
+    y += 100 + 52; F(500, 17); T(`Dibuat otomatis oleh Tepi Absen${n.noPrice ? ` · ${n.noPrice} barang belum ada harga satuan` : ""}`, W / 2, y, "center", "#9AA3A3");
     const blob = await new Promise((ok) => cv.toBlob(ok, "image/png")), name = `Report vendor ${notaNo(w)}.png`, f = new File([blob], name, { type: "image/png" });
     if (w <= doneWeek() && !hbc.vnota?.[w]?.dl) { hbc.vnota = { ...(hbc.vnota || {}), [w]: { made: hbc.vnota?.[w]?.made || Date.now(), dl: Date.now(), ...snapOf(n) } }; saveHb(); }
     if (touch && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e?.name !== "AbortError") throw e; } }
