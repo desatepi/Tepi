@@ -701,7 +701,7 @@ function renderHDash() {
   for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa kuota cuti di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
   const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
   if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
-  { const w = doneWeek(), nv = hbc.vnota?.[w]; if (nv && !nv.dl) al.push(["price", `Report vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, `Bayar vendor ${today() === payDay(w) ? "hari ini" : short(payDay(w))}: ${rp(notaCalc(w).total)} · kirim ke purchasing`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">Lihat report</a>`]); }
+  { const w = doneWeek(), n = notaCalc(w); if (n.byDay.length && !hbc.vnota?.[w]?.dl) al.push(["price", n.missing ? `Nota vendor ${dm(w)} – ${dm(addD(w, 6))}: ${n.missing} hari belum diisi` : `Report vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, n.missing ? "Isi total nota vendor supaya report untuk purchasing lengkap" : `Bayar vendor ${today() === payDay(w) ? "hari ini" : short(payDay(w))}: ${rp(n.total)} · kirim ke purchasing`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">${n.missing ? "Isi nota" : "Lihat report"}</a>`]); }
   if (!cfg.loc) al.push(["setup", "Lokasi kafe belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
   const wk = range(monday(t), addD(monday(t), 6)); if (tm.length && !wk.some((d) => tm.some((id) => shiftOf(id, d)))) al.push(["sched", "Jadwal minggu ini masih kosong", "Telat dihitung dari jam masuk default", `<a class="btn sm" href="#hjadwal">Buat jadwal</a>`]);
   $("#hAct").innerHTML = `<h2><span>Perlu tindakan${al.length ? `<span class="cnt">${al.length}</span>` : ""}</span></h2>` + (al.length ? al.map(([k, b, s, a]) => { const [c, ic] = AL_IC[k]; return `<div class="al"><span class="ic" style="--c:${c}">${svg(ic)}</span><div><b>${b}</b><small>${s}</small></div><div class="acts">${a}</div></div>`; }).join("") : `<div class="allgood"><i>${svg("ok", 22)}</i><b style="color:var(--ink)">Semua beres</b>Tidak ada yang perlu kamu putuskan sekarang.</div>`);
@@ -1746,50 +1746,72 @@ const putOrder = (d, items) => { order[d] = { ...(order[d] || {}), items }; rend
 const oItems = () => structuredClone(order[oDay]?.items || []);
 const vPrice = (n) => +(hbc.vprice || {})[n] || 0;
 const vName = () => hbc.vendorName || "AGUS / ISAH";
+// total nota vendor per hari (diisi head bar dari nota yang dibawa vendor); harga satuan hanya perkiraan
+const billOf = (d) => hbc.vbill?.[d] || null;
+const vItemsOn = (d) => (order[d]?.items || []).filter((i) => vMatch(i.name) && +i.qty > 0);
+const estOn = (d) => Math.round(vItemsOn(d).reduce((a, i) => a + +i.qty * vPrice(vMatch(i.name).name), 0));
 function notaCalc(w) {
   const lines = {}, days = range(w, addD(w, 6));
-  for (const d of days) for (const i of order[d]?.items || []) { const v = vMatch(i.name); if (!v || !(+i.qty > 0)) continue; const unit = i.unit || v.unit, k = v.name + "|" + unit; (lines[k] = lines[k] || { name: v.name, unit, qty: 0, days: new Set() }).qty += +i.qty; lines[k].days.add(d); }
-  const items = VENDOR.flatMap((v) => Object.values(lines).filter((l) => l.name === v.name)).map((l) => ({ name: l.name, unit: l.unit, qty: Math.round(l.qty * 100) / 100, price: vPrice(l.name), n: l.days.size }));
-  for (const it of items) it.sum = Math.round(it.qty * it.price);
-  const byDay = days.map((d) => ({ d, sum: Math.round((order[d]?.items || []).reduce((a, i) => { const v = vMatch(i.name); return v && +i.qty > 0 ? a + +i.qty * vPrice(v.name) : a; }, 0)), n: (order[d]?.items || []).filter((i) => vMatch(i.name) && +i.qty > 0).length })).filter((x) => x.n);
-  return { from: w, to: addD(w, 6), items, byDay, total: items.reduce((a, i) => a + i.sum, 0), noPrice: items.filter((i) => !i.price).length };
+  for (const d of days) for (const i of vItemsOn(d)) { const v = vMatch(i.name), unit = i.unit || v.unit, k = v.name + "|" + unit; (lines[k] = lines[k] || { name: v.name, unit, qty: 0 }).qty += +i.qty; }
+  const items = VENDOR.flatMap((v) => Object.values(lines).filter((l) => l.name === v.name)).map((l) => ({ ...l, qty: Math.round(l.qty * 100) / 100 }));
+  const byDay = days.map((d) => { const b = billOf(d); return { d, n: vItemsOn(d).length, bill: b && b.total != null ? +b.total : null, photo: b?.photo || "", est: estOn(d) }; }).filter((x) => x.n || x.bill != null);
+  const missing = byDay.filter((x) => x.bill == null).length;
+  return { from: w, to: addD(w, 6), items, byDay, total: byDay.reduce((a, x) => a + (x.bill || 0), 0), est: byDay.reduce((a, x) => a + (x.bill ?? x.est), 0), missing };
 }
-// nota otomatis: begitu minggu (Selasa–Senin) selesai, rekapnya disimpan supaya harga & jumlah tidak berubah lagi
-function autoNota() {
-  if (role !== "hb" || !orderReady) return; const w = doneWeek();
-  if (hbc.vnota?.[w]) return; const n = notaCalc(w); if (!n.items.length) return;
-  hbc.vnota = { ...(hbc.vnota || {}), [w]: { made: Date.now() } };
-  api.set("cfg/hb", hbc).catch(() => {});
-}
-const notaOf = (w) => { const snap = hbc.vnota?.[w]; if (snap?.dl && snap.items) return { from: w, to: addD(w, 6), items: snap.items, byDay: snap.byDay || [], total: snap.total, noPrice: snap.items.filter((i) => !i.price).length, snap }; return notaCalc(w); };
+const notaOf = notaCalc;
+function autoNota() {}
 const notaNo = (w) => "RV-" + addD(w, 7).replace(/-/g, "");
 const payDay = (w) => addD(w, 7);
-const snapOf = (n) => ({ items: n.items.map(({ name, unit, qty, price, sum }) => ({ name, unit, qty, price, sum })), byDay: n.byDay, total: n.total });
-const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nVendor: ${vName()}\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${(n.byDay || []).map((x) => `• ${longD(x.d)}: ${rp(x.sum)}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.noPrice ? `\n(${n.noPrice} barang belum ada harga)` : ""}`;
+const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nVendor: ${vName()}\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${n.byDay.map((x) => `• ${longD(x.d)}: ${x.bill != null ? rp(x.bill) : "nota belum diisi"}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.missing ? `\n(${n.missing} hari nota belum diisi)` : ""}`;
 function renderNota() {
   const w = nWeek || doneWeek(), n = notaOf(w), live = w > doneWeek(), C = $("#oNota"), pd = payDay(w);
-  const state = live ? `Minggu berjalan · dibayar ${short(pd)}` : !n.items.length ? `Dibayar ${short(pd)}` : today() >= pd ? `Dibayar ${short(pd)}${n.snap ? " · sudah dilaporkan" : ""}` : `Dibayar ${short(pd)}`;
   C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Report vendor mingguan</h2><small>Vendor ${esc(vName())} · untuk purchasing</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
-  <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>${esc(state)}</span></div>
-  ${n.items.length ? `<div class="nt-tot"><span>Total dibayar ke vendor</span><b>${rp(n.total)}</b></div>
-  <table class="nt-tab"><thead><tr><th>Barang</th><th class="n">Qty</th><th class="n">Harga</th><th class="n">Jumlah</th></tr></thead><tbody>${n.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${qn(i.qty)} <small>${esc(i.unit)}</small></td><td class="n${i.price ? "" : " miss"}">${i.price ? rpN(i.price) : "belum"}</td><td class="n"><b>${i.price ? rpN(i.sum) : "—"}</b></td></tr>`).join("")}</tbody></table>
-  ${n.byDay.length ? `<details class="nt-days"><summary>Rincian per hari · ${n.byDay.length} hari belanja</summary>${n.byDay.map((x) => `<div><span>${short(x.d)}</span><span>${x.n} barang</span><b>${rpN(x.sum)}</b></div>`).join("")}</details>` : ""}
-  ${n.noPrice ? `<p class="calc" style="color:var(--A);margin:0">${n.noPrice} barang belum ada harga satuan.</p>` : ""}` : '<div class="nt-empty"><i>🧾</i><span>Belum ada bahan baku vendor di list belanja minggu ini.</span></div>'}
-  <div class="nt-act"><button class="btn" id="ntPrice">Harga satuan</button><button class="btn pri" id="ntPdf" ${n.items.length ? "" : "disabled"}>Kirim ke purchasing</button></div>
-  <div class="nt-act2">${n.items.length ? `<button class="linkbtn" id="ntCopy">Salin sebagai teks</button>` : ""}${n.snap ? `<button class="linkbtn" id="ntRedo">Hitung ulang</button>` : ""}</div>`;
+  <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>${live ? "Minggu berjalan · " : ""}Dibayar ${short(pd)}</span></div>
+  ${n.byDay.length ? `<div class="nt-tot"><span>Total dibayar ke vendor</span><b>${rp(n.total)}</b></div>
+  ${n.missing ? `<p class="nt-warn">${n.missing} hari nota belum diisi${n.est > n.total ? ` · perkiraan total ${rp(n.est)}` : ""}</p>` : ""}
+  <div class="nt-dl">${n.byDay.map((x) => `<button class="nt-day" data-oday="${x.d}"><span><b>${short(x.d)}</b><small>${x.n} barang${x.photo ? " · ada foto nota" : ""}</small></span>${x.bill != null ? `<b>${rpN(x.bill)}</b>` : `<i>Isi nota${x.est ? `<small>± ${rpN(x.est)}</small>` : ""}</i>`}${PYI.chev}</button>`).join("")}</div>
+  ${n.items.length ? `<details class="nt-days"><summary>Barang dipesan minggu ini · ${n.items.length} jenis</summary>${n.items.map((i) => `<div><span>${esc(i.name)}</span><span></span><b>${qn(i.qty)} ${esc(i.unit)}</b></div>`).join("")}</details>` : ""}` : '<div class="nt-empty"><i>🧾</i><span>Belum ada belanja vendor minggu ini.</span></div>'}
+  <div class="nt-act"><button class="btn" id="ntPrice">Atur harga</button><button class="btn pri" id="ntPdf" ${n.byDay.length ? "" : "disabled"}>Kirim ke purchasing</button></div>
+  ${n.byDay.length ? `<div class="nt-act2"><button class="linkbtn" id="ntCopy">Salin sebagai teks</button></div>` : ""}`;
   $("#ntPrev").onclick = () => { nWeek = addD(w, -7); syncSubs(); render(); };
   $("#ntNext").onclick = () => { if (live) return; nWeek = addD(w, 7); syncSubs(); render(); };
   $("#ntPrice").onclick = openVPrice;
   $("#ntPdf").onclick = (e) => notaImg(w, e.target);
+  C.querySelectorAll("[data-oday]").forEach((b) => (b.onclick = () => { goO(b.dataset.oday); scrollTo({ top: 0, behavior: "smooth" }); }));
   if ($("#ntCopy")) $("#ntCopy").onclick = () => copy(notaTxt(n, w), "Report tersalin. Tempel di chat purchasing.");
-  if ($("#ntRedo")) $("#ntRedo").onclick = () => { hbc.vnota = { ...(hbc.vnota || {}), [w]: { made: Date.now() } }; saveHb(); toast("Report memakai data & harga terbaru"); };
+}
+// kartu nota vendor untuk tanggal yang sedang dibuka di menu Belanja
+let billBlob = null;
+function renderBill() {
+  const C = $("#oBill"), d = oDay, b = billOf(d), n = vItemsOn(d).length, est = estOn(d);
+  if (editing(C)) return;
+  C.hidden = !n && !b;
+  if (C.hidden) return;
+  C.innerHTML = `<div class="bl-h"><div><h2 style="margin:0">Nota vendor ${esc(short(d))}</h2><small>${esc(vName())} · ${n} barang dipesan${est ? ` · perkiraan ± ${rp(est)}` : ""}</small></div>${b?.total != null ? '<span class="tag st-ok">Terisi</span>' : '<span class="tag st-wait">Belum</span>'}</div>
+  <label>Total di nota vendor<span class="unit" style="width:100%"><span>Rp</span><input type="number" min="0" step="500" inputmode="numeric" id="blTot" value="${b?.total ?? ""}" placeholder="mis. 187500" style="flex:1;width:auto"></span></label>
+  <div class="bl-ph" id="blPh">${b?.photo ? '<span class="calc">Memuat foto nota…</span>' : ""}</div>
+  <div class="bl-act"><label class="btn" for="blF">${b?.photo ? "Ganti foto" : "📷 Foto nota"}</label><input type="file" id="blF" accept="image/*" capture="environment" hidden><button class="btn pri" id="blOk">Simpan nota</button></div>`;
+  billBlob = null;
+  if (b?.photo) api.kasUrl(b.photo).then((u) => { const P = $("#blPh"); if (P && oDay === d) P.innerHTML = `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto nota vendor"></a>`; }).catch(() => { const P = $("#blPh"); if (P) P.innerHTML = '<span class="calc">Foto nota tidak bisa dimuat</span>'; });
+  $("#blF").onchange = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { billBlob = await compressImg(f); $("#blPh").innerHTML = `<img src="${URL.createObjectURL(billBlob)}" alt="Foto nota baru"><small class="calc">Foto baru, ketuk Simpan nota</small>`; } catch (er) { billBlob = null; toast(er.message); } };
+  $("#blOk").onclick = async (e) => {
+    const v = $("#blTot").value.trim(); if (v === "" && !billBlob) { $("#blTot").focus(); toast("Isi total nota dulu"); return; }
+    e.target.disabled = true;
+    try {
+      let photo = b?.photo || "";
+      if (billBlob) { photo = `nota/${d}-${Date.now().toString(36)}.jpg`; await api.kasUpload(photo, billBlob); }
+      const m = { ...(hbc.vbill || {}) }; m[d] = { total: v === "" ? null : Math.max(0, Math.round(+v || 0)), photo, t: Date.now() }; hbc.vbill = m; saveHb(); billBlob = null;
+      toast(`Nota ${short(d)} tersimpan`);
+    } catch (er) { fail(er); }
+    e.target.disabled = false;
+  };
 }
 function openVPrice() {
-  open(`<h2>Harga satuan vendor</h2><p class="sub" style="margin-top:-6px">Dipakai untuk menghitung total report vendor mingguan.</p>
+  open(`<h2>Harga perkiraan</h2><p class="sub" style="margin-top:-6px">Hanya untuk perkiraan sebelum nota diisi. Total yang dibayar selalu dari nota vendor.</p>
   <label>Nama vendor<input id="vpName" value="${esc(vName())}" placeholder="AGUS / ISAH"></label>
   <div class="vp-list">${VENDOR.map((v) => `<label class="vp"><span>${esc(v.name)}<small>per ${esc(v.unit)}</small></span><span class="unit">Rp <input type="number" min="0" step="500" inputmode="numeric" data-vp="${esc(v.name)}" value="${vPrice(v.name) || ""}" placeholder="0"></span></label>`).join("")}</div>
-  <div class="acts"><button class="btn pri" id="vpOk" style="flex:1">Simpan harga</button></div>`, () => {
-    $("#vpOk").onclick = () => { const m = { ...(hbc.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); hbc.vprice = m; hbc.vendorName = $("#vpName").value.trim() || "AGUS / ISAH"; saveHb(); close(); toast("Harga satuan tersimpan"); };
+  <div class="acts"><button class="btn pri" id="vpOk" style="flex:1">Simpan</button></div>`, () => {
+    $("#vpOk").onclick = () => { const m = { ...(hbc.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); hbc.vprice = m; hbc.vendorName = $("#vpName").value.trim() || "AGUS / ISAH"; saveHb(); close(); toast("Tersimpan"); };
   });
 }
 // report vendor sebagai gambar PNG (dikirim ke purchasing lewat WhatsApp)
@@ -1817,15 +1839,16 @@ async function notaImg(w, btn) {
     if (!days.length) { F(600, 22); T("Tidak ada belanja vendor minggu ini", P + 20, y + RH / 2 + 8, "left", "#7E8989"); y += RH; }
     for (const x of days) {
       const cy = y + RH / 2 + 9;
-      F(700, 25); T(longD(x.d), P + 20, cy); F(500, 22); T(`${x.n} barang`, 720, cy, "right", "#7E8989"); F(800, 25); T(money(x.sum), W - P - 20, cy, "right");
+      F(700, 25); T(longD(x.d), P + 20, cy); F(500, 22); T(`${x.n} barang`, 720, cy, "right", "#7E8989");
+      if (x.bill != null) { F(800, 25); T(money(x.bill), W - P - 20, cy, "right"); } else { F(700, 21); T("nota belum diisi", W - P - 20, cy, "right", "#B9472F"); }
       y += RH; c.fillStyle = "#E3ECEC"; c.fillRect(P, y - 1, W - 2 * P, 1.5);
     }
     y += 30; rr(P, y, W - 2 * P, 100, 20, "#244547");
     F(700, 22); T(`Total dibayar ke vendor · ${days.length} hari`, P + 30, y + 60, "left", "#DCEBEC");
     F(800, 42); T(money(n.total), W - P - 30, y + 65, "right", "#fff");
-    y += 100 + 52; F(500, 17); T(`Dibuat otomatis oleh Tepi Absen${n.noPrice ? ` · ${n.noPrice} barang belum ada harga satuan` : ""}`, W / 2, y, "center", "#9AA3A3");
+    y += 100 + 52; F(500, 17); T(n.missing ? `${n.missing} hari nota belum diisi · total belum lengkap` : "Total sesuai nota vendor · dibuat otomatis oleh Tepi Absen", W / 2, y, "center", n.missing ? "#B9472F" : "#9AA3A3");
     const blob = await new Promise((ok) => cv.toBlob(ok, "image/png")), name = `Report vendor ${notaNo(w)}.png`, f = new File([blob], name, { type: "image/png" });
-    if (w <= doneWeek() && !hbc.vnota?.[w]?.dl) { hbc.vnota = { ...(hbc.vnota || {}), [w]: { made: hbc.vnota?.[w]?.made || Date.now(), dl: Date.now(), ...snapOf(n) } }; saveHb(); }
+    if (w <= doneWeek() && !n.missing && !hbc.vnota?.[w]?.dl) { hbc.vnota = { ...(hbc.vnota || {}), [w]: { dl: Date.now(), total: n.total } }; saveHb(); }
     if (touch && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e?.name !== "AbortError") throw e; } }
     else { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
     toast("Report vendor siap dikirim ke purchasing");
@@ -1833,7 +1856,7 @@ async function notaImg(w, btn) {
   if (btn) btn.disabled = false;
 }
 function renderHBelanja() {
-  renderNota();
+  renderNota(); renderBill();
   const subs2 = Object.values(shop).filter((s) => s.date === oDay).sort((a, b) => (a.t || 0) - (b.t || 0));
   $("#oShop").hidden = !subs2.length;
   $("#oShop").innerHTML = `<h2>Kiriman barista <small>${subs2.length} list</small></h2>` + subs2.map((s) => `<div class="al" style="grid-template-columns:36px minmax(0,1fr)"><span>${avatar(s.uid, 1)}</span><div><b>${esc(nm(s.uid))} · ${s.items.length} barang · ${s.t ? hm(s.t) : ""}</b><small>${s.sent?.head === "ok" ? "✓ WA head bar" : "✗ WA head bar"} · ${s.sent?.vendor === "ok" ? "✓ grup vendor" : esc(s.sent?.vendor || "")}${s.note ? " · " + esc(s.note) : ""}</small></div></div>`).join("");
