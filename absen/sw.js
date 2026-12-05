@@ -1,6 +1,6 @@
 // Service worker: membuat aplikasi bisa dipasang dan tetap terbuka walau sinyal lemah.
-const CACHE = "tepi-absen-v76";
-const SHELL = ["./", "index.html", "app.js", "data.js", "sky.js", "so-data.js", "libur.js", "gas.js", "config.js", "../config.js", "../supabase.js", "manifest.webmanifest", "absen-180.png", "absen-192.png", "absen-512.png", "wm.png"];
+const CACHE = "tepi-absen-v77";
+const SHELL = ["./", "index.html", "app.js", "data.js", "sky.js", "so-data.js", "libur.js", "gas.js", "config.js", "../config.js", "../supabase.js", "manifest.webmanifest", "absen-180.png", "absen-192.png", "absen-512.png", "wm.png", "items.json"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
