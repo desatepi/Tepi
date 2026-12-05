@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="absen-180.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Tepi">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -905,7 +905,7 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
 .calres.bad{background:color-mix(in srgb,var(--A) 9%,#fff)}.calres.bad span{color:var(--A)}
 /* bar bawah: liquid glass mengambang, mengecil saat di-scroll (gaya iOS 26) */
 @media(max-width:1023px){
- :root{--navb:max(10px, calc(env(safe-area-inset-bottom) - var(--vgap, 0px) - 4px))}
+ :root{--navb:max(10px, calc(env(safe-area-inset-bottom) - 8px))}
  html:has(body.r-bar){background:#F3F7F7}html:has(body.r-hb){background:#EEF1F0}
  body{padding-bottom:calc(96px + var(--navb))}
  .menu{left:14px;right:14px;bottom:var(--navb);height:64px;padding:5px;gap:2px;border-radius:32px;border:1px solid rgba(255,255,255,.75);
