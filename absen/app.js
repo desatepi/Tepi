@@ -1587,7 +1587,7 @@ function renderHTim() {
   for (const [id, k, dv] of [["cfgTmrAt", "tmrAt", "19:00"], ["cfgReportAt", "reportAt", "08:00"], ["cfgLateAfter", "lateAfter", 15]]) if (document.activeElement !== $("#" + id)) $("#" + id).value = cfg[k] ?? dv;
   $("#cfgTmrOn").checked = cfg.tmrOn !== false; $("#cfgLateOn").checked = cfg.lateOn !== false; $("#cfgReportOn").checked = cfg.reportOn !== false; $("#cfgSoBuy").checked = cfg.soToBuy !== false;
   $("#cfgKgName").textContent = cfg.kasGroup ? (cfg.kasGroupName || cfg.kasGroup) : "belum dipilih";
-  $("#cfgKasOn").checked = cfg.kasOn !== false; $("#cfgKasRecap").checked = cfg.kasRecapOn !== false; $("#cfgBdayOn").checked = cfg.bdayOn !== false;
+  $("#cfgKasOn").checked = cfg.kasOn !== false; $("#cfgKasFonnte").checked = cfg.kasFonnte === true; $("#cfgKasPhoto").hidden = cfg.kasFonnte !== true; $("#cfgKasRecap").checked = cfg.kasRecapOn !== false; $("#cfgBdayOn").checked = cfg.bdayOn !== false;
   $("#cfgVgName").textContent = cfg.vendorGroup ? (cfg.vendorGroupName || cfg.vendorGroup) : "belum dipilih";
   $("#cfgVendorAuto").checked = cfg.vendorAuto !== false; $("#cfgRemindOn").checked = cfg.remindOn !== false;
   $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
@@ -1605,7 +1605,7 @@ $("#cfgOtRate").onchange = (e) => { cfg.otRate = Math.max(0, Math.round(+e.targe
 $("#cfgRemindAt").onchange = (e) => { cfg.remindAt = e.target.value || "20:00"; saveCfg(); };
 $("#cfgVendorAuto").onchange = (e) => { cfg.vendorAuto = e.target.checked; saveCfg(); };
 $("#cfgRemindOn").onchange = (e) => { cfg.remindOn = e.target.checked; saveCfg(); };
-for (const [id, k] of [["cfgKasOn", "kasOn"], ["cfgKasRecap", "kasRecapOn"], ["cfgBdayOn", "bdayOn"], ["cfgTmrOn", "tmrOn"], ["cfgLateOn", "lateOn"], ["cfgReportOn", "reportOn"], ["cfgSoBuy", "soToBuy"]]) $("#" + id).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); };
+for (const [id, k] of [["cfgKasFonnte", "kasFonnte"], ["cfgKasOn", "kasOn"], ["cfgKasRecap", "kasRecapOn"], ["cfgBdayOn", "bdayOn"], ["cfgTmrOn", "tmrOn"], ["cfgLateOn", "lateOn"], ["cfgReportOn", "reportOn"], ["cfgSoBuy", "soToBuy"]]) $("#" + id).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); };
 $("#cfgTmrAt").onchange = (e) => { cfg.tmrAt = e.target.value || "19:00"; saveCfg(); };
 $("#cfgReportAt").onchange = (e) => { cfg.reportAt = e.target.value || "08:00"; saveCfg(); };
 $("#cfgLateAfter").onchange = (e) => { cfg.lateAfter = Math.min(120, Math.max(5, Math.round(+e.target.value || 15))); saveCfg(); };
@@ -1742,7 +1742,38 @@ function compressImg(file, max = 1280) {
     img.src = u;
   });
 }
-const sentTxt = (s) => { const f = (v) => v === "ok" ? "✓" : v ? "✗" : "…"; return `WA head bar ${f(s?.head)} · Grup pemasukan ${f(s?.group)}`; };
+const kasShareMode = () => cfg.kasFonnte !== true; // gratis: barista membagikan foto sendiri lewat WhatsApp
+const kasOk = (s) => kasShareMode() ? s?.share === "ok" || (s?.head === "ok" && s?.group === "ok") : s?.head === "ok" && (!cfg.kasGroup || s?.group === "ok");
+const sentTxt = (s) => { if (kasShareMode() && s?.head !== "ok") return s?.share === "ok" ? "Foto sudah dibagikan ke WhatsApp ✓" : "Foto belum dibagikan ke WhatsApp"; const f = (v) => v === "ok" ? "✓" : v ? "✗" : "…"; return `WA head bar ${f(s?.head)} · Grup pemasukan ${f(s?.group)}`; };
+// bagikan foto amplop lewat menu Bagikan HP (WhatsApp) — harus dipanggil langsung dari ketukan tombol
+async function shareKas(id, blob) {
+  const file = new File([blob], `setoran-${today()}.jpg`, { type: "image/jpeg" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); }
+    catch (e) { if (e?.name === "AbortError") { toast("Batal dibagikan. Ketuk lagi untuk mengirim foto"); return false; } throw e; }
+    if (kasM[id]) kasM[id].sent = { ...(kasM[id].sent || {}), share: "ok" };
+    api.fn("kas_send", { id, shared: true }).catch(() => {}); render(); toast("Foto setoran dibagikan ✓"); return true;
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast("HP ini tidak bisa membagikan langsung. Foto diunduh, kirim manual lewat WhatsApp"); return false;
+}
+function openKasShare(id, blob, amount) {
+  open(`<div style="display:grid;gap:12px;text-align:center"><div class="pkem">✅</div><h2 style="margin:0">Setoran ${rp(amount)} tercatat</h2>
+  <p class="sub" style="margin:0">Langkah terakhir: kirim foto amplop ke WhatsApp.</p>
+  <ol class="steps" style="text-align:left;margin:0"><li>Ketuk <b>Kirim foto ke WhatsApp</b>, lalu pilih <b>WhatsApp</b>.</li><li>Centang <b>head bar</b> dan grup <b>${esc(cfg.kasGroupName || "pemasukan")}</b>, lalu kirim.</li></ol>
+  <button class="btn pri" id="kShare" style="min-height:52px">📤 Kirim foto ke WhatsApp</button>
+  <div class="acts"><button class="btn" data-close style="flex:1">Nanti</button></div></div>`, () => {
+    $("#kShare").onclick = async () => { try { if (await shareKas(id, blob)) close(); } catch (er) { fail(er); } };
+  });
+}
+// buka lagi foto yang sudah tersimpan untuk dibagikan (dua langkah: ambil foto dulu, lalu ketuk bagikan)
+async function reshareKas(id) {
+  const k = kasM[id]; if (!k) return;
+  open(`<h2>Kirim foto setoran</h2><p class="sub">${rp(k.amount)} · ${short(k.date)}</p><div class="kasimg" id="kImg"><small class="calc">Memuat foto…</small></div><div class="acts"><button class="btn" data-close>Tutup</button><button class="btn pri" id="kShare" disabled>📤 Kirim ke WhatsApp</button></div>`, async () => {
+    try { const u = await api.kasUrl(k.photo); const b = await (await fetch(u)).blob(); if (!$("#kShare")) return; $("#kImg").innerHTML = `<img src="${URL.createObjectURL(b)}" alt="Foto amplop">`; $("#kShare").disabled = false; $("#kShare").onclick = async () => { try { if (await shareKas(id, b)) close(); } catch (er) { fail(er); } }; }
+    catch (e) { if ($("#kImg")) $("#kImg").innerHTML = `<small class="err">${esc(e.message)}</small>`; }
+  });
+}
 function openKas(auto) {
   const me = user.uid, t = today(), sh = shiftOf(me, t), shn = sh && sh !== "off" ? sh.name : "";
   open(`<h2>Setoran kas</h2><p class="sub" style="margin-top:-6px">${auto ? "Shift selesai. " : ""}${longD(t)}${shn ? " · shift " + esc(shn) : ""}</p>
@@ -1751,7 +1782,7 @@ function openKas(auto) {
   <label>Penjualan di kasir (opsional)<span class="rpin"><span>Rp</span><input id="kSales" inputmode="numeric" placeholder="untuk cek selisih" autocomplete="off"></span></label>
   <p class="calc" id="kDiff" hidden></p>
   <label>Catatan (opsional)<input id="kNote" maxlength="300" placeholder="mis. ada uang kembalian kurang"></label>
-  <p class="calc">Foto amplop otomatis terkirim ke WA head bar, lalu ke grup ${esc(cfg.kasGroupName || "pemasukan")}. Jumlahnya tercatat di aplikasi.</p>
+  <p class="calc">${kasShareMode() ? `Setelah disimpan, kamu kirim foto amplop ke WA head bar & grup ${esc(cfg.kasGroupName || "pemasukan")} lewat tombol Bagikan.` : `Foto amplop otomatis terkirim ke WA head bar, lalu ke grup ${esc(cfg.kasGroupName || "pemasukan")}.`} Jumlahnya tercatat di aplikasi.</p>
   <div class="acts"><button class="btn" data-close>${auto ? "Nanti" : "Batal"}</button><button class="btn pri" id="kOk" disabled>Kirim setoran</button></div>`, () => {
     let blob = null;
     const chk = () => { const a = digits($("#kAmt").value), s = digits($("#kSales").value); $("#kOk").disabled = !(blob && a > 0); const d = $("#kDiff"); d.hidden = !(a && s); if (a && s) { const x = a - s; d.innerHTML = x === 0 ? '<b style="color:var(--H)">Pas, tidak ada selisih ✓</b>' : `<b style="color:var(--A)">Selisih ${x > 0 ? "lebih" : "kurang"} ${rp(Math.abs(x))}</b>`; } };
@@ -1765,6 +1796,7 @@ function openKas(auto) {
         b.textContent = "Menyimpan…";
         const data = { date: t, ym: ymOf(t), uid: me, shift: shn, amount, sales: sv || null, note: $("#kNote").value.trim(), photo: path, sent: {}, t: Date.now() };
         await api.set("kas/" + id, data); kasM[id] = { id, ...data }; render();
+        if (kasShareMode()) { openKasShare(id, blob, amount); return; }
         b.textContent = "Mengirim ke WhatsApp…";
         let sent = {}; try { sent = (await api.fn("kas_send", { id })).sent || {}; } catch (er) { sent = { head: er.message }; }
         if (kasM[id]) kasM[id].sent = sent; render();
@@ -1778,14 +1810,14 @@ function renderBKas() {
   const mine = myKasToday(), v = dayOf(user.uid, today()), need = cfg.kasOn !== false && v?.s === "H";
   el.hidden = !mine.length && !need; if (el.hidden) return;
   const tot = mine.reduce((a, k) => a + (+k.amount || 0), 0);
-  el.innerHTML = `<div class="otl"><small>Setoran kas hari ini</small><b>${mine.length ? rp(tot) : "Belum setor"}${mine.length ? `<span>${mine.length}× · ${sentTxt(mine[mine.length - 1].sent).replace("WA ", "")}</span>` : ""}</b>${!mine.length && tOut(v) ? "<em>Wajib setor sebelum pulang</em>" : ""}</div><button class="btn sm pri" id="bKasNew">${mine.length ? "+ Setor lagi" : "Setor kas"}</button>`;
+  el.innerHTML = `<div class="otl"><small>Setoran kas hari ini</small><b>${mine.length ? rp(tot) : "Belum setor"}${mine.length ? `<span>${mine.length}× · ${sentTxt(mine[mine.length - 1].sent).replace("WA ", "")}</span>` : ""}</b>${!mine.length && tOut(v) ? "<em>Wajib setor sebelum pulang</em>" : ""}</div>${(() => { const un = kasShareMode() && mine.find((k) => !kasOk(k.sent)); return un ? `<button class="btn sm pri" data-kshare="${esc(un.id)}">📤 Kirim foto</button>` : `<button class="btn sm pri" id="bKasNew">${mine.length ? "+ Setor lagi" : "Setor kas"}</button>`; })()}`;
 }
-document.addEventListener("click", (e) => { if (e.target.closest("#bKasNew")) openKas(false); });
+document.addEventListener("click", (e) => { if (e.target.closest("#bKasNew")) openKas(false); const s = e.target.closest("[data-kshare]"); if (s) reshareKas(s.dataset.kshare); });
 function renderHKas() {
   const el = $("#hKas"); if (!el) return; const t = today(), ym = ymOf(t);
   const all = Object.values(kasM), td = all.filter((k) => k.date === t).sort((a, b) => (a.t || 0) - (b.t || 0)), mo = all.filter((k) => k.ym === ym);
   const sum = (a) => a.reduce((s, k) => s + (+k.amount || 0), 0), wk = all.filter((k) => k.date >= monday(t) && k.date <= t);
-  const bad = all.filter((k) => k.date >= addD(t, -2) && (k.sent?.head !== "ok" || (cfg.kasGroup && k.sent?.group !== "ok")));
+  const bad = all.filter((k) => k.date >= addD(t, -2) && !kasOk(k.sent));
   el.innerHTML = `<h2>Setoran kas <small>${cfg.kasGroup ? esc(cfg.kasGroupName || "grup pemasukan") : '<a href="#htim" class="linkbtn" style="padding:0">pilih grup pemasukan</a>'}</small></h2>
   <div class="kas3"><div><small>Hari ini</small><b>${rpShort(sum(td))}</b></div><div><small>Minggu ini</small><b>${rpShort(sum(wk))}</b></div><div><small>${BLN[+ym.slice(5) - 1]}</small><b>${rpShort(sum(mo))}</b></div></div>
   ${td.length ? td.map((k) => kasRow(k)).join("") : '<p class="calc" style="padding:6px 0">Belum ada setoran hari ini.</p>'}
@@ -1793,8 +1825,8 @@ function renderHKas() {
   <div class="pkfoot"><button class="linkbtn" id="hKasAll">Riwayat setoran</button></div>`;
 }
 function kasRow(k) {
-  const diff = k.sales != null ? k.amount - k.sales : null, ok = k.sent?.head === "ok" && (!cfg.kasGroup || k.sent?.group === "ok");
-  return `<button class="kasr" data-kas="${esc(k.id)}"><span class="ic">💵</span><span><b>${esc(nm(k.uid).split(" ")[0])} · ${rp(k.amount)}</b><small>${k.date === today() ? "" : short(k.date) + " · "}${k.shift ? "Shift " + esc(k.shift) + " · " : ""}${hm(k.t || Date.now())}${diff ? ` · <span style="color:var(--A)">selisih ${diff > 0 ? "+" : "−"}${rp(Math.abs(diff))}</span>` : ""}</small></span><span class="tag" style="--c:${ok ? "var(--H)" : "var(--A)"}">${ok ? "terkirim" : "gagal kirim"}</span></button>`;
+  const diff = k.sales != null ? k.amount - k.sales : null, ok = kasOk(k.sent);
+  return `<button class="kasr" data-kas="${esc(k.id)}"><span class="ic">💵</span><span><b>${esc(nm(k.uid).split(" ")[0])} · ${rp(k.amount)}</b><small>${k.date === today() ? "" : short(k.date) + " · "}${k.shift ? "Shift " + esc(k.shift) + " · " : ""}${hm(k.t || Date.now())}${diff ? ` · <span style="color:var(--A)">selisih ${diff > 0 ? "+" : "−"}${rp(Math.abs(diff))}</span>` : ""}</small></span><span class="tag" style="--c:${ok ? "var(--H)" : "var(--A)"}">${ok ? (kasShareMode() ? "dibagikan" : "terkirim") : (kasShareMode() ? "belum dibagikan" : "gagal kirim")}</span></button>`;
 }
 async function openKasPhoto(id) {
   const k = kasM[id]; if (!k) return;
@@ -1802,9 +1834,9 @@ async function openKasPhoto(id) {
   <div class="kasimg" id="kImg"><small class="calc">Memuat foto…</small></div>
   ${k.sales != null ? `<p class="calc">Penjualan kasir ${rp(k.sales)} · selisih ${k.amount - k.sales === 0 ? "0 ✓" : (k.amount - k.sales > 0 ? "+" : "−") + rp(Math.abs(k.amount - k.sales))}</p>` : ""}${k.note ? `<p class="calc">Catatan: ${esc(k.note)}</p>` : ""}
   <p class="calc">${sentTxt(k.sent)}</p>
-  <div class="acts"><button class="btn danger" id="kDel">Hapus</button><button class="btn" id="kRe">Kirim ulang WA</button><button class="btn pri" data-close>Tutup</button></div>`, async () => {
+  <div class="acts"><button class="btn danger" id="kDel">Hapus</button>${kasShareMode() ? "" : '<button class="btn" id="kRe">Kirim ulang WA</button>'}<button class="btn pri" data-close>Tutup</button></div>`, async () => {
     try { const u = await api.kasUrl(k.photo); if ($("#kImg")) $("#kImg").innerHTML = u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto amplop"></a>` : '<small class="calc">Foto tidak ditemukan</small>'; } catch (e) { if ($("#kImg")) $("#kImg").innerHTML = `<small class="err">${esc(e.message)}</small>`; }
-    $("#kRe").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("kas_send", { id, resend: true }); k.sent = j.sent || {}; toast(sentTxt(k.sent)); render(); } catch (er) { fail(er); } e.target.disabled = false; };
+    if ($("#kRe")) $("#kRe").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("kas_send", { id, resend: true }); k.sent = j.sent || {}; toast(sentTxt(k.sent)); render(); } catch (er) { fail(er); } e.target.disabled = false; };
     $("#kDel").onclick = () => open(`<h2>Hapus setoran ini?</h2><p class="sub">${esc(nm(k.uid))} · ${rp(k.amount)} · ${short(k.date)}. Pesan WA yang sudah terkirim tidak ikut terhapus.</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="kDelOk">Hapus</button></div>`, () => { $("#kDelOk").onclick = () => { delete kasM[id]; render(); api.del("kas/" + id).then(() => toast("Setoran dihapus"), fail); close(); }; });
   });
 }

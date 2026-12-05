@@ -242,8 +242,12 @@ async function kasSend(user: any, admin: boolean, body: any) {
   if (!k) throw new Error("Setoran tidak ditemukan");
   if (!admin && k.user_id !== user.id) throw new Error("Bukan setoranmu");
   const prev = k.sent || {};
+  // mode gratis: barista membagikan foto sendiri lewat WhatsApp; aplikasi hanya mencatat sudah dibagikan
+  if (body.shared) { const sent = { ...prev, share: "ok" }; await rest(`absen_kas?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent }) }); return { ok: true, sent }; }
   if (!admin && prev.head === "ok" && prev.group === "ok") return { ok: true, sent: prev };
-  const c = await cfg(), url = await kasUrl(id);
+  const c = await cfg();
+  if (c.kasFonnte !== true) return { ok: true, sent: prev, mode: "share" };
+  const url = await kasUrl(id);
   const sent: Record<string, string> = { ...prev };
   const redo = admin && body.resend;
   if (redo || prev.head !== "ok") { if (c.hbWa) { try { sent.head = await sendPhoto(c.hbWa, url); } catch (e) { sent.head = String((e as Error).message); } } else sent.head = "Nomor WA head bar belum diatur"; }
