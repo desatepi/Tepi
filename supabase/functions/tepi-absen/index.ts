@@ -398,6 +398,12 @@ Deno.serve(async (req) => {
     }
     if (!admin) return json({ ok: false, error: "Khusus head bar" }, 403);
     if (body.action === "kas_recap_now") { const now = wib(); return json({ ok: true, ...(await kasRecap(await cfg(), iso(now), 0, String(body.kind || "day"))) }); }
+    if (body.action === "kas_photo_test") {
+      const c = await cfg(); if (!c.hbWa) throw new Error("Nomor WA head bar belum diisi");
+      const img = "https://tepipangandaran.web.id/absen/absen-512.png";
+      try { await fonnte(c.hbWa, "", img); return json({ ok: true, mode: "foto" }); }
+      catch (e) { await fonnte(c.hbWa, "🔔 Tes setoran kas: paket Fonnte belum bisa kirim gambar, jadi yang terkirim tautan ini:\n" + img); return json({ ok: true, mode: "tautan", reason: String((e as Error).message) }); }
+    }
     if (body.action === "bday_now") { const now = wib(); return json({ ok: true, sent: await birthdays(await cfg(), iso(now), 0, true) }); }
     if (body.action === "groups") return json({ ok: true, groups: await fonnteGroups(!!body.refresh) });
     if (body.action === "test") {
