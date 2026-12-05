@@ -201,6 +201,26 @@ async function lateAlerts(c: any, day: string, nowMin: number) {
   if (c.hbWa) { try { await fonnte(c.hbWa, `⏰ *Belum absen* (${tgl(day)})\n${miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `• ${nm[r.user_id] || "?"} — shift ${s.name} ${s.start}`; }).join("\n")}`); } catch (_) { /* abaikan */ } }
   return { late: res };
 }
+// jam 17.30: barista terjadwal yang belum absen sama sekali → notifikasi wajib dibuka.
+// Lokasi dicek di aplikasi saat notifikasi diketuk: di kafe → absen sekarang, di luar → wajib isi keterangan.
+// deno-lint-ignore no-explicit-any
+async function missCheck(c: any, day: string, nowMin: number, force = false) {
+  if (!force && (c.missOn === false || !(await inWindow("last_miss", mins(c.missAt || "17:30"), nowMin, day)))) return { skipped: true };
+  const rows = await q(`absen_sched?date=eq.${day}&shift=neq.off&select=user_id,shift`); if (!rows.length) return { none: true };
+  const ids = rows.map((r: { user_id: string }) => r.user_id);
+  const att = await q(`absen_att?date=eq.${day}&user_id=in.(${ids.join(",")})&select=user_id`), has = new Set(att.map((a: { user_id: string }) => a.user_id));
+  const off = new Set((await q(`absen_hr?user_id=in.(${ids.join(",")})&active=eq.false&select=user_id`)).map((r: { user_id: string }) => r.user_id));
+  const miss = rows.filter((r: { user_id: string }) => !has.has(r.user_id) && !off.has(r.user_id)); if (!miss.length) return { none: true };
+  const mids = miss.map((r: { user_id: string }) => r.user_id), nm = await names(mids), ph = await phones(mids), res: Record<string, string> = {};
+  for (const r of miss) {
+    const n = (nm[r.user_id] || "").split(" ")[0] || "barista";
+    let k = 0; try { k = await push([r.user_id], { title: "⚠️ Kamu belum absen hari ini", body: "Wajib dibuka: ketuk untuk absen sekarang atau beri keterangan kenapa tidak masuk.", url: APP + "#babsen", tag: "miss" }); } catch (_) { /* abaikan */ }
+    if (k) { res[n] = `notif ${k} perangkat`; continue; }
+    if (ph[r.user_id]) { try { await fonnte(ph[r.user_id], `⚠️ Halo ${n}, kamu belum absen hari ini.\nBuka aplikasi untuk absen, atau isi keterangan kenapa tidak masuk (wajib):\n${c.siteUrl || APP}`); res[n] = "WA terkirim"; } catch (e) { res[n] = String((e as Error).message); } }
+    else res[n] = "belum ada notifikasi / WA";
+  }
+  return { miss: res };
+}
 // deno-lint-ignore no-explicit-any
 async function weeklyReport(c: any, day: string, nowMin: number, force = false) {
   const thisMon = mondayOf(day);
@@ -525,7 +545,7 @@ Deno.serve(async (req) => {
       const st = (await setting("absen")) || {};
       if (!st.tick_key || body.key !== st.tick_key) return json({ ok: false }, 403);
       const c = await cfg(), now = wib(), day = iso(now), nowMin = now.getUTCHours() * 60 + now.getUTCMinutes(), out: Record<string, unknown> = {};
-      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)], ["ultah", () => birthdays(c, day, nowMin)], ["kas", () => kasRecap(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
+      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["miss", () => missCheck(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)], ["ultah", () => birthdays(c, day, nowMin)], ["kas", () => kasRecap(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
       return json({ ok: true, ...out });
     }
     const user = await authUser(req);
@@ -540,6 +560,15 @@ Deno.serve(async (req) => {
     }
     if (body.action === "push_unsub") { if (body.endpoint) await rest(`absen_push?endpoint=eq.${encodeURIComponent(String(body.endpoint))}&user_id=eq.${user.id}`, { method: "DELETE" }); return json({ ok: true }); }
     if (body.action === "push_test") return json({ ok: true, sent: await push([user.id], { title: "🔔 Notifikasi Tepi Absen aktif", body: "Pengingat belanja, jadwal, absen & tukar shift akan masuk ke sini walau aplikasi ditutup.", tag: "tes" }) });
+    if (body.action === "miss_note") {
+      const st = await isStaff(user.id); if (!st) return json({ ok: false, error: "Khusus staf" }, 403);
+      const day = iso(wib()), a = (await q(`absen_att?user_id=eq.${user.id}&date=eq.${day}&select=s,note`))[0]; if (!a) return json({ ok: false, error: "Belum ada keterangan" }, 400);
+      const lbl = a.s === "S" ? "Sakit" : "Izin", why = String(a.note || "").replace(/^Keterangan barista: /, ""), c = await cfg();
+      await pushAdmins({ title: `📝 ${st.name || "Barista"} tidak masuk (${lbl})`, body: why, url: APP + "#habsen", tag: "miss-" + user.id });
+      if (c.hbWa) { try { await fonnte(c.hbWa, `📝 *${st.name || "Barista"} tidak masuk hari ini* (${tgl(day)})\nKeterangan: *${lbl}*\nAlasan: ${why}\n\nSudah tercatat otomatis di rekap absen. Bisa dikoreksi di menu Absen.`); } catch (_) { /* abaikan */ } }
+      return json({ ok: true });
+    }
+    if (body.action === "miss_now") { if (!admin) return json({ ok: false, error: "Khusus head bar" }, 403); const now = wib(); return json({ ok: true, ...(await missCheck(await cfg(), iso(now), 0, true)) }); }
     if (body.action === "shop_items") { if (!admin && !(await isStaff(user.id))) return json({ ok: false, error: "Khusus staf" }, 403); return json({ ok: true, items: await suggestions() }); }
     if (body.action === "shop_submit") {
       const staff = admin ? { name: "Head bar" } : await isStaff(user.id);

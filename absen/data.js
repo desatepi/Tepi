@@ -214,6 +214,7 @@ function supabaseBackend(C) {
     async batch(ops) { for (const o of ops) o.del ? await del(o.del) : await set(o.set, o.data, o.merge); },
     async punch(kind, geo, pic, qr) { const p = { p_kind: kind, p_lat: geo?.lat ?? null, p_lng: geo?.lng ?? null, p_acc: geo?.acc ?? null, p_pic: pic || null }; if (qr) p.p_qr = qr; chk(await sb.rpc("absen_punch", p)); refresh("att"); },
     async qrGet(rotate) { return chk(await sb.rpc("absen_qr_get", { p_rotate: !!rotate })); },
+    async explain(kind, note, geo) { chk(await sb.rpc("absen_explain", { p_kind: kind, p_note: note, p_lat: geo?.lat ?? null, p_lng: geo?.lng ?? null, p_acc: geo?.acc ?? null })); refresh("att"); },
     async decide(id, status, hnote) { chk(await sb.rpc("absen_decide", { p_id: id, p_status: status, p_hnote: hnote || "" })); refresh("req"); refresh("att"); },
     async fn(action, payload = {}) {
       // token sesi bisa kedaluwarsa saat aplikasi lama di latar belakang → perbarui dulu, dan ulangi sekali kalau ditolak
@@ -271,6 +272,10 @@ function demoBackend() {
     listenDoc(p, cb) { const f = () => { const d = load()[p]; cb(d ? { id: p.split("/").pop(), ...d } : null); }; L.add(f); setTimeout(f, 0); return () => L.delete(f); },
     async batch(ops) { const s = load(); for (const o of ops) { if (o.del) delete s[o.del]; else setP(s, o.set, o.data, o.merge); } save(s); fire(); },
     async qrGet(rotate) { const s = load(); if (!s["qr/code"] || rotate) { s["qr/code"] = { v: Math.random().toString(16).slice(2, 14) }; save(s); } return s["qr/code"].v; },
+    async explain(kind, note) {
+      const u = curUser(), d = new Date(), t = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      await api.batch([{ set: "att/" + u.uid + "_" + t, data: { uid: u.uid, date: t, ym: t.slice(0, 7), y: t.slice(0, 4), s: kind, n: "Keterangan barista: " + note } }]);
+    },
     async punch(kind, geo, pic) {
       const u = curUser(), d = new Date(), t = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), id = u.uid + "_" + t;
       const ops = kind === "in" ? [{ set: "att/" + id, data: { uid: u.uid, date: t, ym: t.slice(0, 7), y: t.slice(0, 4), s: "H", ts: Date.now(), geo: geo || null, pic: !!pic } }] : [{ set: "att/" + id, data: { outTs: Date.now(), outGeo: geo || null, outPic: !!pic }, merge: true }];

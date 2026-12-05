@@ -171,10 +171,10 @@ addEventListener("hashchange", () => { view = location.hash.slice(1); document.b
   document.addEventListener("click", (e) => { if (e.target.closest(".menu") && document.body.classList.contains("navmin") && !e.target.closest("a[aria-current]")) document.body.classList.remove("navmin"); }); }
 
 /* ================= sheet ================= */
-const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null;
+const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null, sheetLock = false;
 const touch = matchMedia("(pointer: coarse)").matches;
 function open(html, init) {
-  onClose?.(); onClose = null; lastFocus = document.activeElement; pane.innerHTML = html;
+  sheetLock = false; onClose?.(); onClose = null; lastFocus = document.activeElement; pane.innerHTML = html;
   // tombol kembali (Android) / gesture back menutup lembar, bukan pindah halaman
   if (!history.state?.sheet) { try { history.pushState({ sheet: 1 }, ""); } catch {} }
   sheet.hidden = false; init?.();
@@ -182,11 +182,12 @@ function open(html, init) {
   const f = pane.querySelector("[autofocus]") || (touch ? null : pane.querySelector("input,select,button,textarea"));
   if (f) f.focus(); else { pane.tabIndex = -1; pane.focus({ preventScroll: true }); }
 }
-function close() {
-  onClose?.(); onClose = null; sheet.hidden = true; pane.innerHTML = "";
+function close(force) {
+  if (sheetLock && force !== true) return; // lembar wajib (keterangan tidak masuk) tidak bisa ditutup
+  sheetLock = false; onClose?.(); onClose = null; sheet.hidden = true; pane.innerHTML = "";
   if (!touch) lastFocus?.focus?.();
 }
-addEventListener("popstate", () => { if (!sheet.hidden) close(); });
+addEventListener("popstate", () => { if (!sheet.hidden) { if (sheetLock) { try { history.pushState({ sheet: 1 }, ""); } catch {} } else close(); } });
 // keyboard HP terbuka → sembunyikan bar bawah supaya tidak menutupi isian
 document.addEventListener("focusin", (e) => { if (touch && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !/checkbox|radio|date|time|file/.test(e.target.type || "")) document.body.classList.add("kbd"); });
 document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) document.body.classList.remove("kbd"); }, 60));
@@ -402,6 +403,52 @@ $("#sbSend").onclick = async () => {
 
 $("#clock").addEventListener("click", (e) => { if (e.target.id === "pIn") punch("in"); if (e.target.id === "pOut") punch("out"); });
 setInterval(() => { const t = $("#tick"); if (t) t.textContent = hm(Date.now()); }, 10000);
+
+/* ---------- belum absen sampai sore (default 17.30) ---------- */
+// di sekitar kafe → ingatkan absen; di luar kafe / lokasi tak diketahui → wajib isi keterangan (tercatat otomatis)
+let missBusy = false, missNear = "";
+function missDue() {
+  if (role !== "bar" || !user || cfg.missOn === false) return false;
+  const t = today(), sh = shiftOf(user.uid, t), now = new Date().getHours() * 60 + new Date().getMinutes();
+  return !!sh && sh !== "off" && !isOff(t) && !dayOf(user.uid, t) && now >= mins(cfg.missAt || "17:30");
+}
+async function maybeMiss() {
+  if (missBusy || !missDue() || (!sheet.hidden && sheetLock)) return;
+  const t = today(); if (missNear === t && !sheet.hidden) return;
+  missBusy = true;
+  let geo = null, dist = null;
+  try { geo = await getPos(); if (cfg.loc) dist = Math.round(haversine(geo, cfg.loc)); } catch {}
+  missBusy = false; if (!missDue()) return;
+  const near = dist != null && dist - Math.min(geo.acc || 0, 60) <= (+cfg.rad || 100);
+  if (near) { if (missNear === t) return; missNear = t; openMissNear(); } else openMissForm(geo, dist);
+}
+function missShift() { const sh = shiftOf(user.uid, today()); return sh && sh !== "off" ? `${sh.name} ${sh.start}–${sh.end}` : ""; }
+function openMissNear() {
+  open(`<div style="display:grid;gap:12px;text-align:center"><div style="font-size:44px">⏰</div><h2 style="margin:0">Kamu sudah di kafe, tapi belum absen</h2><p class="sub" style="margin:-4px 0 0">Shift ${esc(missShift())}. Absen masuk sekarang ya.</p><div class="acts"><button class="btn" data-close>Nanti</button><button class="btn pri" id="mnIn" style="flex:1">Absen sekarang</button></div></div>`, () => { $("#mnIn").onclick = () => { close(); punch("in"); }; });
+}
+function openMissForm(geo, dist) {
+  let kind = "";
+  open(`<div style="display:grid;gap:12px"><div style="font-size:40px;text-align:center">📝</div><h2 style="margin:0;text-align:center">Kamu belum absen hari ini</h2>
+  <p class="sub" style="margin:-4px 0 0;text-align:center">Shift ${esc(missShift())}${dist != null ? ` · kamu sekitar ${dist >= 1000 ? (dist / 1000).toFixed(1) + " km" : dist + " m"} dari kafe` : ""}. Wajib isi keterangan kenapa tidak masuk.</p>
+  <div class="fld"><span class="lbl">Keterangan</span><div class="pills rsn" id="msK" style="grid-template-columns:1fr 1fr"><button data-k="S">🤒 Sakit</button><button data-k="I">🙏 Izin</button></div></div>
+  <label>Alasan<textarea id="msN" rows="3" maxlength="300" placeholder="mis. demam sejak pagi / ada urusan keluarga"></textarea></label>
+  <p class="calc" id="msInfo">Tercatat otomatis di rekap absenmu dan dikirim ke head bar.</p>
+  <button class="btn pri" id="msOk" disabled>Kirim keterangan</button>
+  <button class="linkbtn" id="msHere" style="justify-self:center">Saya sudah di kafe, absen sekarang</button></div>`, () => {
+    sheetLock = true;
+    const upd = () => { $("#msK").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.k === kind)); $("#msOk").disabled = !kind || $("#msN").value.trim().length < 3; $("#msInfo").textContent = kind === "S" ? "Sakit: tetap digaji, tanpa uang makan. Tercatat otomatis & dikirim ke head bar." : kind === "I" ? "Izin: tidak digaji & tanpa uang makan. Tercatat otomatis & dikirim ke head bar." : "Tercatat otomatis di rekap absenmu dan dikirim ke head bar."; };
+    $("#msK").onclick = (e) => { const b = e.target.closest("[data-k]"); if (b) { kind = b.dataset.k; upd(); } };
+    $("#msN").oninput = upd;
+    $("#msHere").onclick = () => { close(true); punch("in"); };
+    $("#msOk").onclick = async () => {
+      $("#msOk").disabled = true;
+      try { await api.explain(kind, $("#msN").value.trim(), geo); close(true); toast(`Keterangan ${kind === "S" ? "sakit" : "izin"} tercatat. Semoga lekas beres ya 🙏`); if (api.mode !== "demo") api.fn("miss_note").catch(() => {}); render(); }
+      catch (e) { $("#msOk").disabled = false; fail(e); }
+    };
+  });
+}
+setInterval(() => maybeMiss(), 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(maybeMiss, 800); });
 
 async function punch(kind) {
   const id = user.uid, t = today(), docId = id + "_" + t, needGeo = cfg.geoOn && cfg.loc, needPic = cfg.picOn, needQr = !!cfg.qrOn;
@@ -1734,8 +1781,8 @@ function renderHTim() {
   if (document.activeElement !== $("#cfgHbWa")) $("#cfgHbWa").value = showWa(cfg.hbWa);
   if (document.activeElement !== $("#cfgOtRate")) $("#cfgOtRate").value = otRate();
   if (document.activeElement !== $("#cfgRemindAt")) $("#cfgRemindAt").value = cfg.remindAt || "20:00";
-  for (const [id, k, dv] of [["cfgTmrAt", "tmrAt", "19:00"], ["cfgReportAt", "reportAt", "08:00"], ["cfgLateAfter", "lateAfter", 15]]) if (document.activeElement !== $("#" + id)) $("#" + id).value = cfg[k] ?? dv;
-  $("#cfgTmrOn").checked = cfg.tmrOn !== false; $("#cfgLateOn").checked = cfg.lateOn !== false; $("#cfgReportOn").checked = cfg.reportOn !== false; $("#cfgSoBuy").checked = cfg.soToBuy !== false;
+  for (const [id, k, dv] of [["cfgTmrAt", "tmrAt", "19:00"], ["cfgReportAt", "reportAt", "08:00"], ["cfgLateAfter", "lateAfter", 15], ["cfgMissAt", "missAt", "17:30"]]) if (document.activeElement !== $("#" + id)) $("#" + id).value = cfg[k] ?? dv;
+  $("#cfgTmrOn").checked = cfg.tmrOn !== false; $("#cfgLateOn").checked = cfg.lateOn !== false; $("#cfgMissOn").checked = cfg.missOn !== false; $("#cfgReportOn").checked = cfg.reportOn !== false; $("#cfgSoBuy").checked = cfg.soToBuy !== false;
   $("#cfgKgName").textContent = cfg.kasGroup ? (cfg.kasGroupName || cfg.kasGroup) : "belum dipilih";
   $("#cfgKasOn").closest(".sgroup").hidden = !FEAT_KAS; $("#cfgKasOn").checked = cfg.kasOn !== false; $("#cfgKasFonnte").checked = cfg.kasFonnte === true; $("#cfgKasPhoto").hidden = cfg.kasFonnte !== true; $("#cfgKasRecap").checked = cfg.kasRecapOn !== false; $("#cfgBdayOn").checked = cfg.bdayOn !== false;
   $("#cfgVgName").textContent = cfg.vendorGroup ? (cfg.vendorGroupName || cfg.vendorGroup) : "belum dipilih";
@@ -1755,9 +1802,10 @@ $("#cfgOtRate").onchange = (e) => { cfg.otRate = Math.max(0, Math.round(+e.targe
 $("#cfgRemindAt").onchange = (e) => { cfg.remindAt = e.target.value || "20:00"; saveCfg(); };
 $("#cfgVendorAuto").onchange = (e) => { cfg.vendorAuto = e.target.checked; saveCfg(); };
 $("#cfgRemindOn").onchange = (e) => { cfg.remindOn = e.target.checked; saveCfg(); };
-for (const [id, k] of [["cfgKasFonnte", "kasFonnte"], ["cfgKasOn", "kasOn"], ["cfgKasRecap", "kasRecapOn"], ["cfgBdayOn", "bdayOn"], ["cfgTmrOn", "tmrOn"], ["cfgLateOn", "lateOn"], ["cfgReportOn", "reportOn"], ["cfgSoBuy", "soToBuy"]]) $("#" + id).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); };
+for (const [id, k] of [["cfgKasFonnte", "kasFonnte"], ["cfgKasOn", "kasOn"], ["cfgKasRecap", "kasRecapOn"], ["cfgBdayOn", "bdayOn"], ["cfgTmrOn", "tmrOn"], ["cfgLateOn", "lateOn"], ["cfgMissOn", "missOn"], ["cfgReportOn", "reportOn"], ["cfgSoBuy", "soToBuy"]]) $("#" + id).onchange = (e) => { cfg[k] = e.target.checked; saveCfg(); };
 $("#cfgTmrAt").onchange = (e) => { cfg.tmrAt = e.target.value || "19:00"; saveCfg(); };
 $("#cfgReportAt").onchange = (e) => { cfg.reportAt = e.target.value || "08:00"; saveCfg(); };
+$("#cfgMissAt").onchange = (e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) { cfg.missAt = e.target.value; saveCfg(); } };
 $("#cfgLateAfter").onchange = (e) => { cfg.lateAfter = Math.min(120, Math.max(5, Math.round(+e.target.value || 15))); saveCfg(); };
 $("#cfgTmrNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("tmr_now"); const s = Object.entries(j.sent || {}); toast(s.length ? s.map(([k, v]) => k + ": " + v).join(" · ") : "Belum ada jadwal untuk besok"); } catch (er) { fail(er); } e.target.disabled = false; };
 $("#cfgReportNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("report_now"); toast(j.ok ? "Laporan minggu lalu terkirim ke WA head bar" : j.skipped || "Gagal"); } catch (er) { fail(er); } e.target.disabled = false; };
@@ -2142,7 +2190,7 @@ function startHead() {
   syncSubs(); render();
 }
 function startBarista() {
-  role = "bar"; const u = user.uid; autoPush();
+  role = "bar"; const u = user.uid; autoPush(); setTimeout(maybeMiss, 2500);
   sub("hr", 1, () => api.listenDoc("hr/" + u, (d) => { if (d) hr[u] = d; else delete hr[u]; if (d?.active === false) { role = "off"; } else if (role === "off") role = "bar"; render(); }, onErr));
   sub("req", 1, () => api.listen("req", [["uid", "==", u]], (a) => { req = toMap(a); render(); }, onErr));
   sub("attC", 1, () => api.listen("att", [["uid", "==", u], ["s", "==", "C"]], (a) => { attC = toMap(a); render(); }, onErr));
