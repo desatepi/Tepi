@@ -475,7 +475,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) setT
 async function punch(kind) {
   const id = user.uid, t = today(), docId = id + "_" + t, needGeo = cfg.geoOn && cfg.loc, needPic = cfg.picOn, needQr = !!cfg.qrOn;
   open(`<h2>${kind === "in" ? "Absen masuk" : "Absen pulang"}</h2><div id="steps" style="display:grid;gap:8px"></div><div id="camHost" style="display:grid;gap:12px"></div><div class="acts"><button class="btn" data-close>Batal</button></div>`);
-  const steps = [needQr && ["qr", "Scan QR di bar"], needGeo && ["geo", "Cek lokasi di kedai"], needPic && ["pic", "Ambil selfie"], ["save", "Simpan absen"]].filter(Boolean);
+  const steps = [needQr && ["qr", "Scan QR di bar"], needGeo && ["geo", "Cek lokasi di kafe"], needPic && ["pic", "Ambil selfie"], ["save", "Simpan absen"]].filter(Boolean);
   const draw = (st) => { $("#steps").innerHTML = steps.map(([k, l]) => `<div class="step ${st[k] || ""}"><i>${st[k] === "ok" ? "✓" : st[k] === "bad" ? "!" : steps.findIndex((s) => s[0] === k) + 1}</i><span>${l}${st[k + "Msg"] ? `<br><small style="color:var(--mute);font-weight:500">${st[k + "Msg"]}</small>` : ""}</span></div>`).join(""); };
   const st = {}; draw(st);
   let geo = null, pic = null, qr = null;
@@ -491,13 +491,13 @@ async function punch(kind) {
       const p = await getPos(); if (sheet.hidden) return;
       const dist = Math.round(haversine(p, cfg.loc)); geo = { ...p, dist };
       if (dist - Math.min(p.acc, 60) > (+cfg.rad || 100)) {
-        st.geo = "bad"; st.geoMsg = `Kamu sekitar ${meters(dist)} dari kedai. Absen hanya bisa di kedai (radius ${cfg.rad} m).`; draw(st);
+        st.geo = "bad"; st.geoMsg = `Kamu sekitar ${meters(dist)} dari kafe. Absen hanya bisa di kafe (radius ${cfg.rad} m).`; draw(st);
         $("#camHost").innerHTML = '<button class="btn pri" id="retry">Coba lagi</button>'; $("#retry").onclick = () => punch(kind); return;
       }
-      st.geo = "ok"; st.geoMsg = `${meters(dist)} dari kedai · akurasi ±${p.acc} m`; draw(st);
+      st.geo = "ok"; st.geoMsg = `${meters(dist)} dari kafe · akurasi ±${p.acc} m`; draw(st);
     } catch (e) {
       if (sheet.hidden) return;
-      if (api.mode === "demo") { geo = { lat: cfg.loc.lat, lng: cfg.loc.lng, acc: 10, dist: 12 }; st.geo = "ok"; st.geoMsg = "12 m dari kedai · lokasi disimulasikan (mode demo)"; draw(st); }
+      if (api.mode === "demo") { geo = { lat: cfg.loc.lat, lng: cfg.loc.lng, acc: 10, dist: 12 }; st.geo = "ok"; st.geoMsg = "12 m dari kafe · lokasi disimulasikan (mode demo)"; draw(st); }
       else { st.geo = "bad"; st.geoMsg = e.code === "denied" ? "Izin lokasi ditolak. Buka izinnya dulu:" : esc(e.message); draw(st);
       $("#camHost").innerHTML = (e.code === "denied" ? geoHelp() : "") + '<button class="btn pri" id="retry">Coba lagi</button>'; $("#retry").onclick = () => punch(kind); return; }
     }
@@ -598,7 +598,7 @@ async function openQrCard(rotate) {
   let code; try { code = await api.qrGet(rotate); } catch (e) { fail(e); return; }
   let q; try { q = await loadJs("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "qrcode"); } catch (e) { fail(e); return; }
   const m = qrMatrix(q, QR_PRE + code), svg = qrSvg(m, 600);
-  open(`<h2>QR absen kedai</h2><p class="sub" style="margin-top:-6px">Cetak lalu tempel di bar${cfg.qrOn ? "" : ' · aktifkan dulu "Wajib scan QR"'}.</p><style>${QP_CSS}</style><div class="qpwrap">${qrPosterHtml(svg)}</div><div class="acts"><button class="btn" id="qrRot">Ganti kode</button><button class="btn" id="qrPng">Unduh gambar</button><button class="btn pri" id="qrPrintBtn">Cetak</button></div>`, () => {
+  open(`<h2>QR absen kafe</h2><p class="sub" style="margin-top:-6px">Cetak lalu tempel di bar${cfg.qrOn ? "" : ' · aktifkan dulu "Wajib scan QR"'}.</p><style>${QP_CSS}</style><div class="qpwrap">${qrPosterHtml(svg)}</div><div class="acts"><button class="btn" id="qrRot">Ganti kode</button><button class="btn" id="qrPng">Unduh gambar</button><button class="btn pri" id="qrPrintBtn">Cetak</button></div>`, () => {
     $("#qrPrintBtn").onclick = () => { const w = window.open("", "_blank"); if (!w) { toast("Izinkan pop-up untuk mencetak"); return; } w.document.write(`<!doctype html><meta charset="utf-8"><title>QR Absen Tepi</title><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500;1,9..144,600&family=Figtree:wght@600;700;800&display=swap" rel="stylesheet"><style>@page{size:A4;margin:12mm}body{margin:0;display:grid;place-items:center;min-height:100vh;-webkit-print-color-adjust:exact;print-color-adjust:exact}${QP_CSS}.qp{max-width:170mm}</style>${qrPosterHtml(svg)}<script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script>`); w.document.close(); };
     $("#qrPng").onclick = async () => { try { const b = await qrPosterPng(m), f = new File([b], "qr-absen-tepi.png", { type: "image/png" }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: "QR Absen Tepi" }); } catch {} return; } const u = URL.createObjectURL(b), a = document.createElement("a"); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); } catch (e) { fail(e); } };
     $("#qrRot").onclick = () => open(`<h2>Ganti kode QR?</h2><p class="sub" style="margin-top:-6px">QR lama yang sudah dicetak tidak bisa dipakai lagi. Cetak dan tempel QR yang baru.</p><div class="acts"><button class="btn" id="qrNo">Batal</button><button class="btn danger" id="qrYes">Ganti kode</button></div>`, () => { $("#qrNo").onclick = () => openQrCard(false); $("#qrYes").onclick = () => openQrCard(true); });
@@ -673,7 +673,7 @@ function monthStats(id, ym) {
 }
 function renderHDash() {
   const t = today(), tm = team(), ym = ymOf(t), pym = prevYm(ym), nowMin = new Date().getHours() * 60 + new Date().getMinutes(), hh = new Date().getHours();
-  $("#hGreet").textContent = (hh < 11 ? "Selamat pagi" : hh < 15 ? "Selamat siang" : hh < 18 ? "Selamat sore" : "Selamat malam") + " · " + longD(t) + (isOff(t) ? " · kedai tutup" : "");
+  $("#hGreet").textContent = (hh < 11 ? "Selamat pagi" : hh < 15 ? "Selamat siang" : hh < 18 ? "Selamat sore" : "Selamat malam") + " · " + longD(t) + (isOff(t) ? " · kafe tutup" : "");
   // KPI
   let hadir = 0, telat = 0, sched = 0;
   for (const id of tm) { const v = dayOf(id, t), s = shiftOf(id, t); if (s !== "off" && !(v && v.s !== "H")) sched++; if (v?.s === "H") { hadir++; if (lateMin(v, id, t)) telat++; } }
@@ -702,14 +702,14 @@ function renderHDash() {
   const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
   if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
   { const w = doneWeek(), nv = hbc.vnota?.[w]; if (nv && !nv.dl) al.push(["price", `Report vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, `Bayar vendor ${today() === payDay(w) ? "hari ini" : short(payDay(w))}: ${rp(notaCalc(w).total)} · kirim ke purchasing`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">Lihat report</a>`]); }
-  if (!cfg.loc) al.push(["setup", "Lokasi kedai belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
+  if (!cfg.loc) al.push(["setup", "Lokasi kafe belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
   const wk = range(monday(t), addD(monday(t), 6)); if (tm.length && !wk.some((d) => tm.some((id) => shiftOf(id, d)))) al.push(["sched", "Jadwal minggu ini masih kosong", "Telat dihitung dari jam masuk default", `<a class="btn sm" href="#hjadwal">Buat jadwal</a>`]);
   $("#hAct").innerHTML = `<h2><span>Perlu tindakan${al.length ? `<span class="cnt">${al.length}</span>` : ""}</span></h2>` + (al.length ? al.map(([k, b, s, a]) => { const [c, ic] = AL_IC[k]; return `<div class="al"><span class="ic" style="--c:${c}">${svg(ic)}</span><div><b>${b}</b><small>${s}</small></div><div class="acts">${a}</div></div>`; }).join("") : `<div class="allgood"><i>${svg("ok", 22)}</i><b style="color:var(--ink)">Semua beres</b>Tidak ada yang perlu kamu putuskan sekarang.</div>`);
-  // Di kedai sekarang
+  // Di kafe sekarang
   const working = [], done = [], notYet = [], away = [];
   for (const id of tm) { const v = dayOf(id, t), s = shiftOf(id, t); if (v?.s === "H" && tIn(v) && !tOut(v)) working.push(id); else if (v?.s === "H" && tOut(v)) done.push(id); else if (v) away.push(id); else if (s !== "off") notYet.push(id); else away.push(id); }
   const chip = (id, sub) => `<button class="pchip" data-cell="${esc(id)}|${t}">${avatar(id, 1)}${esc(nm(id))}${sub ? ` <small>${sub}</small>` : ""}</button>`;
-  $("#hNow").innerHTML = `<h2>Di kedai sekarang <small>${working.length} bekerja</small></h2>` +
+  $("#hNow").innerHTML = `<h2>Di kafe sekarang <small>${working.length} bekerja</small></h2>` +
     (working.length ? working.map((id) => { const v = dayOf(id, t), m = Math.max(0, nowMin - mins(tIn(v))), lm = lateMin(v, id, t), s = shiftOf(id, t); return `<div class="nowrow" data-cell="${esc(id)}|${t}"><div class="who"><span class="dotl">${avatar(id)}</span><div><b>${esc(nm(id))}</b><small style="display:block;color:var(--mute);font-size:12.5px">Masuk ${esc(tIn(v))}${s && s !== "off" ? " · shift " + esc(s.name) : ""}${lm ? ` · <span style="color:var(--terra)">telat ${lm}m</span>` : ""}</small></div></div><div class="dur">${durTxt(m)}<small>sudah bekerja</small></div></div>`; }).join("") : '<p class="calc">Belum ada yang sedang bekerja.</p>') +
     (notYet.length ? `<div class="grp2"><h3>Belum datang</h3><div class="chipset">${notYet.map((id) => { const s = shiftOf(id, t); return chip(id, s ? s.start : ""); }).join("")}</div></div>` : "") +
     (done.length ? `<div class="grp2"><h3>Sudah pulang</h3><div class="chipset">${done.map((id) => chip(id, durTxt(workMin(dayOf(id, t))))).join("")}</div></div>` : "") +
@@ -977,7 +977,7 @@ function weekHtml(mon, tm, edit, dayEdit) {
   const chip = (id, d, cls) => { const v = edit ? dayOf(id, d) : null, dot = v ? `<i class="st" style="--sc:var(--${v.s === "H" && lateMin(v, id, d) ? "sun" : v.s === "H" ? "H" : "I"})"></i>` : ""; const lab = esc(nm(id).split(" ")[0]) + (id === me ? " (kamu)" : ""); return edit ? `<button class="dchip ${cls}" data-wk="${esc(id)}|${d}">${lab}${dot}</button>` : `<span class="dchip ${cls} ${id === me ? "me" : ""}">${lab}</span>`; };
   const row = (d) => {
     const dd = prs(d), now = d === t, hol = liburOf(d), hb = hol ? `<div class="hol ${hol[0] === "C" ? "cb" : ""}">🇮🇩 ${esc(hol[1])}</div>` : "";
-    if (isOff(d)) return `<div class="drow cl"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b></div><div class="dbody"><span class="calc">Kedai tutup</span></div></div>`;
+    if (isOff(d)) return `<div class="drow cl"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b></div><div class="dbody"><span class="calc">Kafe tutup</span></div></div>`;
     const { by, ps, ss } = weekRows(d, tm), mine = me && [...by.p, ...by.s].includes(me);
     return `<div class="drow ${now ? "now" : ""} ${mine ? "mine" : ""}"><div class="dday"><span>${HARI[dd.getDay()].slice(0, 3)}</span><b>${dd.getDate()}</b>${now ? "<em>hari ini</em>" : ""}${dayEdit ? `<button class="dedit" data-dayedit="${d}">Ubah</button>` : ""}</div><div class="dbody">${hb}
       <div class="dl pg"><span class="lab">Pagi<small>${ps ? esc(ps.start) : ""}</small></span><span class="names">${by.p.map((id) => chip(id, d, "p")).join("") || '<span class="empty">belum ada</span>'}</span></div>
@@ -1044,7 +1044,7 @@ setInterval(bxTick, 20000);
 let bxGeo = null, bxGeoAt = 0;
 async function bxLoc() {
   const el = $("#bxLoc"); if (!el || !(cfg.geoOn && cfg.loc)) return;
-  const show = () => { if (!bxGeo || !$("#bxLoc")) return; const ok = bxGeo.dist - Math.min(bxGeo.acc, 60) <= (+cfg.rad || 100); $("#bxLoc").className = "bx-loc " + (ok ? "ok" : "bad"); $("#bxLoc").innerHTML = `${BXI.pin}<span>${ok ? "Kamu di area kedai" : "Kamu di luar area kedai"} · ${meters(bxGeo.dist)}</span>`; };
+  const show = () => { if (!bxGeo || !$("#bxLoc")) return; const ok = bxGeo.dist - Math.min(bxGeo.acc, 60) <= (+cfg.rad || 100); $("#bxLoc").className = "bx-loc " + (ok ? "ok" : "bad"); $("#bxLoc").innerHTML = `${BXI.pin}<span>${ok ? "Kamu di area kafe" : "Kamu di luar area kafe"} · ${meters(bxGeo.dist)}</span>`; };
   show();
   if (Date.now() - bxGeoAt < 120000) return;
   try { const p = await navigator.permissions?.query({ name: "geolocation" }); if (p?.state !== "granted") return; } catch { return; }
@@ -1111,8 +1111,8 @@ function renderBWeek() {
   const { by, ps, ss } = weekRows(sel, tm), items = [];
   const dur = (s) => { if (!s) return ""; let m = mins(s.end) - mins(s.start); if (m <= 0) m += 1440; return ` (${Math.round(m / 60)} jam)`; };
   const shiftCard = (s, ids, bg, dot) => `<div class="bxs-it" style="--bg2:${bg};--dot:${dot}"><div><b>Shift ${esc(s?.name || "")}</b><small>${s ? `${esc(s.start)} – ${esc(s.end)}${dur(s)}` : ""}${bxMode === "all" ? " · " + ids.map((id) => esc(nm(id).split(" ")[0])).join(", ") : ""}</small></div>${avs(ids)}</div>`;
-  const hol = liburOf(sel); if (hol) items.push(`<div class="bxs-it" style="--bg2:#FBE9E5;--dot:#D0573D"><div><b>🇮🇩 ${esc(hol[1])}</b><small>${hol[0] === "C" ? "Cuti bersama" : "Libur nasional"} · biasanya kedai ramai</small></div></div>`);
-  if (isOff(sel)) items.push('<div class="bxs-empty">Kedai tutup.</div>');
+  const hol = liburOf(sel); if (hol) items.push(`<div class="bxs-it" style="--bg2:#FBE9E5;--dot:#D0573D"><div><b>🇮🇩 ${esc(hol[1])}</b><small>${hol[0] === "C" ? "Cuti bersama" : "Libur nasional"} · biasanya kafe ramai</small></div></div>`);
+  if (isOff(sel)) items.push('<div class="bxs-empty">Kafe tutup.</div>');
   else if (bxMode === "me") {
     const x = shiftOf(me, sel);
     if (x === "off") items.push(`<div class="bxs-it" style="--bg2:#F3F1EC;--dot:#C9C2B5"><div><b>Libur</b><small>Selamat istirahat 🌴</small></div></div>`);
@@ -1168,7 +1168,7 @@ async function weekPng(mon) {
       const dd = prs(d); rr(pad, y, W - pad * 2, rowH, 24, "#FFFFFF", "#E7E0D4");
       x.fillStyle = "#8A928F"; x.font = F(800, 24); x.textAlign = "center"; x.fillText(HARI[dd.getDay()].slice(0, 3), pad + 62, y + 70);
       x.fillStyle = "#1B2524"; x.font = "500 56px Fraunces, Georgia, serif"; x.fillText(String(dd.getDate()), pad + 62, y + 132); x.textAlign = "left";
-      if (isOff(d)) { x.fillStyle = "#8A928F"; x.font = F(700, 28); x.fillText("Kedai tutup", pad + 140, y + 105); y += rowH + 16; continue; }
+      if (isOff(d)) { x.fillStyle = "#8A928F"; x.font = F(700, 28); x.fillText("Kafe tutup", pad + 140, y + 105); y += rowH + 16; continue; }
       const { by, ps, ss } = weekRows(d, tm), L = pad + 140, N = pad + 290;
       const line = (lab, tm2, ids, col, bg, fg, Y) => { x.fillStyle = col; x.font = F(800, 28); x.fillText(lab, L, Y); if (tm2) { x.fillStyle = "#8A928F"; x.font = F(600, 22); x.fillText(tm2, L + x.measureText(lab).width * 0 + 0, Y + 26); } if (ids.length) chips(ids, N, Y + 4, bg, fg); else { x.fillStyle = "#B33A2E"; x.font = F(700, 24); x.fillText("belum ada", N, Y + 4); } };
       line("Pagi", ps?.start, by.p, "#B86E1E", "#FCE9D2", "#6B3E0C", y + 52);
@@ -1523,7 +1523,7 @@ $("#dlCsv").onclick = () => download(`absen-${NAMA_KEDAI.toLowerCase().replace(/
 async function openCell(d, id) {
   const v = dayOf(id, d), s = shiftOf(id, d), lm = lateMin(v, id, d);
   open(`<h2>${esc(nm(id))}</h2><p class="sub" style="margin-top:-6px">${longD(d)}${s && s !== "off" ? ` · shift ${esc(s.name)} ${esc(s.start)}–${esc(s.end)}` : s === "off" ? " · jadwal libur" : ""}</p>
-  ${v && (v.ts || v.geo || v.pic) ? `<div class="detail"><div>Masuk<b>${esc(tIn(v)) || "-"}${lm ? ` <span class="tag" style="--c:var(--acc)">telat ${lm}m</span>` : ""}</b>${v.geo ? `<a href="https://maps.google.com/?q=${+v.geo.lat},${+v.geo.lng}" target="_blank" rel="noopener">${meters(v.geo.dist ?? 0)} dari kedai</a>` : ""}</div><div>Pulang<b>${esc(tOut(v)) || "-"}</b>${v.outGeo ? `<a href="https://maps.google.com/?q=${+v.outGeo.lat},${+v.outGeo.lng}" target="_blank" rel="noopener">${meters(v.outGeo.dist ?? 0)} dari kedai</a>` : ""}</div></div><div class="two" id="pics"></div>` : ""}
+  ${v && (v.ts || v.geo || v.pic) ? `<div class="detail"><div>Masuk<b>${esc(tIn(v)) || "-"}${lm ? ` <span class="tag" style="--c:var(--acc)">telat ${lm}m</span>` : ""}</b>${v.geo ? `<a href="https://maps.google.com/?q=${+v.geo.lat},${+v.geo.lng}" target="_blank" rel="noopener">${meters(v.geo.dist ?? 0)} dari kafe</a>` : ""}</div><div>Pulang<b>${esc(tOut(v)) || "-"}</b>${v.outGeo ? `<a href="https://maps.google.com/?q=${+v.outGeo.lat},${+v.outGeo.lng}" target="_blank" rel="noopener">${meters(v.outGeo.dist ?? 0)} dari kafe</a>` : ""}</div></div><div class="two" id="pics"></div>` : ""}
   <div class="chips">${ST.map(([k, l]) => `<button class="chip" style="--c:var(--${k})" data-s="${k}" aria-pressed="${v?.s === k}">${k}<small>${l}</small></button>`).join("")}</div>
   <div class="two"><label>Jam masuk<input type="time" id="eIn" value="${esc(tIn(v))}"></label><label>Jam pulang<input type="time" id="eOut" value="${esc(tOut(v))}"></label></div>
   <label>Keterangan<input id="eN" value="${esc(v?.n || "")}" placeholder="opsional"></label>
@@ -1598,7 +1598,7 @@ $("#jMore").onclick = () => open(`<h2>Jadwal ${wkTitle(jWeek)}</h2><div class="s
 $("#jPrev").onclick = () => { jWeek = addD(jWeek, -7); syncSubs(); render(); };
 $("#jNext").onclick = () => { jWeek = addD(jWeek, 7); syncSubs(); render(); };
 /* ---------- acak jadwal adil ---------- */
-// Pola kedai:
+// Pola kafe:
 // • Senin–Kamis: 1 orang shift pagi (sendiri), sisanya sore, libur digilir 1 hari per orang.
 // • Jumat–Minggu: pagi & sore berdua-berdua, pasangan yang sama 3 hari, bergantian tiap minggu (minggu ini pagi → minggu depan sore).
 const WEEKEND = [5, 6, 0];
@@ -1924,7 +1924,7 @@ function renderHTim() {
   $("#cfgKasOn").closest(".sgroup").hidden = !FEAT_KAS; $("#cfgKasOn").checked = cfg.kasOn !== false; $("#cfgKasFonnte").checked = cfg.kasFonnte === true; $("#cfgKasPhoto").hidden = cfg.kasFonnte !== true; $("#cfgKasRecap").checked = cfg.kasRecapOn !== false; $("#cfgBdayOn").checked = cfg.bdayOn !== false;
   $("#cfgVgName").textContent = cfg.vendorGroup ? (cfg.vendorGroupName || cfg.vendorGroup) : "belum dipilih";
   $("#cfgVendorAuto").checked = cfg.vendorAuto !== false; $("#cfgRemindOn").checked = cfg.remindOn !== false;
-  $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
+  $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kafe.";
   $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
   const tm2 = (s, k, f) => esc(k === "w" ? s[f] : s.days?.[k]?.[f] || s[f]);
   const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shcard" data-i="${i}"><div class="shtop"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>${[["w", "Senin–Jumat"], ["6", "Sabtu"], ["0", "Minggu"]].map(([k, l]) => `<div class="shday"><span>${l}</span><input type="time" data-k="${k}" data-f="start" value="${tm2(s, k, "start")}" aria-label="${esc(s.name)} ${l} mulai"><span class="sdash">–</span><input type="time" data-k="${k}" data-f="end" value="${tm2(s, k, "end")}" aria-label="${esc(s.name)} ${l} selesai"></div>`).join("")}</div>`).join("") || '<p class="calc" style="padding:12px 0">Belum ada shift.</p>';
@@ -1978,12 +1978,12 @@ $("#cfgVgPick").onclick = () => {
 $("#cfgJam").onchange = (e) => { cfg.jam = e.target.value; saveCfg(); };
 $("#cfgTol").onchange = (e) => { cfg.tol = Math.max(0, +e.target.value || 0); saveCfg(); };
 $("#cfgRad").onchange = (e) => { cfg.rad = Math.max(20, +e.target.value || 100); saveCfg(); };
-$("#cfgGeoOn").onchange = (e) => { if (e.target.checked && !cfg.loc) { e.target.checked = false; toast("Atur lokasi kedai dulu: tekan tombol di bawahnya saat kamu berada di kedai"); return; } cfg.geoOn = e.target.checked; saveCfg(); };
+$("#cfgGeoOn").onchange = (e) => { if (e.target.checked && !cfg.loc) { e.target.checked = false; toast("Atur lokasi kafe dulu: tekan tombol di bawahnya saat kamu berada di kafe"); return; } cfg.geoOn = e.target.checked; saveCfg(); };
 $("#cfgPicOn").onchange = (e) => { cfg.picOn = e.target.checked; saveCfg(); };
 $("#cfgQrOn").onchange = async (e) => { const on = e.target.checked; if (on) { try { await api.qrGet(false); } catch (er) { e.target.checked = false; fail(er); return; } } cfg.qrOn = on; saveCfg(); if (on) openQrCard(false); };
 $("#cfgQrShow").onclick = () => openQrCard(false);
-$("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else openLocSet(e); } b.disabled = false; b.textContent = "Atur di sini"; };
-// lokasi kedai: petunjuk izin lokasi + isi manual dari Google Maps
+$("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kafe tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kafe disimulasikan di Pangandaran"); } else openLocSet(e); } b.disabled = false; b.textContent = "Atur di sini"; };
+// lokasi kafe: petunjuk izin lokasi + isi manual dari Google Maps
 function parseLoc(t) {
   t = String(t || "").replace(/%2C/gi, ",");
   const m = t.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || t.match(/[?&](?:q|query|ll|destination)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || t.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
@@ -1991,14 +1991,14 @@ function parseLoc(t) {
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 function openLocSet(e) {
-  open(`<h2>Atur lokasi kedai</h2>
+  open(`<h2>Atur lokasi kafe</h2>
   ${e?.code === "denied" ? `<p class="sub" style="margin-top:-6px">Izin lokasi untuk situs ini ditolak. Buka izinnya dulu:</p>${geoHelp()}<button class="btn pri" id="lsRetry">Coba lagi</button><div class="orline"><span>atau isi manual</span></div>` : `<p class="sub" style="margin-top:-6px">${esc(e?.message || "Lokasi belum didapat.")}</p><button class="btn pri" id="lsRetry">Coba lagi</button><div class="orline"><span>atau isi manual</span></div>`}
   <label>Koordinat / link Google Maps<input id="lsIn" placeholder="mis. -7.69661, 108.65548" autocomplete="off" inputmode="text"></label>
-  <p class="calc">Di Google Maps: tekan lama titik kedai → koordinat muncul di kolom cari → salin dan tempel di sini.</p>
+  <p class="calc">Di Google Maps: tekan lama titik kafe → koordinat muncul di kolom cari → salin dan tempel di sini.</p>
   <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="lsOk" disabled>Simpan lokasi</button></div>`, () => {
     $("#lsIn").oninput = () => { $("#lsOk").disabled = !parseLoc($("#lsIn").value); };
-    $("#lsOk").onclick = () => { const l = parseLoc($("#lsIn").value); if (!l) return; cfg.loc = l; saveCfg(); close(); toast("Lokasi kedai tersimpan ✓"); };
-    $("#lsRetry").onclick = async () => { const b = $("#lsRetry"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); close(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (er) { b.disabled = false; b.textContent = "Coba lagi"; toast(er.code === "denied" ? "Izin lokasi masih ditolak" : er.message); } };
+    $("#lsOk").onclick = () => { const l = parseLoc($("#lsIn").value); if (!l) return; cfg.loc = l; saveCfg(); close(); toast("Lokasi kafe tersimpan ✓"); };
+    $("#lsRetry").onclick = async () => { const b = $("#lsRetry"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); close(); toast(`Lokasi kafe tersimpan (akurasi ±${p.acc} m)`); } catch (er) { b.disabled = false; b.textContent = "Coba lagi"; toast(er.code === "denied" ? "Izin lokasi masih ditolak" : er.message); } };
   });
 }
 $("#cfgOff").addEventListener("change", () => { cfg.off = [...$("#cfgOff").querySelectorAll("input:checked")].map((i) => +i.value); saveCfg(); });
@@ -2543,7 +2543,7 @@ function maybeInstall() {
 $("#installBtn").onclick = () => openInstall(false);
 
 /* ================= mulai ================= */
-document.querySelectorAll(".kedai").forEach((e) => (e.textContent = NAMA_KEDAI));
+document.querySelectorAll(".kafe").forEach((e) => (e.textContent = NAMA_KEDAI));
 document.title = NAMA_KEDAI;
 view = location.hash.slice(1);
 render();

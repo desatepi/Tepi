@@ -196,7 +196,7 @@ async function lateAlerts(c: any, day: string, nowMin: number) {
   const nm = await names(ids), ph = await phones(ids), res: Record<string, string> = {};
   for (const r of miss) {
     const s = shiftOfRow(c, r.shift, day);
-    res[nm[r.user_id] || r.user_id] = await notify(r.user_id, ph[r.user_id], `⏰ Halo ${nm[r.user_id] || "barista"}, shift *${s.name}* mulai ${s.start} tapi kamu belum absen masuk.\nKalau sudah di kedai, absen sekarang ya: ${(c.siteUrl || "https://tepipangandaran.web.id/absen/")}`, { title: "⏰ Kamu belum absen masuk", body: `Shift ${s.name} mulai ${s.start}. Kalau sudah di kedai, absen sekarang ya.`, url: APP + "#babsen", tag: "telat" }, true);
+    res[nm[r.user_id] || r.user_id] = await notify(r.user_id, ph[r.user_id], `⏰ Halo ${nm[r.user_id] || "barista"}, shift *${s.name}* mulai ${s.start} tapi kamu belum absen masuk.\nKalau sudah di kafe, absen sekarang ya: ${(c.siteUrl || "https://tepipangandaran.web.id/absen/")}`, { title: "⏰ Kamu belum absen masuk", body: `Shift ${s.name} mulai ${s.start}. Kalau sudah di kafe, absen sekarang ya.`, url: APP + "#babsen", tag: "telat" }, true);
   }
   await pushAdmins({ title: `⏰ ${miss.length} barista belum absen`, body: miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `${nm[r.user_id] || "?"} (${s.name} ${s.start})`; }).join(", "), url: APP + "#habsen", tag: "telat-hb" });
   if (c.hbWa) { try { await fonnte(c.hbWa, `⏰ *Belum absen* (${tgl(day)})\n${miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `• ${nm[r.user_id] || "?"} — shift ${s.name} ${s.start}`; }).join("\n")}`); } catch (_) { /* abaikan */ } }

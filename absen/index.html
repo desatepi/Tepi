@@ -1126,7 +1126,7 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 <main class="wrap">
 <p class="warn" id="warn" hidden></p>
 
-<section id="v-load" class="card gate"><h1>Memuat…</h1><p class="sub">Menyiapkan aplikasi kedai.</p></section>
+<section id="v-load" class="card gate"><h1>Memuat…</h1><p class="sub">Menyiapkan aplikasi kafe.</p></section>
 
 <section id="v-login" hidden>
   <div class="login"><div class="card">
@@ -1168,8 +1168,8 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 
 <section id="v-reg" class="card gate" hidden>
   <h1>Halo, <em style="color:var(--terra)">selamat bergabung</em></h1>
-  <p class="sub">Daftarkan nama yang dipakai di kedai. Setelah head bar menyetujui, kamu bisa absen, mengajukan cuti, lembur dan mencatat waste.</p>
-  <label>Nama lengkap<input id="regName" autocomplete="name" placeholder="Nama lengkap sesuai data kedai"></label>
+  <p class="sub">Daftarkan nama yang dipakai di kafe. Setelah head bar menyetujui, kamu bisa absen, mengajukan cuti, lembur dan mencatat waste.</p>
+  <label>Nama lengkap<input id="regName" autocomplete="name" placeholder="Nama lengkap sesuai data kafe"></label>
   <button class="btn pri" id="regOk">Daftar sebagai barista</button>
   <p class="err" id="regMsg"></p>
 </section>
@@ -1363,11 +1363,11 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
   </div>
   <div id="tPaneSet" class="sets" hidden>
     <div class="sgroup"><h3>Absen</h3><div class="card">
-      <label class="toggle"><span>Wajib di lokasi kedai<small>Absen ditolak di luar radius</small></span><input type="checkbox" id="cfgGeoOn"></label>
-      <div class="srow"><span>Lokasi kedai<small id="cfgLoc">belum diatur</small></span><button class="btn sm" id="cfgHere">Atur di sini</button></div>
-      <label class="srow"><span>Radius<small>Jarak maksimal dari kedai</small></span><span class="unit"><input type="number" min="20" max="2000" id="cfgRad" inputmode="numeric"> m</span></label>
+      <label class="toggle"><span>Wajib di lokasi kafe<small>Absen ditolak di luar radius</small></span><input type="checkbox" id="cfgGeoOn"></label>
+      <div class="srow"><span>Lokasi kafe<small id="cfgLoc">belum diatur</small></span><button class="btn sm" id="cfgHere">Atur di sini</button></div>
+      <label class="srow"><span>Radius<small>Jarak maksimal dari kafe</small></span><span class="unit"><input type="number" min="20" max="2000" id="cfgRad" inputmode="numeric"> m</span></label>
       <label class="toggle"><span>Wajib selfie<small>Foto saat absen masuk &amp; pulang</small></span><input type="checkbox" id="cfgPicOn"></label>
-      <label class="toggle"><span>Wajib scan QR di kedai<small>QR dicetak & ditempel di bar, anti titip absen</small></span><input type="checkbox" id="cfgQrOn"></label>
+      <label class="toggle"><span>Wajib scan QR di kafe<small>QR dicetak & ditempel di bar, anti titip absen</small></span><input type="checkbox" id="cfgQrOn"></label>
       <div class="srow"><span>QR absen<small>Lihat, cetak, atau ganti kode</small></span><button class="btn sm" id="cfgQrShow">Tampilkan QR</button></div>
     </div></div>
     <div class="sgroup"><h3>Shift &amp; jam masuk</h3><div class="card">
