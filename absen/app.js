@@ -2253,13 +2253,15 @@ function pushState() {
   if (!pushOk()) return "";
   if (Notification.permission === "denied") return "denied";
   let on = ""; try { on = localStorage.getItem(pushKey) || ""; } catch {}
-  return Notification.permission === "granted" && on === user.uid ? "" : "off";
+  if (Notification.permission === "granted" && on === user.uid) { let t = ""; try { t = localStorage.getItem(pushKey + "-tes") || ""; } catch {} return t === user.uid ? "" : "test"; }
+  return "off";
 }
 let pushBarHtml = null;
 function renderPushBar() {
   const st = pushState(), ic = `<i>${svg("bell", 18)}</i>`;
   const html = st === "off" ? `${ic}<span>Aktifkan notifikasi supaya pengingat tetap masuk walau aplikasi ditutup.</span><button class="btn sm pri" data-push>Aktifkan</button>`
     : st === "install" ? `${ic}<span>Supaya notifikasi bisa masuk, pasang aplikasi ke layar utama dulu, lalu buka dari ikonnya.</span><button class="btn sm" data-pushinst>Caranya</button>`
+    : st === "test" ? `${ic}<span>Notifikasi sudah aktif ✓ Kirim tes untuk memastikan notifikasi masuk ke HP ini.</span><button class="btn sm pri" data-pushtes>Kirim tes</button>`
     : st === "denied" ? `${ic}<span>Notifikasi diblokir. Buka <b>Pengaturan HP → Notifikasi → Tepi Absen</b>, lalu izinkan.</span>` : "";
   if (html === pushBarHtml) return; pushBarHtml = html;
   document.querySelectorAll(".pushbar").forEach((el) => { el.hidden = !html; el.innerHTML = html; });
@@ -2278,7 +2280,7 @@ async function enablePush(btn) {
     const perm = await Notification.requestPermission(); // harus langsung dari ketukan (syarat iPhone)
     if (perm !== "granted") { toast(perm === "denied" ? "Notifikasi ditolak. Izinkan dari Pengaturan HP." : "Notifikasi belum diizinkan"); return; }
     await syncPush(); toast("Notifikasi aktif ✓");
-    api.fn("push_test").catch(() => {});
+    api.fn("push_test").then((j) => { if (j.sent) { try { localStorage.setItem(pushKey + "-tes", user.uid); } catch {} pushBarHtml = null; render(); } }, () => {});
   } catch (e) { fail(e); }
   finally { if (btn) btn.disabled = false; pushBarHtml = null; render(); }
 }
@@ -2291,7 +2293,13 @@ async function signOutAll() {
   } catch {}
   api.signOut();
 }
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-push]"); if (b) enablePush(b); else if (e.target.closest("[data-pushinst]")) $("#installBtn").click(); });
+async function testPush(b) {
+  b.disabled = true;
+  try { const j = await api.fn("push_test"); if (j.sent) { toast("Notifikasi tes terkirim. Cek bagian atas layar HP-mu."); try { localStorage.setItem(pushKey + "-tes", user.uid); } catch {} } else { await syncPush(); const k = await api.fn("push_test"); toast(k.sent ? "Notifikasi tes terkirim" : "Belum terkirim. Tutup aplikasi, buka lagi, lalu coba lagi."); if (k.sent) try { localStorage.setItem(pushKey + "-tes", user.uid); } catch {} } }
+  catch (e) { fail(e); }
+  finally { b.disabled = false; pushBarHtml = null; render(); }
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-pushtes]")) return testPush(e.target.closest("[data-pushtes]")); const b = e.target.closest("[data-push]"); if (b) enablePush(b); else if (e.target.closest("[data-pushinst]")) $("#installBtn").click(); });
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("#installBtn").hidden = false; });
 if (isIOS && !isStandalone()) $("#installBtn").hidden = false;
 addEventListener("appinstalled", () => { $("#installBtn").hidden = true; toast("Aplikasi terpasang di HP"); });
