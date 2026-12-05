@@ -1071,6 +1071,23 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 
 #cLen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 #cLen button{justify-content:center}
+
+/* nota vendor */
+.nota{display:grid;gap:12px;margin:12px 0}
+.nt-h{display:flex;align-items:flex-start;gap:10px}.nt-h>div:first-child{flex:1;min-width:0}
+.nt-h small{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-top:2px}
+.nt-nav{display:flex;gap:6px}.nt-nav .nav{width:36px;height:36px}.nt-nav .nav:disabled{opacity:.35}
+.nt-per{display:flex;justify-content:space-between;background:var(--paper);border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:800}.nt-per span:last-child{color:var(--mute);font-weight:700;font-size:12px}
+.nt-tab{width:100%;border-collapse:collapse;font-size:13.5px}
+.nt-tab th{font-size:11px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:0 0 6px;border-bottom:1px solid var(--line)}
+.nt-tab td{padding:8px 0;border-bottom:1px solid var(--line-2);font-variant-numeric:tabular-nums}
+.nt-tab .n{text-align:right;padding-left:8px;white-space:nowrap}.nt-tab small{color:var(--mute)}.nt-tab .miss{color:var(--A);font-weight:700;font-size:12px}
+.nt-tot{display:flex;justify-content:space-between;align-items:center;background:var(--sea-deep);color:#fff;border-radius:12px;padding:12px 14px}.nt-tot span{font-size:13px;font-weight:700;opacity:.8}.nt-tot b{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+.nt-act{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}.nt-act .btn{width:100%;justify-content:center}
+.vp-list{display:grid;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.vp{display:grid;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line-2);margin:0}
+.vp:last-child{border-bottom:0}.vp>span:first-child{font-weight:700;font-size:14px}.vp small{display:block;font-size:11.5px;color:var(--mute);font-weight:600}
+.vp .unit input{text-align:right}
 </style>
 </head>
 <body>
@@ -1304,7 +1321,7 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
       <div class="tools" style="margin:0"><button class="btn pri" id="oVendor">Kirim ke grup vendor</button><button class="btn" id="oCopy">Salin ke WhatsApp</button><button class="btn" id="oPrev">Ambil sisa kemarin</button></div>
       <label>Tanggal lain<input type="date" id="oPick"></label>
     </div>
-    <div><div class="kpis" id="oKpi" style="margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div><div class="card pnl" id="oShop" hidden style="margin-bottom:12px"></div><div id="oList"></div><div class="card panel2" id="oMonth"></div></div>
+    <div><div class="kpis" id="oKpi" style="margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))"></div><div class="card pnl" id="oShop" hidden style="margin-bottom:12px"></div><div id="oList"></div><div class="card nota" id="oNota"></div><div class="card panel2" id="oMonth"></div></div>
   </div>
 </section>
 

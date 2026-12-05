@@ -357,6 +357,10 @@ const VENDOR = [
 const vKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const vMatch = (n) => VENDOR.find((v) => [v.name, ...(v.alias || [])].some((x) => vKey(x) === vKey(n)));
 let sbV = null;
+// nota vendor mingguan: minggu Selasa–Senin, nota dibuat otomatis tiap Selasa
+const tueOf = (d) => addD(d, -((prs(d).getDay() + 5) % 7));
+const doneWeek = () => addD(tueOf(today()), -7);
+let nWeek = null, orderReady = false;
 const VKEY = () => SB_KEY() + "-v";
 const sbVLoad = () => { if (sbV) return; try { sbV = JSON.parse(localStorage.getItem(VKEY()) || "null"); } catch {} if (!sbV || typeof sbV !== "object") sbV = {}; };
 const sbVSave = () => { try { localStorage.setItem(VKEY(), JSON.stringify(sbV)); } catch {} };
@@ -696,6 +700,7 @@ function renderHDash() {
   for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa kuota cuti di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
   const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
   if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
+  { const w = doneWeek(), nv = cfg.vnota?.[w]; if (nv && !nv.dl) al.push(["price", `Nota vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, `Total belanja vendor ${rp(notaCalc(w).total)} · ${notaNo(w)}`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">Lihat nota</a>`]); }
   if (!cfg.loc) al.push(["setup", "Lokasi kedai belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
   const wk = range(monday(t), addD(monday(t), 6)); if (tm.length && !wk.some((d) => tm.some((id) => shiftOf(id, d)))) al.push(["sched", "Jadwal minggu ini masih kosong", "Telat dihitung dari jam masuk default", `<a class="btn sm" href="#hjadwal">Buat jadwal</a>`]);
   $("#hAct").innerHTML = `<h2><span>Perlu tindakan${al.length ? `<span class="cnt">${al.length}</span>` : ""}</span></h2>` + (al.length ? al.map(([k, b, s, a]) => { const [c, ic] = AL_IC[k]; return `<div class="al"><span class="ic" style="--c:${c}">${svg(ic)}</span><div><b>${b}</b><small>${s}</small></div><div class="acts">${a}</div></div>`; }).join("") : `<div class="allgood"><i>${svg("ok", 22)}</i><b style="color:var(--ink)">Semua beres</b>Tidak ada yang perlu kamu putuskan sekarang.</div>`);
@@ -1463,6 +1468,7 @@ async function shareSlip(s) {
   const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); toast("Slip gaji diunduh");
 }
 $("#hAct").addEventListener("click", (e) => {
+  { const nw = e.target.closest("[data-notaw]"); if (nw) { nWeek = nw.dataset.notaw; return; } }
   const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]"), rl = e.target.closest("[data-role]"), c = e.target.closest("[data-cell]");
   if (ok) decide(ok.dataset.ok, "ok"); if (no) decide(no.dataset.no, "no");
   if (rl) { const [id, r] = rl.dataset.role.split("|"); api.setRole(id, r).then(() => toast(r === "remove" ? "Pendaftaran ditolak" : nm(id) + " disetujui"), fail); }
@@ -1737,7 +1743,87 @@ $("#hwNext").onclick = () => { wMon = shiftYm(wMon, 1); syncSubs(); render(); };
 /* belanja */
 const putOrder = (d, items) => { order[d] = { ...(order[d] || {}), items }; render(); api.set("order/" + d, { y: d.slice(0, 4), ym: ymOf(d), items }).catch(fail); };
 const oItems = () => structuredClone(order[oDay]?.items || []);
+const vPrice = (n) => +(cfg.vprice || {})[n] || 0;
+function notaCalc(w) {
+  const lines = {}, days = range(w, addD(w, 6));
+  for (const d of days) for (const i of order[d]?.items || []) { const v = vMatch(i.name); if (!v || !(+i.qty > 0)) continue; const unit = i.unit || v.unit, k = v.name + "|" + unit; (lines[k] = lines[k] || { name: v.name, unit, qty: 0, days: new Set() }).qty += +i.qty; lines[k].days.add(d); }
+  const items = VENDOR.flatMap((v) => Object.values(lines).filter((l) => l.name === v.name)).map((l) => ({ name: l.name, unit: l.unit, qty: Math.round(l.qty * 100) / 100, price: vPrice(l.name), n: l.days.size }));
+  for (const it of items) it.sum = Math.round(it.qty * it.price);
+  return { from: w, to: addD(w, 6), items, total: items.reduce((a, i) => a + i.sum, 0), noPrice: items.filter((i) => !i.price).length };
+}
+// nota otomatis: begitu minggu (Selasa–Senin) selesai, rekapnya disimpan supaya harga & jumlah tidak berubah lagi
+function autoNota() {
+  if (role !== "hb" || !orderReady) return; const w = doneWeek();
+  if (cfg.vnota?.[w]) return; const n = notaCalc(w); if (!n.items.length) return;
+  cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } };
+  api.set("cfg/main", cfg).catch(() => {});
+}
+const notaOf = (w) => { const snap = cfg.vnota?.[w]; if (snap?.dl && snap.items) return { from: w, to: addD(w, 6), items: snap.items, total: snap.total, noPrice: snap.items.filter((i) => !i.price).length, snap }; return notaCalc(w); };
+const notaNo = (w) => "NV-" + addD(w, 7).replace(/-/g, "");
+function renderNota() {
+  const w = nWeek || doneWeek(), n = notaOf(w), live = w > doneWeek(), C = $("#oNota");
+  const state = live ? "Minggu berjalan · nota dibuat Selasa " + short(addD(w, 7)) : !n.items.length ? "Tidak ada belanja vendor" : n.snap ? `Nota ${notaNo(w)} · sudah diunduh` : `Nota ${notaNo(w)} · siap diunduh`;
+  C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Nota vendor</h2><small>${esc(state)}</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
+  <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>Selasa – Senin</span></div>
+  ${n.items.length ? `<table class="nt-tab"><thead><tr><th>Barang</th><th class="n">Qty</th><th class="n">Harga</th><th class="n">Jumlah</th></tr></thead><tbody>${n.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${qn(i.qty)} <small>${esc(i.unit)}</small></td><td class="n${i.price ? "" : " miss"}">${i.price ? rpN(i.price) : "belum"}</td><td class="n"><b>${i.price ? rpN(i.sum) : "—"}</b></td></tr>`).join("")}</tbody></table>
+  <div class="nt-tot"><span>Total belanja vendor</span><b>${rp(n.total)}</b></div>${n.noPrice ? `<p class="calc" style="color:var(--A);margin:0">${n.noPrice} barang belum ada harga satuan.</p>` : ""}` : '<p class="calc" style="margin:0">Belum ada bahan baku vendor di list belanja minggu ini.</p>'}
+  <div class="nt-act"><button class="btn" id="ntPrice">Harga satuan</button><button class="btn pri" id="ntPdf" ${n.items.length ? "" : "disabled"}>Unduh nota PDF</button></div>
+  ${n.snap ? `<button class="linkbtn" id="ntRedo" style="justify-self:start">Hitung ulang dari data terbaru</button>` : ""}`;
+  $("#ntPrev").onclick = () => { nWeek = addD(w, -7); syncSubs(); render(); };
+  $("#ntNext").onclick = () => { if (live) return; nWeek = addD(w, 7); syncSubs(); render(); };
+  $("#ntPrice").onclick = openVPrice;
+  $("#ntPdf").onclick = (e) => notaPdf(w, e.target);
+  if ($("#ntRedo")) $("#ntRedo").onclick = () => { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } }; saveCfg(); toast("Nota memakai data & harga terbaru"); };
+}
+function openVPrice() {
+  open(`<h2>Harga satuan vendor</h2><p class="sub" style="margin-top:-6px">Dipakai untuk menghitung total dan nota vendor mingguan.</p>
+  <div class="vp-list">${VENDOR.map((v) => `<label class="vp"><span>${esc(v.name)}<small>per ${esc(v.unit)}</small></span><span class="unit">Rp <input type="number" min="0" step="500" inputmode="numeric" data-vp="${esc(v.name)}" value="${vPrice(v.name) || ""}" placeholder="0"></span></label>`).join("")}</div>
+  <div class="acts"><button class="btn pri" id="vpOk" style="flex:1">Simpan harga</button></div>`, () => {
+    $("#vpOk").onclick = () => { const m = { ...(cfg.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); cfg.vprice = m; saveCfg(); close(); toast("Harga satuan tersimpan"); };
+  });
+}
+let jsPdfP = null;
+const loadJsPdf = () => (jsPdfP = jsPdfP || new Promise((ok, no) => { if (window.jspdf) return ok(window.jspdf); const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; sc.onload = () => ok(window.jspdf); sc.onerror = () => { jsPdfP = null; no(new Error("Gagal memuat pembuat PDF. Cek koneksi internet.")); }; document.head.append(sc); }));
+async function notaPdf(w, btn) {
+  const n = notaOf(w); if (!n.items.length) return; if (btn) btn.disabled = true;
+  try {
+    const { jsPDF } = await loadJsPdf(), doc = new jsPDF({ unit: "mm", format: "a4" }), W = 210, L = 18, Rr = W - 18;
+    const money = (x) => "Rp " + Math.round(x).toLocaleString("id-ID");
+    doc.setFillColor(36, 69, 71); doc.rect(0, 0, W, 38, "F");
+    doc.setTextColor(255); doc.setFont("times", "bolditalic"); doc.setFontSize(26); doc.text("Tepi", L, 20);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.text("P A N G A N D A R A N", L, 27);
+    doc.setFontSize(15); doc.text("NOTA BELANJA VENDOR", Rr, 18, { align: "right" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.text(notaNo(w), Rr, 25, { align: "right" }); doc.text(`Periode ${nice(n.from)} – ${nice(n.to)}`, Rr, 31, { align: "right" });
+    doc.setTextColor(28, 38, 38); let y = 50;
+    const info = [["Dari", "Tepi Pangandaran"], ["Kepada", cfg.vendorGroupName || "Vendor bahan baku"], ["Tanggal nota", longD(addD(w, 7))]];
+    doc.setFontSize(9); info.forEach(([k, v], i) => { const x = L + i * 60; doc.setTextColor(126, 137, 137); doc.text(k.toUpperCase(), x, y); doc.setTextColor(28, 38, 38); doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text(String(v).slice(0, 30), x, y + 6); doc.setFont("helvetica", "normal"); doc.setFontSize(9); });
+    y += 18;
+    const cols = [[L, "No", "left"], [L + 10, "Barang", "left"], [110, "Qty", "right"], [112, "Satuan", "left"], [160, "Harga satuan", "right"], [Rr, "Jumlah", "right"]];
+    doc.setFillColor(238, 245, 245); doc.rect(L, y - 5.5, Rr - L, 9, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(70, 81, 81);
+    cols.forEach(([x, t, a]) => doc.text(t, a === "right" ? x - 2 : x + 2, y, { align: a })); y += 9;
+    doc.setFont("helvetica", "normal"); doc.setTextColor(28, 38, 38); doc.setFontSize(10);
+    n.items.forEach((it, i) => {
+      if (y > 250) { doc.addPage(); y = 24; }
+      const row = [String(i + 1), it.name, qn(it.qty), it.unit, it.price ? money(it.price) : "-", it.price ? money(it.sum) : "-"];
+      row.forEach((t, k) => { const [x, , a] = cols[k]; doc.text(t, a === "right" ? x - 2 : x + 2, y, { align: a }); });
+      doc.setDrawColor(221, 232, 232); doc.line(L, y + 3.5, Rr, y + 3.5); y += 9;
+    });
+    y += 3; doc.setFillColor(36, 69, 71); doc.roundedRect(110, y - 6, Rr - 110, 13, 2, 2, "F"); doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("TOTAL", 115, y + 2); doc.setFontSize(13); doc.text(money(n.total), Rr - 4, y + 2.3, { align: "right" });
+    y += 16; doc.setTextColor(126, 137, 137); doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+    doc.text(`Jumlah dari list belanja bahan baku vendor ${nice(n.from)} – ${nice(n.to)}.${n.noPrice ? ` ${n.noPrice} barang belum ada harga satuan.` : ""}`, L, y);
+    y = Math.max(y + 18, 232); doc.setTextColor(28, 38, 38); doc.setFontSize(9.5);
+    [["Dibuat oleh", "Head bar Tepi"], ["Diterima oleh", "Vendor"]].forEach(([k, v], i) => { const x = i ? 130 : L; doc.text(k, x, y); doc.setDrawColor(150); doc.line(x, y + 22, x + 60, y + 22); doc.setTextColor(126, 137, 137); doc.text(v, x, y + 27); doc.setTextColor(28, 38, 38); });
+    doc.setFontSize(7.5); doc.setTextColor(150); doc.text("Dibuat otomatis oleh Tepi Absen · tepipangandaran.web.id/absen", W / 2, 289, { align: "center" });
+    const name = `Nota vendor ${notaNo(w)}.pdf`, blob = doc.output("blob"), f = new File([blob], name, { type: "application/pdf" });
+    if (w <= doneWeek() && !cfg.vnota?.[w]?.dl) { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: cfg.vnota?.[w]?.made || Date.now(), dl: Date.now(), items: n.items.map(({ name, unit, qty, price, sum }) => ({ name, unit, qty, price, sum })), total: n.total } }; saveCfg(); }
+    if (touch && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e?.name !== "AbortError") throw e; } }
+    else { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+    toast("Nota " + notaNo(w) + " siap");
+  } catch (e) { fail(e); }
+  if (btn) btn.disabled = false;
+}
 function renderHBelanja() {
+  renderNota();
   const subs2 = Object.values(shop).filter((s) => s.date === oDay).sort((a, b) => (a.t || 0) - (b.t || 0));
   $("#oShop").hidden = !subs2.length;
   $("#oShop").innerHTML = `<h2>Kiriman barista <small>${subs2.length} list</small></h2>` + subs2.map((s) => `<div class="al" style="grid-template-columns:36px minmax(0,1fr)"><span>${avatar(s.uid, 1)}</span><div><b>${esc(nm(s.uid))} · ${s.items.length} barang · ${s.t ? hm(s.t) : ""}</b><small>${s.sent?.head === "ok" ? "✓ WA head bar" : "✗ WA head bar"} · ${s.sent?.vendor === "ok" ? "✓ grup vendor" : esc(s.sent?.vendor || "")}${s.note ? " · " + esc(s.note) : ""}</small></div></div>`).join("");
@@ -2207,7 +2293,7 @@ const onErr = (e) => { console.error(e); if (e?.code === "permission-denied") to
 const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
 function neededYms() {
   const t = ymOf(today()), s = new Set([t, prevYm(t)]);
-  if (role === "hb") { s.add(payYm); s.add(prevYm(payYm)); const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
+  if (role === "hb") { s.add(payYm); s.add(prevYm(payYm)); const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); { const w = nWeek || doneWeek(); s.add(ymOf(w)); s.add(ymOf(addD(w, 6))); s.add(ymOf(doneWeek())); s.add(ymOf(addD(doneWeek(), 6))); } for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
   else { const m0 = monday(today()), w = bWk || m0; for (const d of [m0, addD(m0, 6), w, addD(w, 6)]) s.add(ymOf(d)); if (bCalYm) s.add(bCalYm); }
   return [...s].sort();
 }
@@ -2218,7 +2304,7 @@ function syncSubs() {
   if (role === "hb") {
     sub("attM", k, () => api.listen("att", [["ym", "in", yms]], (a) => { attM = toMap(a); render(); }, onErr));
     sub("wst", k, () => api.listen("wst", [["ym", "in", yms]], (a) => { wst = toMap(a); render(); }, onErr));
-    sub("order", k, () => api.listen("order", [["ym", "in", yms]], (a) => { order = toMap(a); render(); }, onErr));
+    sub("order", k, () => api.listen("order", [["ym", "in", yms]], (a) => { order = toMap(a); orderReady = true; autoNota(); render(); }, onErr));
     sub("ot", k, () => api.listen("ot", [["ym", "in", yms]], (a) => { ot = toMap(a); render(); }, onErr));
     sub("shop", k, () => api.listen("shop", [["ym", "in", yms]], (a) => { shop = toMap(a); render(); }, onErr));
     sub("piket", k, () => api.listen("piket", [["ym", "in", yms]], (a) => { piket = toMap(a); render(); }, onErr));
