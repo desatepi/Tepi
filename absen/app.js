@@ -440,12 +440,63 @@ async function scanQr(host) {
     tick();
   });
 }
+// QR bergaya: titik membulat, mata QR berbingkai, logo "T" di tengah (koreksi error tinggi supaya tetap terbaca)
+function qrMatrix(q, text) { const g = q(0, "H"); g.addData(text); g.make(); const n = g.getModuleCount(); return { n, dark: (r, c) => g.isDark(r, c) }; }
+function qrSvg(m, px) {
+  const n = m.n, q = 4, N = n + q * 2, s = px / N, eye = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+  const lc = Math.floor(n / 2) - 2, inLogo = (r, c) => r >= lc && r < lc + 5 && c >= lc && c < lc + 5;
+  let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m.dark(r, c) && !eye(r, c) && !inLogo(r, c)) { const x = (c + q) * s, y = (r + q) * s; d += `<rect x="${(x + s * 0.03).toFixed(2)}" y="${(y + s * 0.03).toFixed(2)}" width="${(s * 0.94).toFixed(2)}" height="${(s * 0.94).toFixed(2)}" rx="${(s * 0.24).toFixed(2)}"/>`; }
+  const eyeSvg = (r, c) => { const x = (c + q) * s, y = (r + q) * s; return `<rect x="${x + s * 0.5}" y="${y + s * 0.5}" width="${s * 6}" height="${s * 6}" rx="${s * 1.3}" fill="none" stroke="#0F2B2D" stroke-width="${s}"/><rect x="${x + s * 2}" y="${y + s * 2}" width="${s * 3}" height="${s * 3}" rx="${s * 0.7}" fill="#0F2B2D"/>`; };
+  const lx = (lc + q) * s, lw = 5 * s;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${px} ${px}" width="${px}" height="${px}"><rect width="${px}" height="${px}" fill="#fff"/><g fill="#0F2B2D">${d}</g>${eyeSvg(0, 0)}${eyeSvg(0, n - 7)}${eyeSvg(n - 7, 0)}<rect x="${lx + s * 0.35}" y="${lx + s * 0.35}" width="${lw - s * 0.7}" height="${lw - s * 0.7}" rx="${s * 1.2}" fill="#0F2B2D"/><text x="${lx + lw / 2}" y="${lx + lw / 2 + s * 1.15}" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-style="italic" font-weight="600" font-size="${s * 3.4}" fill="#F0A04B">T</text></svg>`;
+}
+// poster siap cetak (A4) — dipakai untuk cetak dan unduh gambar
+function qrPosterHtml(svg) {
+  return `<div class="qp"><div class="qp-top"><div class="qp-brand"><b>Tepi</b><span>PANGANDARAN</span></div><div class="qp-tag">ABSEN STAF</div></div>
+  <h1>Scan untuk <em>absen</em></h1><p class="qp-sub">Masuk & pulang shift, langsung dari aplikasi Tepi Absen</p>
+  <div class="qp-qr"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>${svg}</div>
+  <ol class="qp-steps"><li><b>1</b><span>Buka aplikasi<br>Tepi Absen</span></li><li><b>2</b><span>Tekan Absen<br>masuk / pulang</span></li><li><b>3</b><span>Arahkan kamera<br>ke QR ini</span></li></ol>
+  <div class="qp-foot"><span>Khusus barista Tepi · jangan difoto atau disebar</span><span>tepipangandaran.web.id/absen</span></div></div>`;
+}
+const QP_CSS = `.qp{width:100%;max-width:560px;margin:0 auto;background:#F6F1E8;border-radius:28px;padding:30px 30px 22px;box-sizing:border-box;font-family:Figtree,system-ui,sans-serif;color:#1B2524;text-align:center;border:10px solid #0F2B2D}
+.qp-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.qp-brand{display:flex;align-items:baseline;gap:10px}.qp-brand b{font-family:Fraunces,Georgia,serif;font-style:italic;font-weight:500;font-size:40px;color:#0F2B2D;line-height:1}.qp-brand span{font-size:11px;font-weight:800;letter-spacing:.22em;color:#B9502D}
+.qp-tag{font-size:11px;font-weight:800;letter-spacing:.14em;background:#0F2B2D;color:#F6F1E8;padding:7px 12px;border-radius:99px}
+.qp h1{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:44px;margin:0;line-height:1.05}.qp h1 em{font-style:italic;color:#B9502D}.qp-sub{margin:8px 0 22px;color:#5B6664;font-size:15px;font-weight:600}
+.qp-qr{position:relative;background:#fff;border-radius:24px;padding:16px;margin:0 auto;width:78%;box-shadow:0 18px 40px -18px rgba(15,43,45,.35)}.qp-qr svg{width:100%;height:auto;display:block}
+.qp-qr i{position:absolute;width:30px;height:30px;border:5px solid #F0A04B}.qp-qr .c1{top:-9px;left:-9px;border-right:0;border-bottom:0;border-radius:14px 0 0 0}.qp-qr .c2{top:-9px;right:-9px;border-left:0;border-bottom:0;border-radius:0 14px 0 0}.qp-qr .c3{bottom:-9px;left:-9px;border-right:0;border-top:0;border-radius:0 0 0 14px}.qp-qr .c4{bottom:-9px;right:-9px;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.qp-steps{list-style:none;padding:0;margin:26px 0 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.qp-steps li{display:grid;justify-items:center;gap:6px;font-size:13px;font-weight:700;color:#2C3634;line-height:1.3}.qp-steps b{width:30px;height:30px;border-radius:50%;background:#0F2B2D;color:#F0A04B;display:grid;place-items:center;font-size:15px}
+.qp-foot{display:flex;justify-content:space-between;gap:10px;border-top:1px dashed #CFC6B6;padding-top:12px;font-size:11px;font-weight:700;color:#7A8481}`;
+async function qrPosterPng(m) {
+  try { await document.fonts.ready; } catch {}
+  const W = 1240, H = 1754, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  const rr = (X, Y, w, h, r, f) => { x.beginPath(); x.roundRect(X, Y, w, h, r); x.fillStyle = f; x.fill(); };
+  rr(0, 0, W, H, 0, "#0F2B2D"); rr(40, 40, W - 80, H - 80, 48, "#F6F1E8");
+  x.fillStyle = "#0F2B2D"; x.font = "italic 500 92px Fraunces, Georgia, serif"; x.fillText("Tepi", 110, 200);
+  x.fillStyle = "#B9502D"; x.font = "800 24px Figtree, sans-serif"; x.fillText("P A N G A N D A R A N", 330, 192);
+  rr(W - 330, 140, 220, 64, 32, "#0F2B2D"); x.fillStyle = "#F6F1E8"; x.font = "800 24px Figtree, sans-serif"; x.textAlign = "center"; x.fillText("ABSEN STAF", W - 220, 182);
+  x.fillStyle = "#1B2524"; x.font = "500 104px Fraunces, Georgia, serif"; const t1 = "Scan untuk ", w1 = x.measureText(t1).width; x.font = "italic 500 104px Fraunces, Georgia, serif"; const w2 = x.measureText("absen").width;
+  x.textAlign = "left"; x.font = "500 104px Fraunces, Georgia, serif"; x.fillText(t1, (W - w1 - w2) / 2, 380); x.fillStyle = "#B9502D"; x.font = "italic 500 104px Fraunces, Georgia, serif"; x.fillText("absen", (W - w1 - w2) / 2 + w1, 380);
+  x.textAlign = "center"; x.fillStyle = "#5B6664"; x.font = "600 34px Figtree, sans-serif"; x.fillText("Masuk & pulang shift, langsung dari aplikasi Tepi Absen", W / 2, 450);
+  const qs = 760, qx = (W - qs) / 2, qy = 520;
+  x.save(); x.shadowColor = "rgba(15,43,45,.25)"; x.shadowBlur = 50; x.shadowOffsetY = 24; rr(qx - 34, qy - 34, qs + 68, qs + 68, 44, "#fff"); x.restore();
+  const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrSvg(m, qs).replace('font-family="Fraunces, Georgia, serif"', 'font-family="Georgia, serif"'));
+  await new Promise((r) => { img.onload = r; img.onerror = r; }); x.drawImage(img, qx, qy, qs, qs);
+  x.strokeStyle = "#F0A04B"; x.lineWidth = 12; x.lineCap = "round"; const L = 70, o = 56;
+  for (const [cx, cy, dx, dy] of [[qx - o, qy - o, 1, 1], [qx + qs + o, qy - o, -1, 1], [qx - o, qy + qs + o, 1, -1], [qx + qs + o, qy + qs + o, -1, -1]]) { x.beginPath(); x.moveTo(cx, cy + dy * L); x.lineTo(cx, cy); x.lineTo(cx + dx * L, cy); x.stroke(); }
+  const steps = [["1", "Buka aplikasi", "Tepi Absen"], ["2", "Tekan Absen", "masuk / pulang"], ["3", "Arahkan kamera", "ke QR ini"]];
+  steps.forEach(([n, a, b], i) => { const cx = W / 2 + (i - 1) * 340, cy = 1440; x.beginPath(); x.arc(cx, cy, 34, 0, Math.PI * 2); x.fillStyle = "#0F2B2D"; x.fill(); x.fillStyle = "#F0A04B"; x.font = "800 34px Figtree, sans-serif"; x.fillText(n, cx, cy + 12); x.fillStyle = "#2C3634"; x.font = "700 30px Figtree, sans-serif"; x.fillText(a, cx, cy + 82); x.fillText(b, cx, cy + 120); });
+  x.strokeStyle = "#CFC6B6"; x.lineWidth = 2; x.setLineDash([8, 8]); x.beginPath(); x.moveTo(110, 1630); x.lineTo(W - 110, 1630); x.stroke(); x.setLineDash([]);
+  x.fillStyle = "#7A8481"; x.font = "700 24px Figtree, sans-serif"; x.textAlign = "left"; x.fillText("Khusus barista Tepi · jangan difoto atau disebar", 110, 1676); x.textAlign = "right"; x.fillText("tepipangandaran.web.id/absen", W - 110, 1676);
+  return await new Promise((r) => c.toBlob(r, "image/png"));
+}
 async function openQrCard(rotate) {
   let code; try { code = await api.qrGet(rotate); } catch (e) { fail(e); return; }
   let q; try { q = await loadJs("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "qrcode"); } catch (e) { fail(e); return; }
-  const g = q(0, "M"); g.addData(QR_PRE + code); g.make(); const svg = g.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
-  open(`<h2>QR absen kedai</h2><p class="sub" style="margin-top:-6px">Cetak lalu tempel di bar. Barista wajib scan ini saat absen${cfg.qrOn ? "" : " (aktifkan dulu \"Wajib scan QR\")"}.</p><div class="qrbox" id="qrPrint"><b>Absen Tepi</b><div class="qrsvg">${svg}</div><small>Scan dari menu Absen di aplikasi</small></div><div class="acts"><button class="btn" id="qrRot">Ganti kode</button><button class="btn" id="qrPrintBtn">Cetak</button><button class="btn pri" data-close>Tutup</button></div>`, () => {
-    $("#qrPrintBtn").onclick = () => { const w = window.open("", "_blank"); if (!w) { toast("Izinkan pop-up untuk mencetak"); return; } w.document.write(`<!doctype html><title>QR Absen Tepi</title><style>body{font-family:system-ui;display:grid;place-items:center;min-height:95vh;margin:0;text-align:center}svg{width:70vmin;height:70vmin}h1{font-size:34px;margin:0 0 10px}p{color:#555}</style><h1>Absen Tepi</h1>${svg}<p>Scan dari menu Absen di aplikasi Tepi Absen</p><script>onload=()=>print()<\/script>`); w.document.close(); };
+  const m = qrMatrix(q, QR_PRE + code), svg = qrSvg(m, 600);
+  open(`<h2>QR absen kedai</h2><p class="sub" style="margin-top:-6px">Cetak lalu tempel di bar${cfg.qrOn ? "" : ' · aktifkan dulu "Wajib scan QR"'}.</p><style>${QP_CSS}</style><div class="qpwrap">${qrPosterHtml(svg)}</div><div class="acts"><button class="btn" id="qrRot">Ganti kode</button><button class="btn" id="qrPng">Unduh gambar</button><button class="btn pri" id="qrPrintBtn">Cetak</button></div>`, () => {
+    $("#qrPrintBtn").onclick = () => { const w = window.open("", "_blank"); if (!w) { toast("Izinkan pop-up untuk mencetak"); return; } w.document.write(`<!doctype html><meta charset="utf-8"><title>QR Absen Tepi</title><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500;1,9..144,600&family=Figtree:wght@600;700;800&display=swap" rel="stylesheet"><style>@page{size:A4;margin:12mm}body{margin:0;display:grid;place-items:center;min-height:100vh;-webkit-print-color-adjust:exact;print-color-adjust:exact}${QP_CSS}.qp{max-width:170mm}</style>${qrPosterHtml(svg)}<script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script>`); w.document.close(); };
+    $("#qrPng").onclick = async () => { try { const b = await qrPosterPng(m), f = new File([b], "qr-absen-tepi.png", { type: "image/png" }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: "QR Absen Tepi" }); } catch {} return; } const u = URL.createObjectURL(b), a = document.createElement("a"); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); } catch (e) { fail(e); } };
     $("#qrRot").onclick = () => open(`<h2>Ganti kode QR?</h2><p class="sub" style="margin-top:-6px">QR lama yang sudah dicetak tidak bisa dipakai lagi. Cetak dan tempel QR yang baru.</p><div class="acts"><button class="btn" id="qrNo">Batal</button><button class="btn danger" id="qrYes">Ganti kode</button></div>`, () => { $("#qrNo").onclick = () => openQrCard(false); $("#qrYes").onclick = () => openQrCard(true); });
   });
 }
