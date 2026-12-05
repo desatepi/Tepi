@@ -221,6 +221,29 @@ async function missCheck(c: any, day: string, nowMin: number, force = false) {
   }
   return { miss: res };
 }
+// jam shift selesai: barista yang sudah absen masuk tapi belum absen pulang → ingatkan absen pulang (sekali per hari)
+// deno-lint-ignore no-explicit-any
+async function outRemind(c: any, day: string, nowMin: number) {
+  if (c.outOn === false) return {};
+  const att = await q(`absen_att?date=eq.${day}&s=eq.H&out_ts=is.null&out_txt=is.null&select=user_id,ts,in_txt`); if (!att.length) return {};
+  const st = (await setting("absen")) || {}, done: string[] = st.outr?.date === day ? st.outr.ids || [] : [];
+  const todo = att.filter((a: { user_id: string; ts: string; in_txt: string }) => (a.ts || a.in_txt) && !done.includes(a.user_id)); if (!todo.length) return {};
+  const sc = await q(`absen_sched?date=eq.${day}&user_id=in.(${todo.map((a: { user_id: string }) => a.user_id).join(",")})&select=user_id,shift`);
+  const shOf: Record<string, string> = {}; for (const r of sc) shOf[r.user_id] = r.shift;
+  const due = todo.filter((a: { user_id: string }) => { const s = shOf[a.user_id] && shOf[a.user_id] !== "off" ? shiftOfRow(c, shOf[a.user_id], day) : null; if (!s?.end) return false; let e = mins(s.end); if (e <= mins(s.start)) e += 1440; return nowMin >= e; });
+  if (!due.length) return {};
+  const ids = due.map((a: { user_id: string }) => a.user_id);
+  await saveSetting("absen", { outr: { date: day, ids: [...done, ...ids] } });
+  const nm = await names(ids), ph = await phones(ids), res: Record<string, string> = {};
+  for (const id of ids) {
+    const s = shiftOfRow(c, shOf[id], day), n = (nm[id] || "").split(" ")[0] || "barista";
+    let k = 0; try { k = await push([id], { title: "🏁 Shift selesai, absen pulang dulu ya", body: `Shift ${s.name} sudah selesai jam ${s.end}. Ketuk untuk absen pulang.`, url: APP + "#babsen", tag: "pulang" }); } catch (_) { /* abaikan */ }
+    if (k) { res[n] = `notif ${k} perangkat`; continue; }
+    if (ph[id]) { try { await fonnte(ph[id], `🏁 Halo ${n}, shift ${s.name} sudah selesai jam ${s.end}.\nJangan lupa absen pulang di aplikasi ya:\n${c.siteUrl || APP}`); res[n] = "WA terkirim"; } catch (e) { res[n] = String((e as Error).message); } }
+    else res[n] = "belum ada notifikasi / WA";
+  }
+  return { pulang: res };
+}
 // deno-lint-ignore no-explicit-any
 async function weeklyReport(c: any, day: string, nowMin: number, force = false) {
   const thisMon = mondayOf(day);
@@ -545,7 +568,7 @@ Deno.serve(async (req) => {
       const st = (await setting("absen")) || {};
       if (!st.tick_key || body.key !== st.tick_key) return json({ ok: false }, 403);
       const c = await cfg(), now = wib(), day = iso(now), nowMin = now.getUTCHours() * 60 + now.getUTCMinutes(), out: Record<string, unknown> = {};
-      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["miss", () => missCheck(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)], ["ultah", () => birthdays(c, day, nowMin)], ["kas", () => kasRecap(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
+      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["miss", () => missCheck(c, day, nowMin)], ["pulang", () => outRemind(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)], ["ultah", () => birthdays(c, day, nowMin)], ["kas", () => kasRecap(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
       return json({ ok: true, ...out });
     }
     const user = await authUser(req);
