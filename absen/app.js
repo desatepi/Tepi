@@ -422,7 +422,7 @@ async function punch(kind) {
     await api.punch(kind, geo, pic, qr);
     stampNext = kind; close(); toast(kind === "in" ? "Absen masuk tercatat " + hm(Date.now()) : "Absen pulang tercatat. Terima kasih!"); render();
     if (kind === "in") setTimeout(openPiketPop, 700);
-    if (kind === "out" && cfg.kasOn !== false && !myKasToday().length) setTimeout(() => openKas(true), 700);
+    if (kind === "out" && FEAT_KAS && cfg.kasOn !== false && !myKasToday().length) setTimeout(() => openKas(true), 700);
   } catch (e) { st.save = "bad"; st.saveMsg = esc(e.message || e.code); draw(st); }
 }
 
@@ -1587,7 +1587,7 @@ function renderHTim() {
   for (const [id, k, dv] of [["cfgTmrAt", "tmrAt", "19:00"], ["cfgReportAt", "reportAt", "08:00"], ["cfgLateAfter", "lateAfter", 15]]) if (document.activeElement !== $("#" + id)) $("#" + id).value = cfg[k] ?? dv;
   $("#cfgTmrOn").checked = cfg.tmrOn !== false; $("#cfgLateOn").checked = cfg.lateOn !== false; $("#cfgReportOn").checked = cfg.reportOn !== false; $("#cfgSoBuy").checked = cfg.soToBuy !== false;
   $("#cfgKgName").textContent = cfg.kasGroup ? (cfg.kasGroupName || cfg.kasGroup) : "belum dipilih";
-  $("#cfgKasOn").checked = cfg.kasOn !== false; $("#cfgKasFonnte").checked = cfg.kasFonnte === true; $("#cfgKasPhoto").hidden = cfg.kasFonnte !== true; $("#cfgKasRecap").checked = cfg.kasRecapOn !== false; $("#cfgBdayOn").checked = cfg.bdayOn !== false;
+  $("#cfgKasOn").closest(".sgroup").hidden = !FEAT_KAS; $("#cfgKasOn").checked = cfg.kasOn !== false; $("#cfgKasFonnte").checked = cfg.kasFonnte === true; $("#cfgKasPhoto").hidden = cfg.kasFonnte !== true; $("#cfgKasRecap").checked = cfg.kasRecapOn !== false; $("#cfgBdayOn").checked = cfg.bdayOn !== false;
   $("#cfgVgName").textContent = cfg.vendorGroup ? (cfg.vendorGroupName || cfg.vendorGroup) : "belum dipilih";
   $("#cfgVendorAuto").checked = cfg.vendorAuto !== false; $("#cfgRemindOn").checked = cfg.remindOn !== false;
   $("#cfgLoc").textContent = cfg.loc ? `${(+cfg.loc.lat).toFixed(5)}, ${(+cfg.loc.lng).toFixed(5)} · radius ${cfg.rad || 100} m` : "Belum diatur. Tekan tombol saat berada di kedai.";
@@ -1731,6 +1731,8 @@ document.addEventListener("click", (e) => {
 });
 
 /* ================= setoran kas ================= */
+// Fitur setoran kas dimatikan sementara (uji coba). Ubah ke true untuk menyalakan lagi.
+const FEAT_KAS = false;
 const myKasToday = () => Object.values(kasM).filter((k) => k.uid === user?.uid && k.date === today());
 const digits = (s) => +String(s || "").replace(/\D/g, "") || 0;
 const rpIn = (n) => (n ? n.toLocaleString("id-ID") : "");
@@ -1807,6 +1809,7 @@ function openKas(auto) {
 }
 function renderBKas() {
   const el = $("#bKas"); if (!el) return;
+  if (!FEAT_KAS) { el.hidden = true; return; }
   const mine = myKasToday(), v = dayOf(user.uid, today()), need = cfg.kasOn !== false && v?.s === "H";
   el.hidden = !mine.length && !need; if (el.hidden) return;
   const tot = mine.reduce((a, k) => a + (+k.amount || 0), 0);
@@ -1814,7 +1817,7 @@ function renderBKas() {
 }
 document.addEventListener("click", (e) => { if (e.target.closest("#bKasNew")) openKas(false); const s = e.target.closest("[data-kshare]"); if (s) reshareKas(s.dataset.kshare); });
 function renderHKas() {
-  const el = $("#hKas"); if (!el) return; const t = today(), ym = ymOf(t);
+  const el = $("#hKas"); if (!el) return; el.hidden = !FEAT_KAS; const sg = $("#cfgKasOn")?.closest(".sgroup"); if (sg) sg.hidden = !FEAT_KAS; if (!FEAT_KAS) return; const t = today(), ym = ymOf(t);
   const all = Object.values(kasM), td = all.filter((k) => k.date === t).sort((a, b) => (a.t || 0) - (b.t || 0)), mo = all.filter((k) => k.ym === ym);
   const sum = (a) => a.reduce((s, k) => s + (+k.amount || 0), 0), wk = all.filter((k) => k.date >= monday(t) && k.date <= t);
   const bad = all.filter((k) => k.date >= addD(t, -2) && !kasOk(k.sent));

@@ -263,6 +263,7 @@ async function kasRecap(c: any, day: string, nowMin: number, force = "") {
   const send = async (from: string, to: string, title: string) => {
     const rows = await q(`absen_kas?date=gte.${from}&date=lte.${to}&select=date,user_id,shift,amount&order=date.asc,created_at.asc`);
     const nm = await names([...new Set(rows.map((r: { user_id: string }) => r.user_id))] as string[]);
+    if (!rows.length) return "kosong"; // tidak ada setoran → jangan kirim apa-apa
     const tot = rows.reduce((a: number, r: { amount: number }) => a + r.amount, 0);
     let body = "";
     if (from === to) body = rows.map((r: { user_id: string; shift: string; amount: number }) => `• ${r.shift ? r.shift + " · " : ""}${nm[r.user_id] || "?"}: ${rpx(r.amount)}`).join("\n");
