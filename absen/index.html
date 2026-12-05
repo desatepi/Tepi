@@ -993,6 +993,10 @@ body.r-hb .pnl h2 small{font-size:11.5px}
 .bx-per{margin:12px 0 0;text-align:center;font-size:11.5px;font-weight:600;color:#9AA3A3}
 .geoh{margin:0;padding-left:20px;display:grid;gap:8px;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
 .orline{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:12px;font-weight:700;margin:4px 0}.orline::before,.orline::after{content:"";flex:1;height:1px;background:var(--line)}
+/* watermark logo Tepi: lapisan tipis di atas isi halaman, di bawah header, menu bawah & lembar */
+body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-events:none;background:url(wm.png?v=1) center 52%/min(70vw,400px) auto no-repeat;opacity:.045}
+@media(min-width:1024px){body.r-hb:not(.islogin)::after{background-position:calc(50% + 124px) 50%;background-size:440px auto;opacity:.04}}
+@media print{body::after{display:none}}
 </style>
 </head>
 <body>
