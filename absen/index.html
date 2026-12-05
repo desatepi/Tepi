@@ -174,6 +174,8 @@ label{display:grid;gap:5px;font-size:.8rem;font-weight:700;color:var(--ink-2)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .pills button{display:inline-flex;align-items:center;min-height:38px;padding:.5rem .9rem;border-radius:99px;border:1px solid var(--line);background:#fff;font-size:.82rem;font-weight:700;color:var(--ink)}
+.pills.rsn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pills.rsn button{justify-content:center;min-height:42px;padding:.45rem .3rem;border-radius:14px;font-size:.84rem}
 .pills button[aria-pressed=true]{border-color:var(--sea);background:#EEF5F3;color:var(--sea-deep);box-shadow:inset 0 0 0 1px var(--sea)}
 #wPre button{background:#FFF1E6;border-color:rgba(185,80,45,.3);color:var(--terra)}
 #wPre button::before{content:"+ ";margin-right:2px}
@@ -1098,14 +1100,14 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
 </section>
 
 <section id="v-bwaste" hidden>
-  <div class="hello"><div><h1 class="big">Catatan <em>waste</em></h1><p class="sub">Kalibrasi, icing, salah buat: catat semuanya supaya bisa ditekan.</p></div></div>
+  <div class="hello"><div><h1 class="big">Catatan <em>waste</em></h1><p class="sub">Kalibrasi, tumpah, icing: catat semuanya supaya bisa ditekan.</p></div></div>
   <div class="cols">
     <div class="card form">
       <h2>Catat waste</h2>
       <div><span class="calc">Cepat</span><div class="pills" id="wPre"></div></div>
       <label>Item<input id="wItem" list="dlItems" placeholder="mis. Shot espresso, ice cream, susu" autocomplete="off"></label>
       <div class="two"><label>Jumlah<input id="wQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="wUnit"></select></label></div>
-      <div><span class="calc">Alasan</span><div class="pills" id="wReason" role="group" aria-label="Alasan"></div></div>
+      <div><span class="calc">Alasan</span><div class="pills rsn" id="wReason" role="group" aria-label="Alasan"></div></div>
       <label>Catatan<input id="wNote" placeholder="opsional, mis. grind terlalu halus"></label>
       <button class="btn pri" id="wAdd">Simpan waste</button>
     </div>

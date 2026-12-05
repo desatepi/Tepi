@@ -12,11 +12,13 @@ const SL = Object.fromEntries(ST);
 const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const BLN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const UNITS = ["shot", "cup", "porsi", "scoop", "pcs", "gr", "kg", "ml", "liter", "botol", "pack", "sachet"];
-const REASONS = ["Kalibrasi", "Icing / tester", "Salah buat", "Tumpah / jatuh", "Kadaluarsa", "Basi / rusak", "Sisa tak terjual", "Lainnya"];
+const REASONS = ["Kalibrasi", "Tumpah", "Icing", "Compliment", "Konten", "Basi"];
+// alasan lama -> alasan baru (tombol cepat yang sudah tersimpan)
+const reasonOf = (r) => REASONS.includes(r) ? r : ({ "Icing / tester": "Icing", "Tumpah / jatuh": "Tumpah", "Basi / rusak": "Basi", "Kadaluarsa": "Basi" })[r] || REASONS[0];
 const DEF_CFG = {
   off: [], jam: "08:00", tol: 5, geoOn: false, loc: null, rad: 100, picOn: false,
   shifts: [{ id: "pagi", name: "Pagi", start: "09:30", end: "17:30", days: { 6: { start: "08:30", end: "16:30" }, 0: { start: "08:30", end: "16:30" } }, color: "#F0A04B" }, { id: "sore", name: "Sore", start: "14:30", end: "22:00", days: { 6: { start: "15:30", end: "23:00" }, 0: { start: "14:30", end: "22:00" } }, color: "#1F5C5A" }],
-  presets: [{ name: "Shot espresso", unit: "shot", reason: "Kalibrasi" }, { name: "Ice cream", unit: "scoop", reason: "Icing / tester" }],
+  presets: [{ name: "Shot espresso", unit: "shot", reason: "Kalibrasi" }, { name: "Ice cream", unit: "scoop", reason: "Icing" }],
   price: {}, otRate: 10000, remindAt: "20:00", remindOn: true, vendorAuto: true, hbWa: "", vendorGroup: "", vendorGroupName: ""
 };
 const pad = (n) => String(n).padStart(2, "0");
@@ -567,7 +569,7 @@ $("#wUnit").innerHTML = $("#oUnit").innerHTML = UNITS.map((u) => `<option>${u}</
 $("#wReason").innerHTML = REASONS.map((r) => `<button data-r="${r}" aria-pressed="${r === wReason}">${r}</button>`).join("");
 const pickReason = (r) => { wReason = r; $("#wReason").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.r === r)); };
 $("#wReason").onclick = (e) => { const b = e.target.closest("button"); if (b) pickReason(b.dataset.r); };
-$("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; if (UNITS.includes(p.unit)) $("#wUnit").value = p.unit; pickReason(REASONS.includes(p.reason) ? p.reason : "Lainnya"); $("#wQty").focus(); $("#wQty").select(); };
+$("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; if (UNITS.includes(p.unit)) $("#wUnit").value = p.unit; pickReason(reasonOf(p.reason)); $("#wQty").focus(); $("#wQty").select(); };
 $("#wAdd").onclick = async () => {
   const name = $("#wItem").value.trim(); if (!name) { $("#wItem").focus(); toast("Isi nama item dulu"); return; }
   const t = today();
@@ -1738,7 +1740,7 @@ function renderHTim() {
   $("#cfgOff").innerHTML = HARI.map((h, i) => `<label><input type="checkbox" value="${i}" ${(cfg.off || []).includes(i) ? "checked" : ""}>${h}</label>`).join("");
   const tm2 = (s, k, f) => esc(k === "w" ? s[f] : s.days?.[k]?.[f] || s[f]);
   const SH = $("#cfgShifts"); if (!editing(SH)) SH.innerHTML = (cfg.shifts || []).map((s, i) => `<div class="shcard" data-i="${i}"><div class="shtop"><input type="color" data-f="color" value="${esc(s.color || "#1F5C5A")}" aria-label="Warna"><input data-f="name" value="${esc(s.name)}" aria-label="Nama shift"><button class="x" data-rm="${i}" aria-label="Hapus shift">×</button></div>${[["w", "Senin–Jumat"], ["6", "Sabtu"], ["0", "Minggu"]].map(([k, l]) => `<div class="shday"><span>${l}</span><input type="time" data-k="${k}" data-f="start" value="${tm2(s, k, "start")}" aria-label="${esc(s.name)} ${l} mulai"><span class="dash">–</span><input type="time" data-k="${k}" data-f="end" value="${tm2(s, k, "end")}" aria-label="${esc(s.name)} ${l} selesai"></div>`).join("")}</div>`).join("") || '<p class="calc" style="padding:12px 0">Belum ada shift.</p>';
-  const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === p.reason ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
+  const P = $("#cfgPre"); if (!editing(P)) P.innerHTML = (cfg.presets || []).map((p, i) => `<div class="prow" data-i="${i}"><input data-f="name" value="${esc(p.name)}" aria-label="Nama item"><select data-f="unit" aria-label="Satuan">${UNITS.map((u) => `<option ${u === p.unit ? "selected" : ""}>${u}</option>`).join("")}</select><select data-f="reason" aria-label="Alasan">${REASONS.map((r) => `<option ${r === reasonOf(p.reason) ? "selected" : ""}>${r}</option>`).join("")}</select><button class="x" data-rm="${i}" aria-label="Hapus tombol">×</button></div>`).join("");
 }
 document.querySelectorAll("#tSeg [data-t]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); document.activeElement?.blur?.(); tTab = b.dataset.t; doRender(); toTop(); }));
 $("#tList").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (b) openHr(b.dataset.edit); });
