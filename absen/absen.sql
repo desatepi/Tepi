@@ -266,3 +266,7 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- absen_gaji: absen_pay(ym, user_id, base, bonus, cut, note) admin semua, staf baca milik sendiri.
 -- absen_qr (aktif): absen_qr_get(p_rotate) + absen_punch(..., p_qr) cek kode QR di tepi_private.absen.qr bila cfg.qrOn.
 -- absen_qr_fix_random: kode QR dibuat dengan gen_random_uuid() (pgcrypto ada di schema extensions)
+
+-- ===== 2026-12-05: tukar shift, kalibrasi espresso, setoran kas, tanggal lahir =====
+-- (migrasi absen_tukar_kalibrasi_kas_ultah) tabel absen_swap + RPC absen_swap_answer/absen_swap_decide,
+-- absen_cal, absen_kas + bucket privat storage "absen-kas" (folder per user), kolom absen_hr.birth.

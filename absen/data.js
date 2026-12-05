@@ -28,7 +28,7 @@ function supabaseBackend(C) {
   const isNow = (v) => v && v.__now === true;
   const iso = () => new Date().toISOString();
   const ms = (t) => (t ? Date.parse(t) : null);
-  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg", ot: "absen_ot", shop: "absen_shop", wa: "absen_wa", piket: "absen_piket", so: "absen_so", invite: "absen_invite", pay: "absen_pay" };
+  const T = { att: "absen_att", req: "absen_req", wst: "absen_wst", order: "absen_order", hr: "absen_hr", pics: "absen_pics", sched: "absen_sched", cfg: "absen_cfg", ot: "absen_ot", shop: "absen_shop", wa: "absen_wa", piket: "absen_piket", so: "absen_so", invite: "absen_invite", pay: "absen_pay", swap: "absen_swap", cal: "absen_cal", kas: "absen_kas" };
   const STAFF = ["kasir", "dapur", "barista", "pending"];
   const err = (e) => { const x = new Error(e?.message || String(e)); x.code = e?.code; return x; };
   const chk = (r) => { if (r.error) throw err(r.error); return r.data; };
@@ -38,13 +38,16 @@ function supabaseBackend(C) {
     req: (r) => ({ id: r.id, uid: r.user_id, type: r.type, from: r.d_from, to: r.d_to, note: r.note, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     wst: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), y: r.date.slice(0, 4), name: r.name, qty: +r.qty, unit: r.unit, reason: r.reason, note: r.note, t: ms(r.created_at) }),
     order: (r) => ({ id: r.date, ym: r.date.slice(0, 7), items: r.items || [] }),
-    hr: (r) => ({ id: r.user_id, start: r.start, saldo: r.saldo, used0: r.used0 || 0, active: r.active }),
+    hr: (r) => ({ id: r.user_id, start: r.start, saldo: r.saldo, used0: r.used0 || 0, birth: r.birth || null, active: r.active }),
     ot: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), minutes: r.minutes, note: r.note, rate: r.rate, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     shop: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), items: r.items || [], note: r.note, sent: r.sent || {}, t: ms(r.created_at) }),
     wa: (r) => ({ id: r.user_id, wa: r.wa }),
     pay: (r) => ({ id: r.ym + "_" + r.user_id, ym: r.ym, uid: r.user_id, base: r.base, bonus: r.bonus, cut: r.cut, note: r.note || "" }),
     invite: (r) => ({ id: r.key, name: r.name, title: r.title, uid: r.claimed_by, t: ms(r.claimed_at) }),
     so: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), kind: r.kind, items: r.items || {}, note: r.note || "", t: ms(r.created_at) }),
+    swap: (r) => ({ id: r.id, date: r.date, ym: r.date.slice(0, 7), from: r.from_uid, to: r.to_uid, fromShift: r.from_shift, toShift: r.to_shift, note: r.note || "", status: r.status, t: ms(r.created_at), at: ms(r.decided_at) }),
+    cal: (r) => ({ id: r.id, date: r.date, ym: r.date.slice(0, 7), uid: r.user_id, beans: r.beans, dose: +r.dose, yld: +r.yld, secs: r.secs, grind: r.grind, note: r.note || "", t: ms(r.created_at) }),
+    kas: (r) => ({ id: r.id, date: r.date, ym: r.date.slice(0, 7), uid: r.user_id, shift: r.shift, amount: r.amount, sales: r.sales, note: r.note || "", photo: r.photo, sent: r.sent || {}, t: ms(r.created_at) }),
     piket: (r) => ({ id: r.date + "_" + r.task, date: r.date, ym: r.date.slice(0, 7), task: r.task, uid: r.user_id, t: ms(r.done_at) })
   };
   const MAP = {
@@ -54,13 +57,16 @@ function supabaseBackend(C) {
     ot: { uid: "user_id", date: "date", minutes: "minutes", note: "note", rate: "rate", status: "status", hnote: "hnote", at: "decided_at" },
     shop: { uid: "user_id", date: "date" },
     piket: { uid: "user_id", date: "date", task: "task" },
-    so: { uid: "user_id", date: "date", kind: "kind" }
+    so: { uid: "user_id", date: "date", kind: "kind" },
+    swap: { date: "date", status: "status" },
+    cal: { uid: "user_id", date: "date" },
+    kas: { uid: "user_id", date: "date" }
   };
   const toRow = (col, data) => { const m = MAP[col], o = {}; for (const k in data) if (m[k]) o[m[k]] = isNow(data[k]) ? iso() : data[k]; return o; };
   const splitAtt = (id) => { const i = id.lastIndexOf("_"); return [id.slice(0, i), id.slice(i + 1)]; };
 
   /* ---------- listener + realtime ---------- */
-  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set(), ot: new Set(), shop: new Set(), wa: new Set(), piket: new Set(), so: new Set(), invite: new Set(), pay: new Set() };
+  const L = { att: new Set(), req: new Set(), wst: new Set(), order: new Set(), hr: new Set(), sched: new Set(), cfg: new Set(), people: new Set(), ot: new Set(), shop: new Set(), wa: new Set(), piket: new Set(), so: new Set(), invite: new Set(), pay: new Set(), swap: new Set(), cal: new Set(), kas: new Set() };
   const timers = {};
   const refresh = (col) => { clearTimeout(timers[col]); timers[col] = setTimeout(() => L[col]?.forEach((l) => l.run()), 250); };
   let chan = null;
@@ -127,10 +133,13 @@ function supabaseBackend(C) {
     else if (col === "pay") { const i = id.indexOf("_"); chk(await sb.from(T.pay).upsert({ ym: id.slice(0, i), user_id: id.slice(i + 1), base: Math.round(+data.base || 0), bonus: Math.round(+data.bonus || 0), cut: Math.round(+data.cut || 0), note: data.note || "", updated_at: iso() })); }
     else if (col === "invite") chk(await sb.from(T.invite).upsert({ key: id, name: data.name, title: data.title || "Barista" }));
     else if (col === "so") chk(await sb.from(T.so).insert({ id, date: data.date, user_id: data.uid, kind: data.kind, items: data.items || {}, note: data.note || "" }));
+    else if (col === "swap") chk(await sb.from(T.swap).insert({ id, date: data.date, from_uid: data.from, to_uid: data.to, from_shift: data.fromShift || "", to_shift: data.toShift || "", note: data.note || "" }));
+    else if (col === "cal") chk(await sb.from(T.cal).insert({ id, date: data.date, user_id: data.uid, beans: data.beans || "", dose: data.dose, yld: data.yld, secs: data.secs, grind: data.grind || "", note: data.note || "" }));
+    else if (col === "kas") chk(await sb.from(T.kas).insert({ id, date: data.date, user_id: data.uid, shift: data.shift || "", amount: data.amount, sales: data.sales ?? null, note: data.note || "", photo: data.photo }));
     else if (col === "piket") chk(await sb.from(T.piket).insert({ date: data.date, task: data.task, user_id: data.uid }));
     else if (col === "wa") chk(await sb.from(T.wa).upsert({ user_id: id, wa: data.wa, updated_at: iso() }));
     else if (col === "order") chk(await sb.from(T.order).upsert({ date: id, items: data.items || [], updated_at: iso() }));
-    else if (col === "hr") chk(await sb.from(T.hr).upsert({ user_id: id, start: data.start || null, saldo: +data.saldo || 0, used0: Math.max(0, Math.round(+data.used0 || 0)), active: data.active !== false, updated_at: iso() }));
+    else if (col === "hr") chk(await sb.from(T.hr).upsert({ user_id: id, start: data.start || null, saldo: +data.saldo || 0, used0: Math.max(0, Math.round(+data.used0 || 0)), birth: data.birth || null, active: data.active !== false, updated_at: iso() }));
     else if (col === "cfg") chk(await sb.from(T.cfg).upsert({ id: 1, data, updated_at: iso() }));
     else if (col === "sched") {
       const ups = [], dels = [];
@@ -152,6 +161,8 @@ function supabaseBackend(C) {
     if (col === "att") { const [uid, date] = splitAtt(id); chk(await sb.from(T.att).delete().eq("user_id", uid).eq("date", date)); }
     else if (col === "wst") chk(await sb.from(T.wst).delete().eq("id", id));
     else if (col === "invite") chk(await sb.from(T.invite).delete().eq("key", id));
+    else if (col === "cal") chk(await sb.from(T.cal).delete().eq("id", id));
+    else if (col === "kas") chk(await sb.from(T.kas).delete().eq("id", id));
     else if (col === "piket") { const i = id.indexOf("_"); chk(await sb.from(T.piket).delete().eq("date", id.slice(0, i)).eq("task", id.slice(i + 1))); }
     else if (col === "wa") chk(await sb.from(T.wa).delete().eq("user_id", id));
     else if (col === "hr") chk(await sb.from(T.hr).delete().eq("user_id", id));
@@ -212,6 +223,10 @@ function supabaseBackend(C) {
       if (!j.ok) throw new Error(j.error || "Gagal"); return j;
     },
     async team() { return chk(await sb.rpc("absen_team")) || []; },
+    async swapAnswer(id, ok) { const r = chk(await sb.rpc("absen_swap_answer", { p_id: id, p_ok: !!ok })); refresh("swap"); return r; },
+    async swapDecide(id, ok) { const r = chk(await sb.rpc("absen_swap_decide", { p_id: id, p_ok: !!ok })); refresh("swap"); refresh("sched"); return r; },
+    async kasUpload(path, blob) { const r = await sb.storage.from("absen-kas").upload(path, blob, { contentType: blob.type || "image/jpeg", upsert: false }); if (r.error) throw err(r.error); },
+    async kasUrl(path) { const r = await sb.storage.from("absen-kas").createSignedUrl(path, 3600); if (r.error) throw err(r.error); return r.data.signedUrl; },
     async register(name) { const r = chk(await sb.rpc("absen_staff_request", { p_name: name })); refresh("people"); return r; },
     async setRole(uid, role) { chk(await sb.rpc("staff_set", { p_user: uid, p_role: role })); refresh("people"); }
   };
@@ -266,6 +281,14 @@ function demoBackend() {
       save(s); fire();
     },
     async team() { const s = load(); return Object.keys(s).filter((k) => k.startsWith("people/") && s[k].role !== "pending").map((k) => ({ id: k.slice(7), name: s[k].name, title: "" })); },
+    async swapAnswer(id, ok) { const s = load(), r = s["swap/" + id]; if (!r) return; r.status = r.from === curUser().uid ? "cancel" : ok ? "hb" : "no"; save(s); fire(); return r.status; },
+    async swapDecide(id, ok) {
+      const s = load(), r = s["swap/" + id]; if (!r) return; r.status = ok ? "ok" : "no";
+      if (ok) { const k = "sched/" + r.date.slice(0, 7), doc = s[k] || { d: {} }, day = doc.d[r.date] = doc.d[r.date] || {}, a = day[r.from], b = day[r.to]; if (b) day[r.from] = b; else delete day[r.from]; if (a) day[r.to] = a; else delete day[r.to]; s[k] = doc; }
+      save(s); fire(); return r.status;
+    },
+    async kasUpload(path, blob) { const d = await new Promise((res) => { const f = new FileReader(); f.onload = () => res(f.result); f.readAsDataURL(blob); }); const s = load(); s["kaspic/" + path.replace(/\//g, "~")] = { d }; save(s); },
+    async kasUrl(path) { return load()["kaspic/" + path.replace(/\//g, "~")]?.d || ""; },
     async register(name) { const u = curUser(); await api.set("people/" + u.uid, { name, email: u.email, role: "barista", t: Date.now() }); },
     async setRole(uid, role) { if (role === "remove") await api.del("people/" + uid); else await api.set("people/" + uid, { role }, true); },
     async fn(action, payload = {}) {
@@ -276,6 +299,7 @@ function demoBackend() {
         s["shop/" + id] = { uid: u.uid, date: d, ym: d.slice(0, 7), items: payload.items, note: payload.note || "", sent: { head: "ok", vendor: "ok" }, t: Date.now() };
         save(s); fire(); return { ok: true, date: d, sent: { head: "ok", vendor: "ok" } };
       }
+      if (action === "kas_send") { const s = load(), r = s["kas/" + payload.id]; if (r) { r.sent = { head: "ok", group: s["cfg/main"]?.kasGroup ? "ok" : "Grup pemasukan belum dipilih" }; save(s); fire(); } return { ok: true, sent: r?.sent || {} }; }
       if (action === "groups") return { ok: true, groups: [{ id: "120363000000000001@g.us", name: "Vendor Belanja Tepi (demo)" }] };
       return { ok: true, head: "ok (demo)", vendor: "ok (demo)", sent: {}, count: 0 };
     },

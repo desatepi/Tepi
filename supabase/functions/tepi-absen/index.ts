@@ -31,7 +31,7 @@ const qn = (n: number) => (Number(n) || 0).toLocaleString("id-ID", { maximumFrac
 const shiftAt = (s: any, d: string) => { const o = s?.days?.[new Date(d + "T00:00:00Z").getUTCDay()]; return o?.start ? { ...s, start: o.start, end: o.end || s.end } : s; };
 
 /* ---------- WhatsApp (Fonnte) ---------- */
-async function fonnte(target: string, message: string) {
+async function fonnte(target: string, message: string, fileUrl = "") {
   const w = (await setting("wa")) || {};
   if (!w.token) throw new Error("Token Fonnte belum diatur di Backoffice");
   const fd = new FormData();
@@ -39,6 +39,7 @@ async function fonnte(target: string, message: string) {
   if (isGroup) fd.append("target", target);
   else { fd.append("target", String(target).replace(/\D/g, "").replace(/^62/, "0")); fd.append("countryCode", "62"); }
   fd.append("message", message);
+  if (fileUrl) { fd.append("url", fileUrl); fd.append("filename", "amplop.jpg"); }
   const r = await fetch("https://api.fonnte.com/send", { method: "POST", headers: { Authorization: String(w.token).trim() }, body: fd });
   const j = await r.json().catch(() => ({}));
   if (!(j.status === true || j.Status === true)) throw new Error("Fonnte: " + (j.reason || j.detail || "HTTP " + r.status));
@@ -201,6 +202,100 @@ async function weeklyReport(c: any, day: string, nowMin: number, force = false) 
   return { ok: true, mon };
 }
 
+/* ---------- setoran kas ---------- */
+const rpx = (n: number) => "Rp " + Math.round(Number(n) || 0).toLocaleString("id-ID");
+async function signUrl(path: string, secs = 7 * 86400) {
+  const r = await fetch(`${URL_}/storage/v1/object/sign/absen-kas/${path.split("/").map(encodeURIComponent).join("/")}`, { method: "POST", headers: H, body: JSON.stringify({ expiresIn: secs }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.signedURL) throw new Error("Foto tidak ditemukan di penyimpanan");
+  return URL_ + "/storage/v1" + j.signedURL;
+}
+// kirim foto + keterangan; kalau paket Fonnte tidak mendukung lampiran, kirim teks berisi tautan foto
+async function sendPhoto(target: string, caption: string, url: string) {
+  try { await fonnte(target, caption, url); return "ok"; }
+  catch (_) { await fonnte(target, caption + `\n\n📷 Foto amplop: ${url}`); return "ok"; }
+}
+// deno-lint-ignore no-explicit-any
+async function kasSend(user: any, admin: boolean, body: any) {
+  const id = String(body.id || "").replace(/[^a-z0-9]/gi, "");
+  const rows = await q(`absen_kas?id=eq.${id}&select=*`), k = rows[0];
+  if (!k) throw new Error("Setoran tidak ditemukan");
+  if (!admin && k.user_id !== user.id) throw new Error("Bukan setoranmu");
+  const prev = k.sent || {};
+  if (!admin && prev.head === "ok" && prev.group === "ok") return { ok: true, sent: prev };
+  const c = await cfg(), nm = await names([k.user_id]), url = await signUrl(k.photo);
+  const t = new Date(new Date(k.created_at).getTime() + 7 * 3600e3), jam = pad(t.getUTCHours()) + "." + pad(t.getUTCMinutes());
+  const diff = k.sales != null ? k.amount - k.sales : null;
+  const cap = `💰 *Setoran kas Tepi Pangandaran*\n${tgl(k.date)} · ${jam} WIB${k.shift ? `\nShift: ${k.shift}` : ""}\nBarista: ${nm[k.user_id] || "-"}\n\n*Setoran: ${rpx(k.amount)}*${k.sales != null ? `\nPenjualan kasir: ${rpx(k.sales)}\nSelisih: ${diff === 0 ? "0 ✓" : (diff! > 0 ? "+" : "−") + rpx(Math.abs(diff!))}` : ""}${k.note ? `\nCatatan: ${k.note}` : ""}`;
+  const sent: Record<string, string> = { ...prev };
+  const redo = admin && body.resend;
+  if (redo || prev.head !== "ok") { if (c.hbWa) { try { sent.head = await sendPhoto(c.hbWa, cap, url); } catch (e) { sent.head = String((e as Error).message); } } else sent.head = "Nomor WA head bar belum diatur"; }
+  if (redo || prev.group !== "ok") { if (c.kasGroup) { try { sent.group = await sendPhoto(c.kasGroup, cap, url); } catch (e) { sent.group = String((e as Error).message); } } else sent.group = "Grup pemasukan belum dipilih"; }
+  await rest(`absen_kas?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent }) });
+  return { ok: true, sent };
+}
+// deno-lint-ignore no-explicit-any
+async function kasRecap(c: any, day: string, nowMin: number, force = "") {
+  if (!c.kasGroup) return { skipped: "grup pemasukan belum dipilih" };
+  if (!force && c.kasRecapOn === false) return { skipped: "off" };
+  const out: Record<string, string> = {};
+  const send = async (from: string, to: string, title: string) => {
+    const rows = await q(`absen_kas?date=gte.${from}&date=lte.${to}&select=date,user_id,shift,amount&order=date.asc,created_at.asc`);
+    const nm = await names([...new Set(rows.map((r: { user_id: string }) => r.user_id))] as string[]);
+    const tot = rows.reduce((a: number, r: { amount: number }) => a + r.amount, 0);
+    let body = "";
+    if (from === to) body = rows.map((r: { user_id: string; shift: string; amount: number }) => `• ${r.shift ? r.shift + " · " : ""}${nm[r.user_id] || "?"}: ${rpx(r.amount)}`).join("\n");
+    else { const by: Record<string, number> = {}; for (const r of rows) by[r.date] = (by[r.date] || 0) + r.amount; const ds = Object.keys(by); body = ds.map((d) => `• ${tgl(d).replace(/ \d{4}$/, "")}: ${rpx(by[d])}`).join("\n"); if (ds.length > 1) body += `\n\nRata-rata/hari: ${rpx(tot / ds.length)}`; }
+    await fonnte(c.kasGroup, `📊 *${title}*\n${from === to ? tgl(from) : `${tgl(from)} – ${tgl(to)}`}\n\n${body || "Belum ada setoran."}\n\n*Total: ${rpx(tot)}* (${rows.length} setoran)\n\n_Otomatis dari Tepi Absen_`);
+    return "ok";
+  };
+  if (force === "day" || (!force && await inWindow("last_kas_day", mins(c.kasDayAt || "23:00"), nowMin, day))) out.harian = await send(day, day, "Pemasukan harian Tepi");
+  const mon = mondayOf(day);
+  if (force === "week" || (!force && dowOf(day) === 1 && await inWindow("last_kas_week", mins(c.reportAt || "08:00"), nowMin, mon))) out.mingguan = await send(addDays(mon, -7), addDays(mon, -1), "Pemasukan mingguan Tepi");
+  const m1 = day.slice(0, 8) + "01";
+  if (force === "month" || (!force && day === m1 && await inWindow("last_kas_month", mins(c.reportAt || "08:00"), nowMin, m1))) { const pm = addDays(m1, -1); out.bulanan = await send(pm.slice(0, 8) + "01", pm, "Pemasukan bulanan Tepi"); }
+  return out;
+}
+
+/* ---------- tukar shift ---------- */
+// deno-lint-ignore no-explicit-any
+async function swapNotify(user: any, admin: boolean, body: any) {
+  const id = String(body.id || "").replace(/[^a-z0-9]/gi, "");
+  const w = (await q(`absen_swap?id=eq.${id}&select=*`))[0];
+  if (!w) throw new Error("Permintaan tidak ditemukan");
+  if (!admin && w.from_uid !== user.id && w.to_uid !== user.id) throw new Error("Bukan permintaanmu");
+  const c = await cfg(), nm = await names([w.from_uid, w.to_uid]), ph = await phones([w.from_uid, w.to_uid]);
+  const A = nm[w.from_uid] || "Rekan", B = nm[w.to_uid] || "Rekan", link = c.siteUrl || "https://tepipangandaran.web.id/absen/", d = tgl(w.date);
+  const msgs: [string, string][] = [];
+  if (w.status === "mate") msgs.push([ph[w.to_uid], `🔁 *Ajakan tukar shift*\n${A} mengajak tukar shift pada *${d}*.\nKamu: ${w.to_shift} → *${w.from_shift}*\n${A}: ${w.from_shift} → ${w.to_shift}${w.note ? `\nAlasan: ${w.note}` : ""}\n\nSetuju atau tolak di aplikasi:\n${link}`]);
+  else if (w.status === "hb") { msgs.push([c.hbWa, `🔁 *Tukar shift menunggu persetujuan*\n${d}\n${A} (${w.from_shift}) ⇄ ${B} (${w.to_shift})${w.note ? `\nAlasan: ${w.note}` : ""}\n${B} sudah setuju. Putuskan di dashboard:\n${link}`]); msgs.push([ph[w.from_uid], `🔁 ${B} setuju tukar shift ${d}. Menunggu persetujuan head bar.`]); }
+  else if (w.status === "ok") for (const [u, sh] of [[w.from_uid, w.to_shift], [w.to_uid, w.from_shift]]) msgs.push([ph[u], `✅ *Tukar shift disetujui*\n${d}: shift kamu sekarang *${sh}*. Jadwal & piket sudah diperbarui.`]);
+  else if (w.status === "no") { msgs.push([ph[w.from_uid], `❌ Tukar shift ${d} dengan ${B} tidak disetujui. Jadwal tetap.`]); if (w.decided_at && user.id !== w.to_uid) msgs.push([ph[w.to_uid], `❌ Tukar shift ${d} dengan ${A} tidak disetujui head bar. Jadwal tetap.`]); }
+  else if (w.status === "cancel") msgs.push([ph[w.to_uid], `↩️ ${A} membatalkan ajakan tukar shift ${d}.`]);
+  const res: string[] = [];
+  for (const [to, m] of msgs) { if (!to) { res.push("tanpa nomor"); continue; } try { await fonnte(to, m); res.push("ok"); } catch (e) { res.push(String((e as Error).message)); } }
+  return { ok: true, sent: res };
+}
+
+/* ---------- ulang tahun & ulang tahun kerja ---------- */
+// deno-lint-ignore no-explicit-any
+async function birthdays(c: any, day: string, nowMin: number, force = false) {
+  if (!force && (c.bdayOn === false || !(await inWindow("last_bday", mins(c.bdayAt || "07:00"), nowMin, day)))) return { skipped: true };
+  const hr = await q(`absen_hr?active=eq.true&select=user_id,birth,start`), ids = hr.map((r: { user_id: string }) => r.user_id);
+  const nm = await names(ids), ph = await phones(ids), md = day.slice(5), tmd = addDays(day, 1).slice(5), y = +day.slice(0, 4), res: Record<string, string> = {}, besok: string[] = [];
+  for (const r of hr) {
+    const n = (nm[r.user_id] || "").split(" ")[0] || "kamu";
+    const ev: string[] = [];
+    if (r.birth && r.birth.slice(5) === md) ev.push(`🎂 *Selamat ulang tahun, ${n}!* 🎉\nSemoga sehat selalu, makin bahagia, dan sukses terus. Terima kasih sudah jadi bagian dari Tepi ☕💛`);
+    if (r.start && r.start.slice(5) === md && y - +r.start.slice(0, 4) >= 1) ev.push(`🎉 *Selamat ${y - +r.start.slice(0, 4)} tahun di Tepi, ${n}!*\nTerima kasih atas kerja kerasnya selama ini. Semangat terus! ☕`);
+    if (r.birth && r.birth.slice(5) === tmd) besok.push(`🎂 ${nm[r.user_id]} ulang tahun ke-${y - +r.birth.slice(0, 4) + (tmd < md ? 1 : 0)}`);
+    if (r.start && r.start.slice(5) === tmd && y - +r.start.slice(0, 4) >= 1) besok.push(`🎉 ${nm[r.user_id]} genap ${y - +r.start.slice(0, 4)} tahun di Tepi`);
+    for (const m of ev) { if (!ph[r.user_id]) { res[n] = "belum ada nomor WA"; continue; } try { await fonnte(ph[r.user_id], m); res[n] = "terkirim"; } catch (e) { res[n] = String((e as Error).message); } }
+  }
+  if (besok.length && c.hbWa) { try { await fonnte(c.hbWa, `📅 *Besok hari spesial tim*\n${besok.join("\n")}\n\nSiapkan ucapan atau kejutan kecil ya 🎁`); res.headbar = "terkirim"; } catch (e) { res.headbar = String((e as Error).message); } }
+  return res;
+}
+
 /* ---------- kirim list belanja ---------- */
 // Hanya bahan baku ini yang dikirim ke grup vendor; barang lain hanya ke head bar.
 const VENDOR: { name: string; unit: string; alias?: string[] }[] = [
@@ -287,7 +382,7 @@ Deno.serve(async (req) => {
       const st = (await setting("absen")) || {};
       if (!st.tick_key || body.key !== st.tick_key) return json({ ok: false }, 403);
       const c = await cfg(), now = wib(), day = iso(now), nowMin = now.getUTCHours() * 60 + now.getUTCMinutes(), out: Record<string, unknown> = {};
-      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
+      for (const [k, f] of [["belanja", () => sendReminders(false)], ["besok", () => remindTomorrow(c, day, nowMin)], ["telat", () => lateAlerts(c, day, nowMin)], ["laporan", () => weeklyReport(c, day, nowMin)], ["ultah", () => birthdays(c, day, nowMin)], ["kas", () => kasRecap(c, day, nowMin)]] as [string, () => Promise<unknown>][]) { try { out[k] = await f(); } catch (e) { out[k] = String((e as Error).message); } }
       return json({ ok: true, ...out });
     }
     const user = await authUser(req);
@@ -299,12 +394,19 @@ Deno.serve(async (req) => {
       if (!staff) return json({ ok: false, error: "Akun ini belum terdaftar sebagai staf aktif" }, 403);
       return json(await shopSubmit(user, staff, body));
     }
+    if (body.action === "kas_send" || body.action === "swap_notify") {
+      if (!admin && !(await isStaff(user.id))) return json({ ok: false, error: "Akun ini belum terdaftar sebagai staf aktif" }, 403);
+      return json(body.action === "kas_send" ? await kasSend(user, admin, body) : await swapNotify(user, admin, body));
+    }
     if (!admin) return json({ ok: false, error: "Khusus head bar" }, 403);
+    if (body.action === "kas_recap_now") { const now = wib(); return json({ ok: true, ...(await kasRecap(await cfg(), iso(now), 0, String(body.kind || "day"))) }); }
+    if (body.action === "bday_now") { const now = wib(); return json({ ok: true, sent: await birthdays(await cfg(), iso(now), 0, true) }); }
     if (body.action === "groups") return json({ ok: true, groups: await fonnteGroups(!!body.refresh) });
     if (body.action === "test") {
       const c = await cfg(), out: Record<string, string> = {};
       if (c.hbWa) { try { await fonnte(c.hbWa, "🔔 Tes WhatsApp dari Tepi Absen ✓\nList belanja barista akan dikirim ke nomor ini."); out.head = "ok"; } catch (e) { out.head = String((e as Error).message); } } else out.head = "Nomor WA head bar belum diisi";
       if (c.vendorGroup) { try { await fonnte(c.vendorGroup, "🔔 Tes dari Tepi Pangandaran ✓\nList belanja harian akan dikirim ke grup ini."); out.vendor = "ok"; } catch (e) { out.vendor = String((e as Error).message); } } else out.vendor = "Grup vendor belum dipilih";
+      if (c.kasGroup && body.kas) { try { await fonnte(c.kasGroup, "🔔 Tes dari Tepi Absen ✓\nFoto amplop setoran kas & rekap pemasukan akan dikirim ke grup ini."); out.kas = "ok"; } catch (e) { out.kas = String((e as Error).message); } }
       return json({ ok: true, ...out });
     }
     if (body.action === "remind_now") return json({ ok: true, ...(await sendReminders(true)) });
