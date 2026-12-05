@@ -1782,7 +1782,7 @@ const isAndroid = /android/i.test(navigator.userAgent);
 const IOS_SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
 function openInstall(auto) {
   if (isStandalone()) return;
-  const head = `<div style="display:grid;justify-items:center;gap:6px;text-align:center"><img src="../icon-192.png" alt="" width="72" height="72" style="border-radius:18px;box-shadow:0 8px 20px rgba(15,43,45,.25)"><h2 style="margin:6px 0 0">Pasang Tepi Absen</h2><p class="sub" style="margin:0">Jadi aplikasi di layar utama HP: buka sekali ketuk, layar penuh, tetap masuk.</p></div>`;
+  const head = `<div style="display:grid;justify-items:center;gap:6px;text-align:center"><img src="absen-192.png" alt="" width="72" height="72" style="border-radius:18px;box-shadow:0 8px 20px rgba(15,43,45,.25)"><h2 style="margin:6px 0 0">Pasang Tepi Absen</h2><p class="sub" style="margin:0">Jadi aplikasi di layar utama HP: buka sekali ketuk, layar penuh, tetap masuk.</p></div>`;
   const later = auto ? '<button class="btn" id="instLater">Nanti</button>' : '<button class="btn" data-close>Tutup</button>';
   let body;
   if (installEvt) body = `<div class="acts">${later}<button class="btn pri" id="instGo" style="flex:1">Pasang sekarang</button></div>`;
