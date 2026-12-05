@@ -1767,12 +1767,12 @@ function renderNota() {
   <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>Selasa – Senin</span></div>
   ${n.items.length ? `<table class="nt-tab"><thead><tr><th>Barang</th><th class="n">Qty</th><th class="n">Harga</th><th class="n">Jumlah</th></tr></thead><tbody>${n.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${qn(i.qty)} <small>${esc(i.unit)}</small></td><td class="n${i.price ? "" : " miss"}">${i.price ? rpN(i.price) : "belum"}</td><td class="n"><b>${i.price ? rpN(i.sum) : "—"}</b></td></tr>`).join("")}</tbody></table>
   <div class="nt-tot"><span>Total belanja vendor</span><b>${rp(n.total)}</b></div>${n.noPrice ? `<p class="calc" style="color:var(--A);margin:0">${n.noPrice} barang belum ada harga satuan.</p>` : ""}` : '<p class="calc" style="margin:0">Belum ada bahan baku vendor di list belanja minggu ini.</p>'}
-  <div class="nt-act"><button class="btn" id="ntPrice">Harga satuan</button><button class="btn pri" id="ntPdf" ${n.items.length ? "" : "disabled"}>Unduh nota PDF</button></div>
+  <div class="nt-act"><button class="btn" id="ntPrice">Harga satuan</button><button class="btn pri" id="ntPdf" ${n.items.length ? "" : "disabled"}>Unduh gambar nota</button></div>
   ${n.snap ? `<button class="linkbtn" id="ntRedo" style="justify-self:start">Hitung ulang dari data terbaru</button>` : ""}`;
   $("#ntPrev").onclick = () => { nWeek = addD(w, -7); syncSubs(); render(); };
   $("#ntNext").onclick = () => { if (live) return; nWeek = addD(w, 7); syncSubs(); render(); };
   $("#ntPrice").onclick = openVPrice;
-  $("#ntPdf").onclick = (e) => notaPdf(w, e.target);
+  $("#ntPdf").onclick = (e) => notaImg(w, e.target);
   if ($("#ntRedo")) $("#ntRedo").onclick = () => { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } }; saveCfg(); toast("Nota memakai data & harga terbaru"); };
 }
 function openVPrice() {
@@ -1782,43 +1782,46 @@ function openVPrice() {
     $("#vpOk").onclick = () => { const m = { ...(cfg.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); cfg.vprice = m; saveCfg(); close(); toast("Harga satuan tersimpan"); };
   });
 }
-let jsPdfP = null;
-const loadJsPdf = () => (jsPdfP = jsPdfP || new Promise((ok, no) => { if (window.jspdf) return ok(window.jspdf); const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; sc.onload = () => ok(window.jspdf); sc.onerror = () => { jsPdfP = null; no(new Error("Gagal memuat pembuat PDF. Cek koneksi internet.")); }; document.head.append(sc); }));
-async function notaPdf(w, btn) {
+// nota sebagai gambar PNG (siap dikirim ke WhatsApp vendor)
+async function notaImg(w, btn) {
   const n = notaOf(w); if (!n.items.length) return; if (btn) btn.disabled = true;
   try {
-    const { jsPDF } = await loadJsPdf(), doc = new jsPDF({ unit: "mm", format: "a4" }), W = 210, L = 18, Rr = W - 18;
+    try { await document.fonts.ready; } catch {}
+    const S = 2, W = 1080, P = 64, RH = 74, head = 250, top = head + 150, H = top + 70 + n.items.length * RH + 210;
+    const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S; const c = cv.getContext("2d"); c.scale(S, S);
+    const F = (wt, sz, fam = "Figtree") => (c.font = `${wt} ${sz}px ${fam}, system-ui, sans-serif`);
+    const T = (t, x, y, al = "left", col = "#1C2626") => { c.fillStyle = col; c.textAlign = al; c.fillText(t, x, y); };
     const money = (x) => "Rp " + Math.round(x).toLocaleString("id-ID");
-    doc.setFillColor(36, 69, 71); doc.rect(0, 0, W, 38, "F");
-    doc.setTextColor(255); doc.setFont("times", "bolditalic"); doc.setFontSize(26); doc.text("Tepi", L, 20);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.text("P A N G A N D A R A N", L, 27);
-    doc.setFontSize(15); doc.text("NOTA BELANJA VENDOR", Rr, 18, { align: "right" });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.text(notaNo(w), Rr, 25, { align: "right" }); doc.text(`Periode ${nice(n.from)} – ${nice(n.to)}`, Rr, 31, { align: "right" });
-    doc.setTextColor(28, 38, 38); let y = 50;
-    const info = [["Dari", "Tepi Pangandaran"], ["Kepada", cfg.vendorGroupName || "Vendor bahan baku"], ["Tanggal nota", longD(addD(w, 7))]];
-    doc.setFontSize(9); info.forEach(([k, v], i) => { const x = L + i * 60; doc.setTextColor(126, 137, 137); doc.text(k.toUpperCase(), x, y); doc.setTextColor(28, 38, 38); doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text(String(v).slice(0, 30), x, y + 6); doc.setFont("helvetica", "normal"); doc.setFontSize(9); });
-    y += 18;
-    const cols = [[L, "No", "left"], [L + 10, "Barang", "left"], [110, "Qty", "right"], [112, "Satuan", "left"], [160, "Harga satuan", "right"], [Rr, "Jumlah", "right"]];
-    doc.setFillColor(238, 245, 245); doc.rect(L, y - 5.5, Rr - L, 9, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(70, 81, 81);
-    cols.forEach(([x, t, a]) => doc.text(t, a === "right" ? x - 2 : x + 2, y, { align: a })); y += 9;
-    doc.setFont("helvetica", "normal"); doc.setTextColor(28, 38, 38); doc.setFontSize(10);
+    const rr = (x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+    c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+    const g = c.createLinearGradient(0, 0, W, head); g.addColorStop(0, "#3F6E72"); g.addColorStop(1, "#16302F"); c.fillStyle = g; c.fillRect(0, 0, W, head);
+    F("italic 500", 64, "Fraunces"); T("Tepi", P, 112, "left", "#DCEBEC");
+    F(800, 17); c.letterSpacing = "6px"; T("PANGANDARAN", P + 2, 148, "left", "#B4D4D6"); c.letterSpacing = "0px";
+    F(800, 34); T("NOTA BELANJA VENDOR", W - P, 100, "right", "#fff");
+    F(600, 22); T(notaNo(w), W - P, 140, "right", "#DCEBEC"); T(`${nice(n.from)} – ${nice(n.to)}`, W - P, 174, "right", "#DCEBEC");
+    const info = [["DARI", "Tepi Pangandaran"], ["KEPADA", cfg.vendorGroupName || "Vendor bahan baku"], ["TANGGAL", longD(addD(w, 7))]];
+    info.forEach(([k, v], i) => { const x = P + i * 330; F(800, 15); c.letterSpacing = "2px"; T(k, x, head + 52, "left", "#7E8989"); c.letterSpacing = "0px"; F(700, 23); let t = v; while (c.measureText(t).width > 310 && t.length > 4) t = t.slice(0, -2); T(t === v ? v : t + "…", x, head + 88); });
+    const X = { no: P + 14, nm: P + 64, qty: 590, un: 608, pr: 812, sum: W - P - 14 };
+    let y = top; rr(P, y, W - 2 * P, 56, 14, "#EEF5F5"); F(800, 16); c.letterSpacing = "1.5px";
+    [["NO", X.no, "left"], ["BARANG", X.nm, "left"], ["QTY", X.qty, "right"], ["SATUAN", X.un, "left"], ["HARGA", X.pr, "right"], ["JUMLAH", X.sum, "right"]].forEach(([t, x, al]) => T(t, x, y + 35, al, "#465151"));
+    c.letterSpacing = "0px"; y += 56;
     n.items.forEach((it, i) => {
-      if (y > 250) { doc.addPage(); y = 24; }
-      const row = [String(i + 1), it.name, qn(it.qty), it.unit, it.price ? money(it.price) : "-", it.price ? money(it.sum) : "-"];
-      row.forEach((t, k) => { const [x, , a] = cols[k]; doc.text(t, a === "right" ? x - 2 : x + 2, y, { align: a }); });
-      doc.setDrawColor(221, 232, 232); doc.line(L, y + 3.5, Rr, y + 3.5); y += 9;
+      const cy = y + RH / 2 + 9;
+      F(600, 22); T(String(i + 1), X.no, cy, "left", "#7E8989");
+      F(700, 24); T(it.name, X.nm, cy); F(600, 24); T(qn(it.qty), X.qty, cy, "right"); F(500, 21); T(it.unit, X.un, cy, "left", "#7E8989");
+      F(600, 22); T(it.price ? money(it.price) : "belum ada", X.pr, cy, "right", it.price ? "#465151" : "#B9472F");
+      F(800, 24); T(it.price ? money(it.sum) : "—", X.sum, cy, "right");
+      y += RH; c.fillStyle = "#E3ECEC"; c.fillRect(P, y - 1, W - 2 * P, 1.5);
     });
-    y += 3; doc.setFillColor(36, 69, 71); doc.roundedRect(110, y - 6, Rr - 110, 13, 2, 2, "F"); doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("TOTAL", 115, y + 2); doc.setFontSize(13); doc.text(money(n.total), Rr - 4, y + 2.3, { align: "right" });
-    y += 16; doc.setTextColor(126, 137, 137); doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
-    doc.text(`Jumlah dari list belanja bahan baku vendor ${nice(n.from)} – ${nice(n.to)}.${n.noPrice ? ` ${n.noPrice} barang belum ada harga satuan.` : ""}`, L, y);
-    y = Math.max(y + 18, 232); doc.setTextColor(28, 38, 38); doc.setFontSize(9.5);
-    [["Dibuat oleh", "Head bar Tepi"], ["Diterima oleh", "Vendor"]].forEach(([k, v], i) => { const x = i ? 130 : L; doc.text(k, x, y); doc.setDrawColor(150); doc.line(x, y + 22, x + 60, y + 22); doc.setTextColor(126, 137, 137); doc.text(v, x, y + 27); doc.setTextColor(28, 38, 38); });
-    doc.setFontSize(7.5); doc.setTextColor(150); doc.text("Dibuat otomatis oleh Tepi Absen · tepipangandaran.web.id/absen", W / 2, 289, { align: "center" });
-    const name = `Nota vendor ${notaNo(w)}.pdf`, blob = doc.output("blob"), f = new File([blob], name, { type: "application/pdf" });
+    y += 30; rr(P, y, W - 2 * P, 96, 20, "#244547");
+    F(700, 22); T(`Total belanja vendor · ${n.items.length} barang`, P + 30, y + 58, "left", "#DCEBEC");
+    F(800, 40); T(money(n.total), W - P - 30, y + 62, "right", "#fff");
+    y += 96 + 48; F(500, 17); T(`Dibuat otomatis oleh Tepi Absen${n.noPrice ? ` · ${n.noPrice} barang belum ada harga satuan` : ""}`, W / 2, y, "center", "#9AA3A3");
+    const blob = await new Promise((ok) => cv.toBlob(ok, "image/png")), name = `Nota vendor ${notaNo(w)}.png`, f = new File([blob], name, { type: "image/png" });
     if (w <= doneWeek() && !cfg.vnota?.[w]?.dl) { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: cfg.vnota?.[w]?.made || Date.now(), dl: Date.now(), items: n.items.map(({ name, unit, qty, price, sum }) => ({ name, unit, qty, price, sum })), total: n.total } }; saveCfg(); }
     if (touch && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e?.name !== "AbortError") throw e; } }
     else { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
-    toast("Nota " + notaNo(w) + " siap");
+    toast("Gambar nota " + notaNo(w) + " siap");
   } catch (e) { fail(e); }
   if (btn) btn.disabled = false;
 }
