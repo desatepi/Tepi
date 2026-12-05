@@ -515,8 +515,8 @@ function reqLine(r, mine) {
 }
 function renderBCuti() {
   const cu = cuti(user.uid);
-  $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span>hari jatah cuti tersedia</span>`;
-  $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sebelum aplikasi)` : ""}. Tambah 1 hari pada ${nice(cu.next)}.`;
+  $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span><strong>hari cuti tersisa</strong><small>Kuota ${cu.earned + (cu.saldo || 0)} · terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sblm aplikasi)` : ""}</small><small>+1 hari pada ${nice(cu.next)}</small></span>`;
+  $("#cCalc").hidden = true; $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sebelum aplikasi)` : ""}. Tambah 1 hari pada ${nice(cu.next)}.`;
   if (!$("#cA").value) $("#cA").value = $("#cB").value = addD(today(), 1);
   cInfo();
   const rs = reqsOf(user.uid); $("#cList").innerHTML = rs.length ? rs.map((r) => reqLine(r, true)).join("") : '<li class="empty">Belum ada pengajuan.</li>';

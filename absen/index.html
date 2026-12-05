@@ -789,6 +789,31 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 body.r-bar .menu a[aria-current=page]{color:#244547}
 body.r-bar .menu a[aria-current=page]::before{background:#94BCBE}
 @media(min-width:1024px){body.r-bar .menu a[aria-current=page] svg{color:#94BCBE}}
+
+/* ===== semua halaman barista ikut warna logo Tepi ===== */
+body.r-bar{--paper:#EEF5F5;--paper-2:#DCEAEA;--card:#FFFFFF;--bg:#F3F7F7;--sea:#3F6E72;--sea-deep:#244547;--terra:#244547;--terra-2:#3F6E72;--sun:#94BCBE}
+body.r-bar .top{background:#F8FBFB}
+body.r-bar .btn.pri{background:linear-gradient(180deg,#3F6E72,#244547);box-shadow:0 10px 20px -10px rgba(36,69,71,.6)}
+body.r-bar .card{border-radius:22px;border-color:#E3ECEC}
+body.r-bar .hello{padding:18px 0 12px}
+body.r-bar h1.big{font-size:clamp(28px,8vw,40px)}
+body.r-bar h1.big em{color:#6E9EA2}
+body.r-bar #wPre button{background:#EAF3F3;border-color:#C9DEDF;color:#244547}
+body.r-bar .pills button[aria-pressed=true]{background:#244547;border-color:#244547;color:#fff}
+/* isian tanggal dua kolom tidak meluber di iPhone */
+.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.two label{min-width:0}
+input[type=date],input[type=time]{min-width:0;width:100%;max-width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+/* halaman cuti ringkas */
+body.r-bar .jatah{padding:16px 18px;gap:14px;border-radius:20px;background:linear-gradient(150deg,#3F6E72,#1E3B3D)}
+body.r-bar .jatah b{font-size:48px;color:#B4D4D6}
+body.r-bar .jatah span{font-size:14px;max-width:none;display:grid;gap:2px}body.r-bar .jatah span strong{font-size:16px;color:#fff}body.r-bar .jatah span small{font-size:12px;font-weight:600;color:#CFE3E4}
+body.r-bar #cCalc{font-size:12.5px;margin:-4px 4px 0;line-height:1.45}
+body.r-bar #v-bcuti .form{gap:12px}
+body.r-bar #v-bcuti .form h2{font-size:1rem;margin:0}
+body.r-bar #cType{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+body.r-bar #cType button{justify-content:center;min-height:42px}
 </style>
 </head>
 <body>
@@ -905,13 +930,13 @@ body.r-bar .menu a[aria-current=page]::before{background:#94BCBE}
 </section>
 
 <section id="v-bcuti" hidden>
-  <div class="hello"><div><h1 class="big">Cuti &amp; <em>izin</em></h1><p class="sub">Ajukan dari sini, head bar yang menyetujui.</p></div></div>
+  <div class="hello"><div><h1 class="big">Cuti &amp; <em>izin</em></h1><p class="sub">Disetujui oleh head bar</p></div></div>
   <div class="cols">
     <div style="display:grid;gap:12px">
       <div class="jatah" id="cJatah"></div>
       <p class="calc" id="cCalc"></p>
       <div class="card form">
-        <h2>Ajukan cuti / izin / sakit</h2>
+        <h2>Ajukan baru</h2>
         <div class="pills" id="cType" role="group" aria-label="Jenis"></div>
         <div class="two"><label>Dari<input type="date" id="cA"></label><label>Sampai<input type="date" id="cB"></label></div>
         <label>Alasan<input id="cN" placeholder="mis. acara keluarga di Ciamis"></label>
