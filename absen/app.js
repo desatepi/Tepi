@@ -108,7 +108,17 @@ const MENUS = { bar: [["babsen", "Absen", "absen"], ["bso", "Stok", "stok"], ["b
 let menuHtml = "";
 // Menu Stok hanya untuk barista yang kebagian piket Stock Opname hari ini
 const canSo = () => role === "bar" && !!user && pkWho("so", today()) === user.uid;
-const allowed = (v) => v !== "bso" || canSo();
+// Menu Belanja hanya muncul mulai jam pengingat (default 20.00) untuk barista yang bertugas di jam itu
+function canShop() {
+  if (role !== "bar" || !user) return false;
+  const t = today(), at = mins(cfg.remindAt || "20:00"), now = new Date().getHours() * 60 + new Date().getMinutes();
+  if (now < at) return false;
+  const sh = shiftOf(user.uid, t);
+  if (sh && sh !== "off" && sh.start && sh.end) { const a = mins(sh.start); let b = mins(sh.end); if (b <= a) b += 1440; return at >= a && at < b; }
+  const v = dayOf(user.uid, t); return !sh && v?.s === "H" && !!tIn(v);
+}
+const allowed = (v) => (v !== "bso" || canSo()) && (v !== "bbelanja" || canShop());
+{ let last = null; setInterval(() => { if (role !== "bar") return; const k = canShop() + "|" + canSo(); if (last !== null && k !== last) render(); last = k; }, 30000); }
 function renderMenu() {
   const m = (MENUS[role] || []).filter(([v]) => allowed(v)), pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
   const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""} aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg><span class="lb">${l}</span>${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
@@ -120,7 +130,8 @@ const toTop = () => { document.body.scrollTop = 0; scrollTo(0, 0); };
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
 function doRender() {
   const vs = (VIEWS[role] || []).filter(allowed);
-  if (vs.length && !vs.includes(view)) view = vs[0];
+  if (vs.includes(location.hash.slice(1))) view = location.hash.slice(1);
+  else if (vs.length && !vs.includes(view)) view = vs[0];
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
   renderMenu();
   if (role === "bar") maybeInstall();
