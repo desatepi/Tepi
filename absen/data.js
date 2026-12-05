@@ -216,8 +216,11 @@ function supabaseBackend(C) {
     async qrGet(rotate) { return chk(await sb.rpc("absen_qr_get", { p_rotate: !!rotate })); },
     async decide(id, status, hnote) { chk(await sb.rpc("absen_decide", { p_id: id, p_status: status, p_hnote: hnote || "" })); refresh("req"); refresh("att"); },
     async fn(action, payload = {}) {
-      const s = (await sb.auth.getSession()).data.session;
-      let r; try { r = await fetch(url + "/functions/v1/tepi-absen", { method: "POST", headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + (s?.access_token || C.SUPABASE_ANON_KEY) }, body: JSON.stringify({ action, ...payload }) }); }
+      // token sesi bisa kedaluwarsa saat aplikasi lama di latar belakang → perbarui dulu, dan ulangi sekali kalau ditolak
+      let s = (await sb.auth.getSession()).data.session;
+      if (s && s.expires_at && s.expires_at * 1000 < Date.now() + 60000) s = (await sb.auth.refreshSession()).data.session || s;
+      const call = (tok) => fetch(url + "/functions/v1/tepi-absen", { method: "POST", headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + (tok || C.SUPABASE_ANON_KEY) }, body: JSON.stringify({ action, ...payload }) });
+      let r; try { r = await call(s?.access_token); if (r.status === 401) { const n = (await sb.auth.refreshSession()).data.session; if (n?.access_token) r = await call(n.access_token); } }
       catch { throw new Error("Server tidak bisa dihubungi. Cek koneksi internet."); }
       const j = await r.json().catch(() => ({ ok: false, error: "Respon server tidak valid (" + r.status + ")" }));
       if (!j.ok) throw new Error(j.error || "Gagal"); return j;
