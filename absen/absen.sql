@@ -270,3 +270,4 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- ===== 2026-12-05: tukar shift, kalibrasi espresso, setoran kas, tanggal lahir =====
 -- (migrasi absen_tukar_kalibrasi_kas_ultah) tabel absen_swap + RPC absen_swap_answer/absen_swap_decide,
 -- absen_cal, absen_kas + bucket privat storage "absen-kas" (folder per user), kolom absen_hr.birth.
+-- absen_pay_extra: kolom extra jsonb (uang makan, back up, kasbon, gaji harian, salinan slip terbit "snap").

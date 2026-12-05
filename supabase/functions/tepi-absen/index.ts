@@ -364,6 +364,21 @@ async function sheetData(c: any, startYm: string) {
     })),
   };
 }
+// kunci file Google Sheets "Recap Absen" buatan Tepi (yang disimpan hanya hash-nya)
+const SHEET_FILE_KEY_HASH = "0c466d0e6102b94edf66dd174cf13864af1bf830eaa098350b04c4bb414515a6";
+async function sha256hex(t: string) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+async function sheetKeyOk(k: string) { if (!k) return false; if ((await sha256hex(k)) === SHEET_FILE_KEY_HASH) return true; const s = await sheetKey(false); return !!s && k === s; }
+// CSV untuk IMPORTDATA: baris 1 = nama (tiap orang 4 kolom: teks, telat15, telat30, lembur), baris berikut per tanggal
+// deno-lint-ignore no-explicit-any
+function sheetCsv(d: any) {
+  const cell = (v: unknown) => { const s = v === 0 || v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  // deno-lint-ignore no-explicit-any
+  const rows = [d.people.flatMap((p: any) => [p.name, "", "", ""])];
+  const nd = d.people[0]?.days.length || 0;
+  // deno-lint-ignore no-explicit-any
+  for (let i = 0; i < nd; i++) rows.push(d.people.flatMap((p: any) => { const x = p.days[i]; return [x.text, x.t15, x.t30, x.ot]; }));
+  return rows.map((r: unknown[]) => r.map(cell).join(",")).join("\n");
+}
 async function sheetKey(make: boolean) {
   const st = (await setting("absen")) || {};
   if (st.sheet_key || !make) return st.sheet_key || "";
@@ -450,12 +465,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method === "GET") {
     const u = new URL(req.url), m = u.pathname.match(/\/kas\/([a-z0-9]+)\/([a-f0-9]+)\.jpg$/i); if (m) return await kasImage(m[1], m[2]);
-    if (/\/sheet$/.test(u.pathname)) {
-      const k = await sheetKey(false);
-      if (!k || u.searchParams.get("key") !== k) return json({ ok: false, error: "kunci salah" }, 403);
+    if (/\/sheet(\.csv)?$/.test(u.pathname)) {
+      if (!(await sheetKeyOk(u.searchParams.get("key") || ""))) return json({ ok: false, error: "kunci salah" }, 403);
       let p = u.searchParams.get("period") || "";
       if (!/^\d{4}-\d{2}$/.test(p)) { const t = iso(wib()); p = +t.slice(8) >= 25 ? t.slice(0, 7) : (() => { const d = new Date(t.slice(0, 7) + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1); return iso(d).slice(0, 7); })(); }
-      try { return json(await sheetData(await cfg(), p)); } catch (e) { return json({ ok: false, error: String((e as Error).message) }, 500); }
+      try {
+        const d = await sheetData(await cfg(), p);
+        if (/\.csv$/.test(u.pathname)) return new Response(sheetCsv(d), { headers: { ...CORS, "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store" } });
+        return json(d);
+      } catch (e) { return json({ ok: false, error: String((e as Error).message) }, 500); }
     }
   }
   if (req.method !== "POST") return json({ ok: true, name: "tepi-absen" });

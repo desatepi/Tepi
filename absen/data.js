@@ -42,7 +42,7 @@ function supabaseBackend(C) {
     ot: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), minutes: r.minutes, note: r.note, rate: r.rate, status: r.status, hnote: r.hnote, t: ms(r.created_at) }),
     shop: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), items: r.items || [], note: r.note, sent: r.sent || {}, t: ms(r.created_at) }),
     wa: (r) => ({ id: r.user_id, wa: r.wa }),
-    pay: (r) => ({ id: r.ym + "_" + r.user_id, ym: r.ym, uid: r.user_id, base: r.base, bonus: r.bonus, cut: r.cut, note: r.note || "" }),
+    pay: (r) => ({ id: r.ym + "_" + r.user_id, ym: r.ym, uid: r.user_id, base: r.base, bonus: r.bonus, cut: r.cut, note: r.note || "", extra: r.extra || {} }),
     invite: (r) => ({ id: r.key, name: r.name, title: r.title, uid: r.claimed_by, t: ms(r.claimed_at) }),
     so: (r) => ({ id: r.id, uid: r.user_id, date: r.date, ym: r.date.slice(0, 7), kind: r.kind, items: r.items || {}, note: r.note || "", t: ms(r.created_at) }),
     swap: (r) => ({ id: r.id, date: r.date, ym: r.date.slice(0, 7), from: r.from_uid, to: r.to_uid, fromShift: r.from_shift, toShift: r.to_shift, note: r.note || "", status: r.status, t: ms(r.created_at), at: ms(r.decided_at) }),
@@ -130,7 +130,7 @@ function supabaseBackend(C) {
     else if (col === "req") { if (merge) chk(await sb.from(T.req).update(toRow("req", data)).eq("id", id)); else chk(await sb.from(T.req).insert({ ...toRow("req", data), id })); }
     else if (col === "wst") chk(await sb.from(T.wst).insert({ ...toRow("wst", data), id }));
     else if (col === "ot") { if (merge) chk(await sb.from(T.ot).update(toRow("ot", data)).eq("id", id)); else chk(await sb.from(T.ot).insert({ ...toRow("ot", data), id })); }
-    else if (col === "pay") { const i = id.indexOf("_"); chk(await sb.from(T.pay).upsert({ ym: id.slice(0, i), user_id: id.slice(i + 1), base: Math.round(+data.base || 0), bonus: Math.round(+data.bonus || 0), cut: Math.round(+data.cut || 0), note: data.note || "", updated_at: iso() })); }
+    else if (col === "pay") { const i = id.indexOf("_"); chk(await sb.from(T.pay).upsert({ ym: id.slice(0, i), user_id: id.slice(i + 1), base: Math.round(+data.base || 0), bonus: Math.round(+data.bonus || 0), cut: Math.round(+data.cut || 0), note: data.note || "", extra: data.extra || {}, updated_at: iso() })); }
     else if (col === "invite") chk(await sb.from(T.invite).upsert({ key: id, name: data.name, title: data.title || "Barista" }));
     else if (col === "so") chk(await sb.from(T.so).insert({ id, date: data.date, user_id: data.uid, kind: data.kind, items: data.items || {}, note: data.note || "" }));
     else if (col === "swap") chk(await sb.from(T.swap).insert({ id, date: data.date, from_uid: data.from, to_uid: data.to, from_shift: data.fromShift || "", to_shift: data.toShift || "", note: data.note || "" }));

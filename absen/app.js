@@ -43,7 +43,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
-let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, mates = {}, bWk = null, pay = {}, payYm = ymOf(today()), sugg = null, cfg = structuredClone(DEF_CFG);
+let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, mates = {}, bWk = null, pay = {}, payYm = (+today().slice(8) >= 25 ? shiftYm(ymOf(today()), 1) : ymOf(today())), sugg = null, cfg = structuredClone(DEF_CFG);
 let swaps = {}, cals = {}, kasM = {};
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
@@ -994,12 +994,23 @@ function renderBScore() {
   el.hidden = r.score == null; if (r.score == null) return;
   el.innerHTML = `<div class="otl" style="display:grid;gap:1px"><small style="font-size:11.5px;font-weight:800;color:var(--ink-2)">Skor kedisiplinan ${ymTxt(ymOf(today()))}</small><b style="font-family:var(--display);font-weight:500;font-size:22px">${r.score}<span style="font-family:var(--body);font-size:12.5px;font-weight:700;color:var(--mute);margin-left:6px">tepat waktu ${r.ontime ?? "-"}% · piket ${r.pkD}/${r.pkN}</span></b></div><span style="font-size:26px">${r.score >= 90 ? "🏆" : r.score >= 75 ? "👍" : "💪"}</span>`;
 }
+// slip barista: muncul mulai tgl gajian (28) dan hanya kalau sudah diterbitkan head bar
 function renderBSlip() {
-  const mine = Object.values(pay).filter((p) => p.uid === user.uid).sort((a, b) => (a.ym < b.ym ? 1 : -1))[0], el = $("#bSlip");
+  const list = Object.values(pay).filter((p) => p.uid === user.uid && p.extra?.snap && released(p.ym)).sort((a, b) => (a.ym < b.ym ? 1 : -1)), mine = list[0], el = $("#bSlip");
   if (!el) return; el.hidden = !mine; if (!mine) return;
-  el.innerHTML = `<button class="otl" data-myslip="${mine.ym}" style="display:grid;gap:1px;text-align:left;background:none;border:0;padding:0;width:100%"><small style="font-size:11.5px;font-weight:800;color:var(--ink-2)">Slip gaji ${ymTxt(mine.ym)}</small><b style="font-family:var(--display);font-weight:500;font-size:22px">${rpN(slipOf(user.uid, mine.ym).total)}</b></button><button class="btn sm" data-myslip="${mine.ym}">Lihat</button>`;
+  const s = mine.extra.snap;
+  el.innerHTML = `<button class="otl" data-myslip="${mine.ym}" style="display:grid;gap:1px;text-align:left;background:none;border:0;padding:0;width:100%"><small style="font-size:11.5px;font-weight:800;color:var(--ink-2)">Slip gaji · gajian ${nice(s.payDate)}</small><b style="font-family:var(--display);font-weight:500;font-size:22px">${rpN(s.total)}</b>${list.length > 1 ? `<em style="color:var(--mute)">${list.length} slip tersedia</em>` : ""}</button><button class="btn sm" data-myslip="${mine.ym}">Lihat</button>`;
 }
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-myslip]"); if (b) openSlip(user.uid, b.dataset.myslip, false); });
+function openMySlips() {
+  const list = Object.values(pay).filter((p) => p.uid === user.uid && p.extra?.snap && released(p.ym)).sort((a, b) => (a.ym < b.ym ? 1 : -1));
+  open(`<h2>Slip gaji saya</h2><div class="mlist" style="padding:0">${list.map((p) => `<button class="mrow" data-myslip1="${p.ym}" style="grid-template-columns:minmax(0,1fr) auto 14px"><span><b>Gajian ${nice(p.extra.snap.payDate)}</b><small>Periode ${esc(p.extra.snap.per)}</small></span><span class="q" style="font-size:15px">${rpN(p.extra.snap.total)}</span><span>›</span></button>`).join("")}</div><div class="acts"><button class="btn pri" data-close>Tutup</button></div>`);
+}
+document.addEventListener("click", (e) => {
+  const one = e.target.closest("[data-myslip1]"); if (one) { openSlip(user.uid, one.dataset.myslip1, false); return; }
+  const b = e.target.closest("[data-myslip]"); if (!b) return;
+  const n = Object.values(pay).filter((p) => p.uid === user.uid && p.extra?.snap && released(p.ym)).length;
+  if (n > 1 && b.tagName === "BUTTON" && b.classList.contains("otl")) openMySlips(); else openSlip(user.uid, b.dataset.myslip, false);
+});
 let bxMode = "me", bxDay = null;
 function renderBWeek() {
   const el = $("#bWeekCard"); if (!el) return;
@@ -1155,81 +1166,187 @@ function payrollCsv() {
 }
 $("#hExport").onclick = () => openPayroll();
 /* ================= rekap & slip gaji ================= */
-const rpN = (n) => "Rp " + Math.round(+n || 0).toLocaleString("id-ID");
+// Periode gaji = tgl 25 bulan lalu – 24 bulan ini, ditransfer tgl 28. Kunci periode = bulan gajian (yyyy-mm).
+const rpN = (n) => (n < 0 ? "−" : "") + "Rp " + Math.abs(Math.round(+n || 0)).toLocaleString("id-ID");
+const PAYDAY = 28;
+const payPeriod = (ym) => { const from = prevYm(ym) + "-25", to = ym + "-24"; return { from, to, pay: ym + "-" + PAYDAY }; };
+const payYmOf = (d) => (+d.slice(8) >= 25 ? shiftYm(ymOf(d), 1) : ymOf(d));
+const ymTxt = (ym) => `${BLN[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
+const perTxt = (ym) => { const p = payPeriod(ym); return `${nice(p.from)} – ${nice(p.to)}`; };
 const payOf = (id, ym) => pay[ym + "_" + id] || null;
-const lastBase = (id, ym) => { const l = Object.values(pay).filter((p) => p.uid === id && p.ym < ym && p.base).sort((a, b) => (a.ym < b.ym ? 1 : -1))[0]; return l ? l.base : 0; };
 function missDays(id, ym) {
   let n = 0; const t = today();
-  for (const [d, m] of Object.entries(sched[ym]?.d || {})) { const s = m[id]; if (!s || s === "off" || d >= t || isOff(d)) continue; if (!dayOf(id, d)) n++; }
+  for (const [d, m] of Object.entries(sched[ym]?.d || {})) { const x = m[id]; if (!x || x === "off" || d >= t || isOff(d)) continue; if (!dayOf(id, d)) n++; }
   return n;
 }
-function slipOf(id, ym) {
-  const p = payOf(id, ym) || {}, st = monthStats(id, ym), o = otOf(id, ym), alpa = st.A + missDays(id, ym);
-  const base = p.base ?? lastBase(id, ym), lateCut = st.T * (+cfg.latePenalty || 0), alpaCut = alpa * (+cfg.alpaPenalty || 0);
-  const total = (+base || 0) + o.okRp + (+p.bonus || 0) - lateCut - alpaCut - (+p.cut || 0);
-  return { id, ym, base: +base || 0, ot: o.okRp, otMin: o.okMin, bonus: +p.bonus || 0, cut: +p.cut || 0, note: p.note || "", H: st.H, T: st.T, alpa, lateCut, alpaCut, total, saved: !!payOf(id, ym) };
+const lastPay = (id, ym) => Object.values(pay).filter((p) => p.uid === id && p.ym < ym && p.base).sort((a, b) => (a.ym < b.ym ? 1 : -1))[0] || null;
+const payCfg = () => ({ meal: +cfg.mealRate || 0, div: +cfg.dayDiv || 26, t15: cfg.late15 ?? 15000, t30: cfg.late30 ?? 30000, alpa: +cfg.alpaPenalty || 0 });
+const released = (ym) => today() >= payPeriod(ym).pay;
+// terbilang Indonesia
+function terbilang(n) {
+  n = Math.floor(Math.abs(n)); const s = ["", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas"];
+  const f = (x) => x < 12 ? s[x] : x < 20 ? f(x - 10) + " belas" : x < 100 ? f(Math.floor(x / 10)) + " puluh" + (x % 10 ? " " + f(x % 10) : "") : x < 200 ? "seratus" + (x - 100 ? " " + f(x - 100) : "") : x < 1000 ? f(Math.floor(x / 100)) + " ratus" + (x % 100 ? " " + f(x % 100) : "") : x < 2000 ? "seribu" + (x - 1000 ? " " + f(x - 1000) : "") : x < 1e6 ? f(Math.floor(x / 1000)) + " ribu" + (x % 1000 ? " " + f(x % 1000) : "") : x < 1e9 ? f(Math.floor(x / 1e6)) + " juta" + (x % 1e6 ? " " + f(x % 1e6) : "") : f(Math.floor(x / 1e9)) + " miliar" + (x % 1e9 ? " " + f(x % 1e9) : "");
+  return n ? (f(n).trim() + " rupiah").replace(/^./, (c) => c.toUpperCase()) : "Nol rupiah";
 }
-const ymTxt = (ym) => `${BLN[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
+// hitung otomatis dari absen periode
+function payStats(id, ym) {
+  const { from, to } = payPeriod(ym), t = today(), r = { H: 0, I: 0, S: 0, C: 0, L: 0, A: 0, t15: 0, t30: 0, otMin: 0, otRp: 0, long: 0 };
+  for (const d of range(from, to)) {
+    const v = dayOf(id, d), sh = shiftOf(id, d);
+    if (v?.s === "H") { r.H++; const lm = lateMin(v, id, d); if (lm) lm <= 15 ? r.t15++ : r.t30++; if (workMin(v) >= 12 * 60) r.long++; }
+    else if (v && r[v.s] != null) r[v.s]++;
+    else if (!v && sh === "off") r.L++;
+    else if (!v && sh && d < t && !isOff(d)) r.A++;
+  }
+  for (const o of Object.values(ot)) if (o.uid === id && o.status === "ok" && o.date >= from && o.date <= to) { r.otMin += +o.minutes; r.otRp += otAmt(o); }
+  return r;
+}
+// slip: kalau sudah disimpan & diterbitkan head bar → pakai salinan tersimpan (tidak berubah lagi)
+function slipOf(id, ym, live) {
+  const p = payOf(id, ym), x = p?.extra || {};
+  if (p?.extra?.snap && !live) return { ...p.extra.snap, saved: true };
+  const lp = lastPay(id, ym), c = payCfg(), st = payStats(id, ym);
+  const base = p ? +p.base || 0 : +lp?.base || 0;
+  const meal = x.meal ?? c.meal;
+  const daily = x.daily || (base ? Math.round(base / c.div) : 0);
+  const backup = x.backup ?? st.long, kasbon = x.kasbon ?? (p ? +p.cut || 0 : 0);
+  const mealDays = x.mealDays ?? st.H;
+  const earn = [
+    ["Gaji pokok", "1 bulan", base],
+    ["Uang makan", `${mealDays} hari × ${rpN(meal)}`, mealDays * meal],
+    ["Lembur", `${jamTxt(st.otMin)} × ${rpN(otRate())}/jam`, st.otRp],
+    ["Back up 1 shift", `${backup} × (${rpN(daily)} gaji + ${rpN(meal)} makan)`, backup * (daily + meal)],
+    ...(+p?.bonus ? [["Bonus", x.bonusNote || "", +p.bonus]] : [])
+  ];
+  const ded = [
+    ["Potongan kasbon", x.kasbonNote || "", kasbon],
+    ...(st.t15 && c.t15 ? [["Telat ≤ 15 menit", `${st.t15} × ${rpN(c.t15)}`, st.t15 * c.t15]] : []),
+    ...(st.t30 && c.t30 ? [["Telat > 15 menit", `${st.t30} × ${rpN(c.t30)}`, st.t30 * c.t30]] : []),
+    ...(st.A && c.alpa ? [["Tidak masuk tanpa keterangan", `${st.A} hari × ${rpN(c.alpa)}`, st.A * c.alpa]] : [])
+  ];
+  const gross = earn.reduce((a, e) => a + e[2], 0), cut = ded.reduce((a, e) => a + e[2], 0);
+  return { id, ym, name: nm(id), title: titleOf(id) || "Barista", per: perTxt(ym), payDate: payPeriod(ym).pay, base, meal, daily, backup, kasbon, mealDays, st, earn, ded, gross, cut, total: gross - cut, note: p?.note || "", saved: !!p, autoBackup: st.long };
+}
 function openPayroll() {
-  const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), sum = rows.reduce((s, r) => s + r.total, 0);
-  open(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;margin-right:auto">Rekap gaji</h2><button class="nav" id="pyPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="pyNext" aria-label="Bulan berikutnya">›</button></div>
-  <p class="sub" style="margin-top:-6px">${ymTxt(payYm)} · total ${rpN(sum)}</p>
-  <div class="mlist" style="padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden">${rows.length ? rows.map((r) => `<button class="mrow" data-slip="${esc(r.id)}">${avatar(r.id)}<span><b>${esc(nm(r.id))}</b><small>${r.base ? `Pokok ${rpN(r.base)}` : '<span style="color:var(--terra)">Gaji pokok belum diisi</span>'}${r.ot ? ` · lembur ${rpN(r.ot)}` : ""}${r.lateCut + r.alpaCut + r.cut ? ` · potongan ${rpN(r.lateCut + r.alpaCut + r.cut)}` : ""}</small></span><span class="q" style="font-size:15px">${rpN(r.total)}</span></button>`).join("") : '<p class="calc" style="padding:14px">Belum ada barista.</p>'}</div>
-  <div class="srow" style="padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Potongan per telat<span class="unit">Rp <input type="number" min="0" step="1000" id="pyLate" value="${+cfg.latePenalty || 0}" inputmode="numeric"></span></label><label>Potongan per alpa<span class="unit">Rp <input type="number" min="0" step="5000" id="pyAlpa" value="${+cfg.alpaPenalty || 0}" inputmode="numeric"></span></label></div>
-  <div class="acts"><button class="btn" id="pyCsv">Unduh CSV</button><button class="btn pri" data-close>Tutup</button></div>`, () => {
+  const ids = allTeam(), rows = ids.map((id) => slipOf(id, payYm)), sum = rows.reduce((s, r) => s + r.total, 0), c = payCfg(), rel = released(payYm);
+  const pubN = ids.filter((id) => payOf(id, payYm)?.extra?.snap).length;
+  open(`<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;margin-right:auto">Rekap gaji</h2><button class="nav" id="pyPrev" aria-label="Periode sebelumnya">‹</button><button class="nav" id="pyNext" aria-label="Periode berikutnya">›</button></div>
+  <p class="sub" style="margin-top:-6px">Gajian ${nice(payPeriod(payYm).pay)} · periode ${perTxt(payYm)}<br>Total ${rpN(sum)} · ${pubN}/${ids.length} slip diterbitkan${rel ? "" : ` · barista bisa melihat mulai ${nice(payPeriod(payYm).pay)}`}</p>
+  <div class="mlist" style="padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden">${rows.length ? rows.map((r) => { const pub = !!payOf(r.id, payYm)?.extra?.snap; return `<button class="mrow" data-slip="${esc(r.id)}">${avatar(r.id)}<span><b>${esc(nm(r.id))}</b><small>${r.base ? `Pokok ${rpN(r.base)} · hadir ${r.st.H}` : '<span style="color:var(--terra)">Gaji pokok belum diisi</span>'}${r.backup ? ` · back up ${r.backup}` : ""}${r.kasbon ? ` · kasbon ${rpN(r.kasbon)}` : ""}</small></span><span class="q" style="font-size:15px">${rpN(r.total)}<small style="color:${pub ? "var(--H)" : "var(--mute)"}">${pub ? "terbit ✓" : "draf"}</small></span></button>`; }).join("") : '<p class="calc" style="padding:14px">Belum ada barista.</p>'}</div>
+  <details class="pyset"><summary>Pengaturan perhitungan</summary>
+  <div class="two"><label>Uang makan / hari<span class="unit">Rp <input type="number" min="0" step="1000" id="pyMeal" value="${c.meal || ""}" placeholder="0" inputmode="numeric"></span></label><label>Pembagi gaji harian<span class="unit"><input type="number" min="20" max="31" id="pyDiv" value="${c.div}" inputmode="numeric"> hari</span></label></div>
+  <div class="two"><label>Denda telat ≤ 15 mnt<span class="unit">Rp <input type="number" min="0" step="1000" id="pyT15" value="${c.t15}" inputmode="numeric"></span></label><label>Denda telat > 15 mnt<span class="unit">Rp <input type="number" min="0" step="1000" id="pyT30" value="${c.t30}" inputmode="numeric"></span></label></div>
+  <label>Potongan per alpa<span class="unit">Rp <input type="number" min="0" step="5000" id="pyAlpa" value="${c.alpa}" inputmode="numeric"></span></label>
+  <p class="calc">Back up 1 shift = gaji harian (gaji pokok ÷ pembagi) + uang makan 1 hari. Lembur memakai tarif di Pengaturan (${rpN(otRate())}/jam).</p></details>
+  <div class="acts"><button class="btn" id="pyCsv">Unduh CSV</button><button class="btn pri" id="pyPub">Terbitkan semua slip</button></div>`, () => {
     $("#pyPrev").onclick = () => { payYm = prevYm(payYm); syncSubs(); setTimeout(openPayroll, 400); };
     $("#pyNext").onclick = () => { payYm = shiftYm(payYm, 1); syncSubs(); setTimeout(openPayroll, 400); };
-    $("#pyLate").onchange = (e) => { cfg.latePenalty = Math.max(0, Math.round(+e.target.value || 0)); saveCfg(); openPayroll(); };
-    $("#pyAlpa").onchange = (e) => { cfg.alpaPenalty = Math.max(0, Math.round(+e.target.value || 0)); saveCfg(); openPayroll(); };
-    $("#pyCsv").onclick = () => { download(`rekap-gaji-${payYm}.csv`, "\ufeff" + payCsv(payYm)); toast("Rekap gaji diunduh"); };
+    for (const [id, k, mn] of [["pyMeal", "mealRate", 0], ["pyDiv", "dayDiv", 20], ["pyT15", "late15", 0], ["pyT30", "late30", 0], ["pyAlpa", "alpaPenalty", 0]]) $("#" + id).onchange = (e) => { cfg[k] = Math.max(mn, Math.round(+e.target.value || 0)); saveCfg(); openPayroll(); };
+    $("#pyCsv").onclick = () => { download(`rekap-gaji-${payYm}.csv`, "﻿" + payCsv(payYm)); toast("Rekap gaji diunduh"); };
+    $("#pyPub").onclick = async (e) => {
+      const miss = ids.filter((id) => !slipOf(id, payYm, true).base);
+      if (miss.length) { toast(`Isi gaji pokok dulu: ${miss.map((id) => nm(id).split(" ")[0]).join(", ")}`); return; }
+      e.target.disabled = true; try { for (const id of ids) await savePay(id, payYm, {}, true); toast(`${ids.length} slip diterbitkan · barista bisa melihat mulai ${nice(payPeriod(payYm).pay)}`); openPayroll(); } catch (er) { fail(er); e.target.disabled = false; }
+    };
     pane.querySelectorAll("[data-slip]").forEach((b) => (b.onclick = () => openSlip(b.dataset.slip, payYm, true)));
   });
 }
+// simpan isian head bar; publish=true menyimpan salinan slip final yang dilihat barista
+async function savePay(id, ym, patch, publish) {
+  const key = ym + "_" + id, p = payOf(id, ym) || {}, x = { ...(p.extra || {}) }; delete x.snap;
+  for (const [k, v] of Object.entries(patch.extra || {})) { if (v === undefined) delete x[k]; else x[k] = v; }
+  const base = patch.base ?? (p.base ?? slipOf(id, ym, true).base);
+  const d = { base, bonus: patch.bonus ?? (+p.bonus || 0), cut: x.kasbon ?? (+p.cut || 0), note: patch.note ?? (p.note || "") };
+  pay[key] = { id: key, ym, uid: id, ...d, extra: x };
+  if (publish) { const s = slipOf(id, ym, true); x.snap = { ...s, pubAt: Date.now() }; pay[key] = { ...pay[key], extra: x }; }
+  render();
+  await api.set("pay/" + key, { ...d, ym, uid: id, extra: x });
+}
 function payCsv(ym) {
   const q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
-  const out = [["Bulan", "Nama", "Hadir", "Telat", "Alpa", "Gaji pokok", "Lembur (jam)", "Lembur (Rp)", "Bonus", "Potongan telat", "Potongan alpa", "Potongan lain", "Total", "Catatan"].join(",")];
-  for (const id of allTeam()) { const s = slipOf(id, ym); out.push([ym, nm(id), s.H, s.T, s.alpa, s.base, s.otMin / 60, s.ot, s.bonus, s.lateCut, s.alpaCut, s.cut, s.total, s.note].map(q).join(",")); }
+  const out = [["Periode", "Gajian", "Nama", "Hadir", "Gaji pokok", "Uang makan", "Lembur (jam)", "Lembur (Rp)", "Back up (shift)", "Back up (Rp)", "Bonus", "Kasbon", "Denda telat", "Potongan alpa", "Total diterima", "Catatan"].join(",")];
+  for (const id of allTeam()) {
+    const s = slipOf(id, ym), g = (l) => (s.earn.find((e) => e[0] === l) || [0, 0, 0])[2], dl = (re) => s.ded.filter((e) => re.test(e[0])).reduce((a, e) => a + e[2], 0);
+    out.push([s.per, s.payDate, nm(id), s.st.H, s.base, g("Uang makan"), s.st.otMin / 60, g("Lembur"), s.backup, g("Back up 1 shift"), g("Bonus"), s.kasbon, dl(/^Telat/), dl(/^Tidak masuk/), s.total, s.note].map(q).join(","));
+  }
   return out.join("\n");
 }
-function slipText(s) {
-  return `*Slip gaji Tepi Pangandaran*\n${nm(s.id)} · ${ymTxt(s.ym)}\n\nGaji pokok: ${rpN(s.base)}\nLembur (${s.otMin / 60} jam): ${rpN(s.ot)}${s.bonus ? `\nBonus: ${rpN(s.bonus)}` : ""}${s.lateCut ? `\nPotongan telat (${s.T}x): -${rpN(s.lateCut)}` : ""}${s.alpaCut ? `\nPotongan alpa (${s.alpa} hari): -${rpN(s.alpaCut)}` : ""}${s.cut ? `\nPotongan lain: -${rpN(s.cut)}` : ""}\n\n*Total diterima: ${rpN(s.total)}*${s.note ? `\n\nCatatan: ${s.note}` : ""}\n\nHadir ${s.H} hari · telat ${s.T}x`;
-}
 function slipHtml(s) {
-  const r = (l, v, cls = "") => `<div class="slr ${cls}"><span>${l}</span><b>${v}</b></div>`;
-  return `<div class="slip"><div class="slh"><b>Tepi</b><span>Slip gaji · ${ymTxt(s.ym)}</span></div><div class="sln">${esc(nm(s.id))}<small>${esc(titleOf(s.id) || "Barista")} · hadir ${s.H} hari · telat ${s.T}x${s.alpa ? ` · alpa ${s.alpa}` : ""}</small></div>
-  ${r("Gaji pokok", rpN(s.base))}${r(`Lembur (${s.otMin / 60} jam)`, rpN(s.ot))}${s.bonus ? r("Bonus", rpN(s.bonus)) : ""}${s.lateCut ? r(`Potongan telat (${s.T}x)`, "−" + rpN(s.lateCut), "neg") : ""}${s.alpaCut ? r(`Potongan alpa (${s.alpa} hari)`, "−" + rpN(s.alpaCut), "neg") : ""}${s.cut ? r("Potongan lain", "−" + rpN(s.cut), "neg") : ""}
-  <div class="slr tot"><span>Total diterima</span><b>${rpN(s.total)}</b></div>${s.note ? `<p class="calc" style="margin:8px 0 0">Catatan: ${esc(s.note)}</p>` : ""}</div>`;
+  const row = (e, neg) => `<div class="sl2r"><span>${esc(e[0])}${e[1] ? `<small>${esc(e[1])}</small>` : ""}</span><b class="${neg ? "neg" : ""}">${e[2] ? (neg ? "− " : "") + rpN(e[2]) : "–"}</b></div>`;
+  const st = s.st;
+  return `<div class="sl2">
+  <div class="sl2h"><div><b>Tepi</b><span>PANGANDARAN</span></div><div class="sl2t">SLIP GAJI<small>${esc(s.per)}</small></div></div>
+  <div class="sl2i"><div><small>Nama</small><b>${esc(s.name)}</b></div><div><small>Jabatan</small><b>${esc(s.title)}</b></div><div><small>Tanggal transfer</small><b>${nice(s.payDate)}</b></div><div><small>Kehadiran</small><b>${st.H} hari</b></div></div>
+  <div class="sl2s"><span>Hadir <b>${st.H}</b></span><span>Off <b>${st.L}</b></span><span>Izin <b>${st.I}</b></span><span>Sakit <b>${st.S}</b></span><span>Cuti <b>${st.C}</b></span><span>Telat <b>${st.t15 + st.t30}</b></span>${st.A ? `<span>Alpa <b>${st.A}</b></span>` : ""}</div>
+  <div class="sl2g"><h4>Pendapatan</h4>${s.earn.map((e) => row(e)).join("")}<div class="sl2r sub"><span>Total pendapatan</span><b>${rpN(s.gross)}</b></div></div>
+  <div class="sl2g"><h4>Potongan</h4>${s.ded.map((e) => row(e, true)).join("")}<div class="sl2r sub"><span>Total potongan</span><b class="neg">${s.cut ? "− " + rpN(s.cut) : "–"}</b></div></div>
+  <div class="sl2tot"><span>Gaji bersih diterima</span><b>${rpN(s.total)}</b><small>${esc(terbilang(s.total))}</small></div>
+  ${s.note ? `<p class="sl2n">Catatan: ${esc(s.note)}</p>` : ""}
+  <div class="sl2f"><span>Dibuat otomatis oleh Tepi Absen</span><span>Head Bar · Tepi Pangandaran</span></div></div>`;
 }
 function openSlip(id, ym, edit) {
-  const s = slipOf(id, ym);
-  open(`<h2 style="margin-bottom:0">Slip gaji</h2>${slipHtml(s)}
-  ${edit ? `<div class="two"><label>Gaji pokok<input type="number" min="0" step="50000" id="slB" value="${s.base || ""}" inputmode="numeric" placeholder="0"></label><label>Bonus<input type="number" min="0" step="10000" id="slBo" value="${s.bonus || ""}" inputmode="numeric" placeholder="0"></label></div>
-  <div class="two"><label>Potongan lain<input type="number" min="0" step="10000" id="slC" value="${s.cut || ""}" inputmode="numeric" placeholder="0"></label><label>Catatan<input id="slN" maxlength="300" value="${esc(s.note)}" placeholder="opsional"></label></div>` : ""}
-  <div class="acts">${edit ? '<button class="btn" id="slBack">‹ Rekap</button><button class="btn" id="slWa">Kirim WA</button>' : ""}<button class="btn" id="slImg">Bagikan</button>${edit ? '<button class="btn pri" id="slSave">Simpan</button>' : '<button class="btn pri" data-close>Tutup</button>'}</div>`, () => {
+  const s = slipOf(id, ym, edit), p = payOf(id, ym), x = p?.extra || {}, pub = !!x.snap;
+  open(`<h2 style="margin-bottom:0">Slip gaji</h2>${edit && pub ? '<p class="calc" style="margin:4px 0 0;color:var(--H)">Sudah diterbitkan. Ubah isian lalu Terbitkan lagi untuk memperbarui.</p>' : ""}${slipHtml(s)}
+  ${edit ? `<div class="two"><label>Gaji pokok / bulan<input type="number" min="0" step="50000" id="slB" value="${s.base || ""}" inputmode="numeric" placeholder="0"></label><label>Gaji harian (back up)<input type="number" min="0" step="1000" id="slD" value="${x.daily || ""}" inputmode="numeric" placeholder="${s.base ? Math.round(s.base / payCfg().div) : "otomatis"}"></label></div>
+  <div class="two"><label>Back up 1 shift (kali)<input type="number" min="0" step="1" id="slBu" value="${x.backup ?? ""}" inputmode="numeric" placeholder="${s.autoBackup}"></label><label>Hari uang makan<input type="number" min="0" step="1" id="slMd" value="${x.mealDays ?? ""}" inputmode="numeric" placeholder="${s.st.H}"></label></div>
+  <p class="calc" style="margin-top:-4px">Back up otomatis terdeteksi ${s.autoBackup}× (hari kerja ≥ 12 jam). Kosongkan untuk pakai angka otomatis.</p>
+  <div class="two"><label>Potongan kasbon<input type="number" min="0" step="10000" id="slK" value="${x.kasbon ?? (p?.cut || "")}" inputmode="numeric" placeholder="0"></label><label>Keterangan kasbon<input id="slKn" maxlength="80" value="${esc(x.kasbonNote || "")}" placeholder="mis. cicilan ke-2"></label></div>
+  <div class="two"><label>Bonus (opsional)<input type="number" min="0" step="10000" id="slBo" value="${+p?.bonus || ""}" inputmode="numeric" placeholder="0"></label><label>Catatan di slip<input id="slN" maxlength="300" value="${esc(p?.note || "")}" placeholder="opsional"></label></div>` : ""}
+  <div class="acts">${edit ? '<button class="btn" id="slBack">‹ Rekap</button><button class="btn" id="slSave">Simpan draf</button>' : ""}<button class="btn" id="slImg">⬇ Unduh</button>${edit ? `<button class="btn pri" id="slPub">${pub ? "Terbitkan lagi" : "Terbitkan"}</button>` : '<button class="btn pri" data-close>Tutup</button>'}</div>`, () => {
     if (edit) {
-      const save = async (quiet) => { const d = { base: +$("#slB").value || 0, bonus: +$("#slBo").value || 0, cut: +$("#slC").value || 0, note: $("#slN").value.trim() }; pay[ym + "_" + id] = { id: ym + "_" + id, ym, uid: id, ...d }; try { await api.set("pay/" + ym + "_" + id, { ...d, ym, uid: id }); if (!quiet) toast("Slip tersimpan"); } catch (e) { fail(e); } };
-      $("#slSave").onclick = async () => { await save(); openSlip(id, ym, true); };
+      const num = (sel) => { const v = $(sel).value.trim(); return v === "" ? undefined : Math.max(0, Math.round(+v || 0)); };
+      const patch = () => ({ base: num("#slB") ?? 0, bonus: num("#slBo") ?? 0, note: $("#slN").value.trim(), extra: { daily: num("#slD") || 0, backup: num("#slBu"), mealDays: num("#slMd"), kasbon: num("#slK") ?? 0, kasbonNote: $("#slKn").value.trim() } });
+      $("#slSave").onclick = async () => { try { await savePay(id, ym, patch(), false); toast("Draf tersimpan (belum terlihat barista)"); openSlip(id, ym, true); } catch (e) { fail(e); } };
+      $("#slPub").onclick = async () => { const pt = patch(); if (!pt.base) { toast("Isi gaji pokok dulu"); return; } try { await savePay(id, ym, pt, true); toast(released(ym) ? "Slip diterbitkan, barista sudah bisa melihat" : `Slip diterbitkan · terlihat oleh barista mulai ${nice(payPeriod(ym).pay)}`); openSlip(id, ym, true); } catch (e) { fail(e); } };
       $("#slBack").onclick = () => openPayroll();
-      $("#slWa").onclick = async () => { await save(true); const w = waMap[id]?.wa; const u = `https://wa.me/${w || ""}?text=${encodeURIComponent(slipText(slipOf(id, ym)))}`; window.open(u, "_blank"); };
     }
-    $("#slImg").onclick = () => shareSlip(slipOf(id, ym));
+    $("#slImg").onclick = () => shareSlip(slipOf(id, ym, edit));
   });
 }
+// gambar slip (PNG) untuk diunduh / dibagikan
 async function shareSlip(s) {
   try { await document.fonts.ready; } catch {}
-  const lines = [["Gaji pokok", rpN(s.base)], [`Lembur (${s.otMin / 60} jam)`, rpN(s.ot)], ...(s.bonus ? [["Bonus", rpN(s.bonus)]] : []), ...(s.lateCut ? [[`Potongan telat (${s.T}x)`, "−" + rpN(s.lateCut)]] : []), ...(s.alpaCut ? [[`Potongan alpa (${s.alpa} hari)`, "−" + rpN(s.alpaCut)]] : []), ...(s.cut ? [["Potongan lain", "−" + rpN(s.cut)]] : [])];
-  const W = 900, H = 420 + lines.length * 64 + 140, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
-  x.fillStyle = "#F3EEE5"; x.fillRect(0, 0, W, H); x.fillStyle = "#0F2B2D"; x.fillRect(0, 0, W, 170);
-  x.fillStyle = "#F0A04B"; x.font = "italic 500 58px Fraunces, Georgia, serif"; x.fillText("Tepi", 56, 96);
-  x.fillStyle = "#fff"; x.font = "800 24px Figtree, sans-serif"; x.fillText("SLIP GAJI · " + ymTxt(s.ym).toUpperCase(), 56, 138);
-  x.fillStyle = "#1B2524"; x.font = "500 44px Fraunces, Georgia, serif"; x.fillText(nm(s.id), 56, 250);
-  x.fillStyle = "#8A928F"; x.font = "600 24px Figtree, sans-serif"; x.fillText(`Hadir ${s.H} hari · telat ${s.T}x${s.alpa ? ` · alpa ${s.alpa}` : ""}`, 56, 292);
-  let y = 360;
-  for (const [l, v] of lines) { x.fillStyle = "#4A5553"; x.font = "600 28px Figtree, sans-serif"; x.fillText(l, 56, y); x.textAlign = "right"; x.fillStyle = v.startsWith("−") ? "#B33A2E" : "#1B2524"; x.font = "800 28px Figtree, sans-serif"; x.fillText(v, W - 56, y); x.textAlign = "left"; x.fillStyle = "#E7E0D4"; x.fillRect(56, y + 22, W - 112, 2); y += 64; }
-  x.fillStyle = "#0F2B2D"; x.beginPath(); x.roundRect(40, y, W - 80, 96, 20); x.fill(); x.fillStyle = "#fff"; x.font = "700 28px Figtree, sans-serif"; x.fillText("Total diterima", 72, y + 58); x.textAlign = "right"; x.font = "800 36px Figtree, sans-serif"; x.fillText(rpN(s.total), W - 72, y + 60); x.textAlign = "left";
-  const blob = await new Promise((r) => c.toBlob(r, "image/png")), name = `slip-${nm(s.id).split(" ")[0].toLowerCase()}-${s.ym}.png`, file = new File([blob], name, { type: "image/png" });
-  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: "Slip gaji " + ymTxt(s.ym) }); } catch (e) { if (e?.name !== "AbortError") fail(e); } return; }
-  const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); toast("Slip tersimpan sebagai gambar");
+  const W = 1080, P = 64, st = s.st, rows = s.earn.length + s.ded.length;
+  const H = 640 + rows * 100 + 2 * 120 + 260 + (s.note ? 70 : 0);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  const T = (t, X, Y, f, col, al = "left") => { x.font = f; x.fillStyle = col; x.textAlign = al; x.fillText(t, X, Y); x.textAlign = "left"; };
+  x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#244547"; x.fillRect(0, 0, W, 210);
+  T("Tepi", P, 112, "italic 500 76px Fraunces, Georgia, serif", "#B4D4D6");
+  T("PANGANDARAN", P + 4, 156, "800 22px Figtree, sans-serif", "#DCEBEC");
+  T("SLIP GAJI", W - P, 108, "800 44px Figtree, sans-serif", "#FFFFFF", "right");
+  T(s.per, W - P, 152, "600 26px Figtree, sans-serif", "#DCEBEC", "right");
+  // info
+  let y = 270; const info = [["Nama", s.name], ["Jabatan", s.title], ["Tanggal transfer", nice(s.payDate)], ["Kehadiran", st.H + " hari"]];
+  info.forEach(([l, v], i) => { const X = P + (i % 2) * ((W - 2 * P) / 2), Y = y + Math.floor(i / 2) * 84; T(l.toUpperCase(), X, Y, "700 20px Figtree, sans-serif", "#8A9393"); T(v, X, Y + 38, "700 32px Figtree, sans-serif", "#1C2626"); });
+  y += 190;
+  x.fillStyle = "#F1F6F6"; x.beginPath(); x.roundRect(P, y, W - 2 * P, 70, 16); x.fill();
+  const chips = [["Hadir", st.H], ["Off", st.L], ["Izin", st.I], ["Sakit", st.S], ["Cuti", st.C], ["Telat", st.t15 + st.t30], ...(st.A ? [["Alpa", st.A]] : [])], cw = (W - 2 * P) / chips.length;
+  chips.forEach(([l, v], i) => { T(`${l} ${v}`, P + cw * i + cw / 2, y + 45, "700 24px Figtree, sans-serif", "#3F6E72", "center"); });
+  y += 120;
+  const sect = (title, list, neg, sum, sumLabel) => {
+    T(title.toUpperCase(), P, y, "800 22px Figtree, sans-serif", neg ? "#B33A2E" : "#3F6E72"); y += 22;
+    for (const e of list) {
+      y += 54; T(e[0], P, y, "600 28px Figtree, sans-serif", "#1C2626");
+      if (e[1]) T(e[1], P, y + 28, "500 20px Figtree, sans-serif", "#8A9393");
+      T(e[2] ? (neg ? "− " : "") + rpN(e[2]) : "–", W - P, y, "700 28px Figtree, sans-serif", neg && e[2] ? "#B33A2E" : "#1C2626", "right");
+      y += e[1] ? 46 : 24; x.fillStyle = "#EDF1F0"; x.fillRect(P, y, W - 2 * P, 2);
+    }
+    y += 52; T(sumLabel, P, y, "800 28px Figtree, sans-serif", "#1C2626"); T(sum ? (neg ? "− " : "") + rpN(sum) : "–", W - P, y, "800 30px Figtree, sans-serif", neg && sum ? "#B33A2E" : "#1C2626", "right"); y += 70;
+  };
+  sect("Pendapatan", s.earn, false, s.gross, "Total pendapatan");
+  sect("Potongan", s.ded, true, s.cut, "Total potongan");
+  x.fillStyle = "#244547"; x.beginPath(); x.roundRect(P - 16, y, W - 2 * P + 32, 150, 24); x.fill();
+  T("Gaji bersih diterima", P + 16, y + 58, "700 28px Figtree, sans-serif", "#DCEBEC");
+  T(rpN(s.total), W - P - 16, y + 64, "800 48px Figtree, sans-serif", "#FFFFFF", "right");
+  T(terbilang(s.total), P + 16, y + 112, "italic 500 22px Figtree, sans-serif", "#B4D4D6");
+  y += 190;
+  if (s.note) { T("Catatan: " + s.note, P, y, "500 22px Figtree, sans-serif", "#4A5553"); y += 60; }
+  T("Dibuat otomatis oleh Tepi Absen", P, H - 48, "500 20px Figtree, sans-serif", "#8A9393");
+  T("Head Bar · Tepi Pangandaran", W - P, H - 48, "700 20px Figtree, sans-serif", "#3F6E72", "right");
+  const blob = await new Promise((r) => c.toBlob(r, "image/png")), name = `slip-gaji-${s.name.split(" ")[0].toLowerCase()}-${s.ym}.png`, file = new File([blob], name, { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: "Slip gaji " + s.per }); } catch (e) { if (e?.name !== "AbortError") fail(e); } return; }
+  const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); toast("Slip gaji diunduh");
 }
 $("#hAct").addEventListener("click", (e) => {
   const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]"), rl = e.target.closest("[data-role]"), c = e.target.closest("[data-cell]");
@@ -1956,7 +2073,7 @@ const onErr = (e) => { console.error(e); if (e?.code === "permission-denied") to
 const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
 function neededYms() {
   const t = ymOf(today()), s = new Set([t, prevYm(t)]);
-  if (role === "hb") { s.add(payYm); const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
+  if (role === "hb") { s.add(payYm); s.add(prevYm(payYm)); const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
   else { const m0 = monday(today()), w = bWk || m0; for (const d of [m0, addD(m0, 6), w, addD(w, 6)]) s.add(ymOf(d)); if (bCalYm) s.add(bCalYm); }
   return [...s].sort();
 }
