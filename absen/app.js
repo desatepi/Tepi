@@ -144,7 +144,7 @@ function doRender() {
   if (vs.includes(location.hash.slice(1))) view = location.hash.slice(1);
   else if (vs.length && !vs.includes(view)) view = vs[0];
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
-  renderMenu();
+  renderMenu(); renderPushBar();
   if (role === "bar") maybeInstall();
   document.body.classList.toggle("noside", !vs.length);
   document.body.classList.toggle("islogin", role === "login");
@@ -2129,7 +2129,7 @@ function syncSubs() {
   }
 }
 function startHead() {
-  role = "hb";
+  role = "hb"; autoPush();
   sub("people", 1, () => api.listen("people", [], (a) => { people = toMap(a); render(); }, onErr));
   sub("hr", 1, () => api.listen("hr", [], (a) => { hr = toMap(a); render(); }, onErr));
   sub("req", 1, () => api.listen("req", [], (a) => { req = toMap(a); render(); }, onErr));
@@ -2138,7 +2138,7 @@ function startHead() {
   syncSubs(); render();
 }
 function startBarista() {
-  role = "bar"; const u = user.uid;
+  role = "bar"; const u = user.uid; autoPush();
   sub("hr", 1, () => api.listenDoc("hr/" + u, (d) => { if (d) hr[u] = d; else delete hr[u]; if (d?.active === false) { role = "off"; } else if (role === "off") role = "bar"; render(); }, onErr));
   sub("req", 1, () => api.listen("req", [["uid", "==", u]], (a) => { req = toMap(a); render(); }, onErr));
   sub("attC", 1, () => api.listen("att", [["uid", "==", u], ["s", "==", "C"]], (a) => { attC = toMap(a); render(); }, onErr));
@@ -2205,7 +2205,7 @@ $("#lReset").onclick = async () => { const e = $("#lEmail").value.trim(); if (!e
 $("#dHead").onclick = () => api.signInDemo("head");
 $("#dBar").onclick = () => api.signInDemo("bar", $("#dName").value.trim() || "Rina");
 $("#demoReset").onclick = () => { if (api?.reset) { api.reset(); toast("Data demo dihapus"); } };
-$("#logoutBtn").onclick = () => role === "bar" || role === "wait" ? open(`<h2>Keluar dari akun?</h2><p class="sub" style="margin-top:-6px">Kamu perlu kode WhatsApp lagi untuk masuk.</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="loOk">Keluar</button></div>`, () => { $("#loOk").onclick = () => { close(); api.signOut(); }; }) : api.signOut();
+$("#logoutBtn").onclick = () => role === "bar" || role === "wait" ? open(`<h2>Keluar dari akun?</h2><p class="sub" style="margin-top:-6px">Kamu perlu kode WhatsApp lagi untuk masuk.</p><div class="acts"><button class="btn" data-close>Batal</button><button class="btn danger" id="loOk">Keluar</button></div>`, () => { $("#loOk").onclick = () => { close(); signOutAll(); }; }) : signOutAll();
 $("#regOk").onclick = async () => {
   const n = $("#regName").value.trim(); if (!n) { $("#regName").focus(); return; }
   $("#regOk").disabled = true; $("#regMsg").textContent = "";
@@ -2241,6 +2241,56 @@ try { navigator.storage?.persist?.(); } catch {}
 if ("serviceWorker" in navigator && location.protocol !== "file:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+/* ---------- notifikasi aplikasi (Web Push): masuk walau aplikasi ditutup ---------- */
+const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+const pushKey = "tepi-push-on";
+function pushState() {
+  if (!api || api.mode === "demo" || !user || (role !== "bar" && role !== "hb")) return "";
+  if (isIOS && !isStandalone()) return "install";
+  if (!pushOk()) return "";
+  if (Notification.permission === "denied") return "denied";
+  let on = ""; try { on = localStorage.getItem(pushKey) || ""; } catch {}
+  return Notification.permission === "granted" && on === user.uid ? "" : "off";
+}
+let pushBarHtml = null;
+function renderPushBar() {
+  const st = pushState(), ic = `<i>${svg("bell", 18)}</i>`;
+  const html = st === "off" ? `${ic}<span>Aktifkan notifikasi supaya pengingat tetap masuk walau aplikasi ditutup.</span><button class="btn sm pri" data-push>Aktifkan</button>`
+    : st === "install" ? `${ic}<span>Supaya notifikasi bisa masuk, pasang aplikasi ke layar utama dulu, lalu buka dari ikonnya.</span><button class="btn sm" data-pushinst>Caranya</button>`
+    : st === "denied" ? `${ic}<span>Notifikasi diblokir. Buka <b>Pengaturan HP → Notifikasi → Tepi Absen</b>, lalu izinkan.</span>` : "";
+  if (html === pushBarHtml) return; pushBarHtml = html;
+  document.querySelectorAll(".pushbar").forEach((el) => { el.hidden = !html; el.innerHTML = html; });
+}
+async function syncPush() {
+  const reg = await navigator.serviceWorker.ready, { key } = await api.fn("push_key");
+  let s = await reg.pushManager.getSubscription();
+  if (s && s.options?.applicationServerKey && b64u(s.options.applicationServerKey) !== key) { await s.unsubscribe().catch(() => {}); s = null; }
+  if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+  await api.fn("push_sub", { sub: s.toJSON(), ua: navigator.userAgent });
+  try { localStorage.setItem(pushKey, user.uid); } catch {}
+}
+async function enablePush(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const perm = await Notification.requestPermission(); // harus langsung dari ketukan (syarat iPhone)
+    if (perm !== "granted") { toast(perm === "denied" ? "Notifikasi ditolak. Izinkan dari Pengaturan HP." : "Notifikasi belum diizinkan"); return; }
+    await syncPush(); toast("Notifikasi aktif ✓");
+    api.fn("push_test").catch(() => {});
+  } catch (e) { fail(e); }
+  finally { if (btn) btn.disabled = false; pushBarHtml = null; render(); }
+}
+// perangkat yang sudah mengizinkan: perbarui langganan diam-diam setiap masuk
+function autoPush() { if (api?.mode === "demo" || !pushOk() || Notification.permission !== "granted" || (isIOS && !isStandalone())) return; syncPush().then(() => { pushBarHtml = null; render(); }, () => {}); }
+async function signOutAll() {
+  try {
+    if (pushOk() && api.mode !== "demo") await Promise.race([(async () => { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (s) { await api.fn("push_unsub", { endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe(); } })(), new Promise((r) => setTimeout(r, 3000))]);
+    localStorage.removeItem(pushKey);
+  } catch {}
+  api.signOut();
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-push]"); if (b) enablePush(b); else if (e.target.closest("[data-pushinst]")) $("#installBtn").click(); });
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("#installBtn").hidden = false; });
 if (isIOS && !isStandalone()) $("#installBtn").hidden = false;
 addEventListener("appinstalled", () => { $("#installBtn").hidden = true; toast("Aplikasi terpasang di HP"); });

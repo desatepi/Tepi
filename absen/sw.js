@@ -1,5 +1,5 @@
 // Service worker: membuat aplikasi bisa dipasang dan tetap terbuka walau sinyal lemah.
-const CACHE = "tepi-absen-v49";
+const CACHE = "tepi-absen-v50";
 const SHELL = ["./", "index.html", "app.js", "data.js", "sky.js", "so-data.js", "libur.js", "gas.js", "config.js", "../config.js", "../supabase.js", "manifest.webmanifest", "absen-180.png", "absen-192.png", "absen-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -16,4 +16,19 @@ self.addEventListener("fetch", (e) => {
     fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; })
       .catch(() => caches.match(e.request).then((r) => r || caches.match("index.html")))
   );
+});
+
+// notifikasi aplikasi: tampil walau aplikasi ditutup
+self.addEventListener("push", (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Tepi Absen", { body: d.body || "", icon: "absen-192.png", tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url || "./" } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "./", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ws) => {
+    const w = ws.find((x) => x.url.startsWith(self.registration.scope));
+    if (w) return w.focus().then((f) => (f && f.navigate ? f.navigate(url) : f)).catch(() => self.clients.openWindow(url));
+    return self.clients.openWindow(url);
+  }));
 });

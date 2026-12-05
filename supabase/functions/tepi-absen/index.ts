@@ -3,6 +3,8 @@
 // - Barista mengirim list belanja → otomatis ke WA head bar & grup WA vendor (khusus bahan baku vendor)
 // Pengiriman WhatsApp memakai token Fonnte yang sama dengan sistem Tepi (tepi_private.wa).
 // Fungsi ini terpisah dari tepi-pay supaya pembayaran tidak terganggu.
+// - Notifikasi aplikasi (Web Push) ikut dikirim untuk setiap pengingat, masuk walau aplikasi ditutup.
+import { sendPush, makeVapid, type Vapid, type Sub } from "./push.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL") || "";
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -69,6 +71,37 @@ async function authUser(req: Request) {
   const u = await r.json();
   return u?.id && !u.is_anonymous ? u : null;
 }
+/* ---------- notifikasi aplikasi (Web Push) ---------- */
+async function vapid(): Promise<Vapid> {
+  const s = await setting("push"); if (s?.jwk && s?.pub) return s;
+  await saveSetting("push", await makeVapid("https://tepipangandaran.web.id"));
+  return await setting("push");
+}
+type Note = { title: string; body: string; url?: string; tag?: string };
+const APP = "https://tepipangandaran.web.id/absen/";
+async function push(uids: string[], n: Note) {
+  uids = [...new Set(uids.filter(Boolean))]; if (!uids.length) return 0;
+  const rows = await q(`absen_push?user_id=in.(${uids.join(",")})&select=endpoint,sub`); if (!rows.length) return 0;
+  const v = await vapid(); let ok = 0;
+  await Promise.all(rows.map(async (r: { endpoint: string; sub: Sub }) => {
+    try {
+      const st = await sendPush(v, r.sub, { ...n, url: n.url || APP });
+      if (st >= 200 && st < 300) { ok++; await rest(`absen_push?endpoint=eq.${encodeURIComponent(r.endpoint)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_ok: new Date().toISOString() }) }); }
+      else if (st === 404 || st === 410) await rest(`absen_push?endpoint=eq.${encodeURIComponent(r.endpoint)}`, { method: "DELETE" });
+    } catch (_) { /* satu perangkat gagal tidak menghentikan yang lain */ }
+  }));
+  return ok;
+}
+const adminIds = async () => (await q("admins?select=user_id")).map((r: { user_id: string }) => r.user_id);
+const pushAdmins = async (n: Note) => { try { return await push(await adminIds(), n); } catch (_) { return 0; } };
+// kirim ke satu barista: notifikasi aplikasi + WhatsApp (kalau ada nomor)
+async function notify(uid: string, wa: string | undefined, msg: string, n: Note) {
+  const r: string[] = [];
+  try { const k = await push([uid], n); if (k) r.push(`notif ${k} perangkat`); } catch (_) { /* abaikan */ }
+  if (wa) { try { await fonnte(wa, msg); r.push("WA terkirim"); } catch (e) { r.push("WA gagal: " + String((e as Error).message)); } }
+  return r.length ? r.join(" · ") : "belum ada nomor WA / notifikasi";
+}
+
 const isAdmin = async (uid: string) => (await q(`admins?user_id=eq.${uid}&select=user_id`)).length > 0;
 async function isStaff(uid: string) {
   const s = await q(`staff?user_id=eq.${uid}&select=role,name`);
@@ -114,10 +147,10 @@ async function sendReminders(force = false) {
   const besok = tgl(addDays(day, 1));
   const res: Record<string, string> = {};
   for (const id of ids) {
-    if (!ph[id]) { res[nm[id] || id] = "belum ada nomor WA"; continue; }
     const msg = `Halo ${nm[id] || "barista"} 👋\nSudah jam ${c.remindAt || "20:00"}, waktunya list *belanja harian* untuk besok (${besok}).\n\nIsi di sini ya:\n${link}\n\nList akan otomatis terkirim ke head bar. Terima kasih! ☕`;
-    try { await fonnte(ph[id], msg); res[nm[id] || id] = "terkirim"; } catch (e) { res[nm[id] || id] = String((e as Error).message || e); }
+    res[nm[id] || id] = await notify(id, ph[id], msg, { title: "🛒 Waktunya list belanja", body: `Isi list belanja harian untuk besok (${besok}).`, url: link, tag: "belanja" });
   }
+  if (!ids.length) await pushAdmins({ title: "⚠️ Pengingat belanja", body: `Jam ${c.remindAt || "20:00"} tidak ada barista yang bertugas. Isi list belanja dari aplikasi.`, url: APP + "#hbelanja", tag: "belanja" });
   if (!ids.length && c.hbWa) { try { await fonnte(c.hbWa, `⚠️ Pengingat belanja jam ${c.remindAt || "20:00"}: tidak ada barista yang terjadwal / sedang bekerja. Isi list belanja dari aplikasi Tepi Absen.`); } catch (_) { /* abaikan */ } }
   return { day, sent: res };
 }
@@ -142,9 +175,8 @@ async function remindTomorrow(c: any, day: string, nowMin: number, force = false
   const ids = rows.map((r: { user_id: string }) => r.user_id), nm = await names(ids), ph = await phones(ids), res: Record<string, string> = {};
   for (const r of rows) {
     const s = r.shift === "off" ? null : shiftOfRow(c, r.shift, tmr), pk = Object.keys(PIKET).filter((t) => pkWho(c, t, tmr) === r.user_id).map((t) => PIKET[t]);
-    if (!ph[r.user_id]) { res[nm[r.user_id] || r.user_id] = "belum ada nomor WA"; continue; }
     const msg = s ? `Halo ${nm[r.user_id] || "barista"} 👋\nBesok *${tgl(tmr)}* kamu shift *${s.name} ${s.start}–${s.end}*.${pk.length ? `\nPiket: *${pk.join(", ")}*.` : ""}\n\nJangan lupa absen masuk ya ☕` : `Halo ${nm[r.user_id] || "barista"} 👋\nBesok *${tgl(tmr)}* kamu *libur*. Selamat istirahat! 🌴`;
-    try { await fonnte(ph[r.user_id], msg); res[nm[r.user_id] || r.user_id] = "terkirim"; } catch (e) { res[nm[r.user_id] || r.user_id] = String((e as Error).message); }
+    res[nm[r.user_id] || r.user_id] = await notify(r.user_id, ph[r.user_id], msg, s ? { title: `📅 Besok shift ${s.name} ${s.start}–${s.end}`, body: `${tgl(tmr)}${pk.length ? ` · Piket: ${pk.join(", ")}` : ""}. Jangan lupa absen masuk ☕`, tag: "besok" } : { title: "🌴 Besok kamu libur", body: `${tgl(tmr)}. Selamat istirahat!`, tag: "besok" });
   }
   return { tmr, sent: res };
 }
@@ -163,8 +195,9 @@ async function lateAlerts(c: any, day: string, nowMin: number) {
   const nm = await names(ids), ph = await phones(ids), res: Record<string, string> = {};
   for (const r of miss) {
     const s = shiftOfRow(c, r.shift, day);
-    if (ph[r.user_id]) { try { await fonnte(ph[r.user_id], `⏰ Halo ${nm[r.user_id] || "barista"}, shift *${s.name}* mulai ${s.start} tapi kamu belum absen masuk.\nKalau sudah di kedai, absen sekarang ya: ${(c.siteUrl || "https://tepipangandaran.web.id/absen/")}`); res[nm[r.user_id]] = "terkirim"; } catch (e) { res[nm[r.user_id]] = String((e as Error).message); } }
+    res[nm[r.user_id] || r.user_id] = await notify(r.user_id, ph[r.user_id], `⏰ Halo ${nm[r.user_id] || "barista"}, shift *${s.name}* mulai ${s.start} tapi kamu belum absen masuk.\nKalau sudah di kedai, absen sekarang ya: ${(c.siteUrl || "https://tepipangandaran.web.id/absen/")}`, { title: "⏰ Kamu belum absen masuk", body: `Shift ${s.name} mulai ${s.start}. Kalau sudah di kedai, absen sekarang ya.`, url: APP + "#babsen", tag: "telat" });
   }
+  await pushAdmins({ title: `⏰ ${miss.length} barista belum absen`, body: miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `${nm[r.user_id] || "?"} (${s.name} ${s.start})`; }).join(", "), url: APP + "#habsen", tag: "telat-hb" });
   if (c.hbWa) { try { await fonnte(c.hbWa, `⏰ *Belum absen* (${tgl(day)})\n${miss.map((r: { user_id: string; shift: string }) => { const s = shiftOfRow(c, r.shift, day); return `• ${nm[r.user_id] || "?"} — shift ${s.name} ${s.start}`; }).join("\n")}`); } catch (_) { /* abaikan */ } }
   return { late: res };
 }
@@ -289,7 +322,12 @@ async function swapNotify(user: any, admin: boolean, body: any) {
   if (!admin && w.from_uid !== user.id && w.to_uid !== user.id) throw new Error("Bukan permintaanmu");
   const c = await cfg(), nm = await names([w.from_uid, w.to_uid]), ph = await phones([w.from_uid, w.to_uid]);
   const A = nm[w.from_uid] || "Rekan", B = nm[w.to_uid] || "Rekan", link = c.siteUrl || "https://tepipangandaran.web.id/absen/", d = tgl(w.date);
-  const msgs: [string, string][] = [];
+  const msgs: [string, string][] = [], P = (uid: string, title: string, b: string) => push([uid], { title, body: b, url: APP + "#babsen", tag: "swap-" + id }).catch(() => 0);
+  if (w.status === "mate") await P(w.to_uid, "🔁 Ajakan tukar shift", `${A} mengajak tukar shift ${d}. Setuju atau tolak di aplikasi.`);
+  else if (w.status === "hb") { await pushAdmins({ title: "🔁 Tukar shift menunggu persetujuan", body: `${d}: ${A} (${w.from_shift}) ⇄ ${B} (${w.to_shift})`, url: APP + "#hdash", tag: "swap-" + id }); await P(w.from_uid, "🔁 Tukar shift disetujui rekan", `${B} setuju tukar shift ${d}. Menunggu head bar.`); }
+  else if (w.status === "ok") { await P(w.from_uid, "✅ Tukar shift disetujui", `${d}: shift kamu sekarang ${w.to_shift}.`); await P(w.to_uid, "✅ Tukar shift disetujui", `${d}: shift kamu sekarang ${w.from_shift}.`); }
+  else if (w.status === "no") { await P(w.from_uid, "❌ Tukar shift tidak disetujui", `${d} dengan ${B}. Jadwal tetap.`); if (w.decided_at && user.id !== w.to_uid) await P(w.to_uid, "❌ Tukar shift tidak disetujui", `${d} dengan ${A}. Jadwal tetap.`); }
+  else if (w.status === "cancel") await P(w.to_uid, "↩️ Ajakan tukar shift dibatalkan", `${A} membatalkan ajakan tukar shift ${d}.`);
   if (w.status === "mate") msgs.push([ph[w.to_uid], `🔁 *Ajakan tukar shift*\n${A} mengajak tukar shift pada *${d}*.\nKamu: ${w.to_shift} → *${w.from_shift}*\n${A}: ${w.from_shift} → ${w.to_shift}${w.note ? `\nAlasan: ${w.note}` : ""}\n\nSetuju atau tolak di aplikasi:\n${link}`]);
   else if (w.status === "hb") { msgs.push([c.hbWa, `🔁 *Tukar shift menunggu persetujuan*\n${d}\n${A} (${w.from_shift}) ⇄ ${B} (${w.to_shift})${w.note ? `\nAlasan: ${w.note}` : ""}\n${B} sudah setuju. Putuskan di dashboard:\n${link}`]); msgs.push([ph[w.from_uid], `🔁 ${B} setuju tukar shift ${d}. Menunggu persetujuan head bar.`]); }
   else if (w.status === "ok") for (const [u, sh] of [[w.from_uid, w.to_shift], [w.to_uid, w.from_shift]]) msgs.push([ph[u], `✅ *Tukar shift disetujui*\n${d}: shift kamu sekarang *${sh}*. Jadwal & piket sudah diperbarui.`]);
@@ -313,8 +351,9 @@ async function birthdays(c: any, day: string, nowMin: number, force = false) {
     if (r.start && r.start.slice(5) === md && y - +r.start.slice(0, 4) >= 1) ev.push(`🎉 *Selamat ${y - +r.start.slice(0, 4)} tahun di Tepi, ${n}!*\nTerima kasih atas kerja kerasnya selama ini. Semangat terus! ☕`);
     if (r.birth && r.birth.slice(5) === tmd) besok.push(`🎂 ${nm[r.user_id]} ulang tahun ke-${y - +r.birth.slice(0, 4) + (tmd < md ? 1 : 0)}`);
     if (r.start && r.start.slice(5) === tmd && y - +r.start.slice(0, 4) >= 1) besok.push(`🎉 ${nm[r.user_id]} genap ${y - +r.start.slice(0, 4)} tahun di Tepi`);
-    for (const m of ev) { if (!ph[r.user_id]) { res[n] = "belum ada nomor WA"; continue; } try { await fonnte(ph[r.user_id], m); res[n] = "terkirim"; } catch (e) { res[n] = String((e as Error).message); } }
+    for (const m of ev) res[n] = await notify(r.user_id, ph[r.user_id], m, { title: m.split("\n")[0].replace(/\*/g, ""), body: m.split("\n").slice(1).join(" "), tag: "ultah" });
   }
+  if (besok.length) await pushAdmins({ title: "📅 Besok hari spesial tim", body: besok.join(" · "), tag: "ultah-hb" });
   if (besok.length && c.hbWa) { try { await fonnte(c.hbWa, `📅 *Besok hari spesial tim*\n${besok.join("\n")}\n\nSiapkan ucapan atau kejutan kecil ya 🎁`); res.headbar = "terkirim"; } catch (e) { res.headbar = String((e as Error).message); } }
   return res;
 }
@@ -434,6 +473,7 @@ async function shopSubmit(user: any, staff: any, body: any) {
   const body1 = `${head}Dari: ${who}\n${vend.length ? `\n*Bahan baku (ke grup vendor)*\n${listText(vend)}\n` : ""}${other.length ? `\n*Barang lain (tidak ke grup)*\n${listText(other)}\n` : ""}${note ? `\nCatatan: ${note}` : ""}`.trimEnd();
   const body2 = `${head}\n${listText(vend)}\n\nTerima kasih 🙏`;
   const sent: Record<string, string> = {};
+  await pushAdmins({ title: `🛒 List belanja dari ${who}`, body: `${items.length} item untuk ${tgl(date)}${vend.length ? ` · ${vend.length} bahan baku vendor` : ""}`, url: APP + "#hbelanja", tag: "shop-" + date });
   if (c.hbWa) { try { await fonnte(c.hbWa, body1 + "\n\n_Terkirim otomatis dari Tepi Absen_"); sent.head = "ok"; } catch (e) { sent.head = String((e as Error).message); } } else sent.head = "Nomor WA head bar belum diatur";
   if (!vend.length) sent.vendor = "tidak ada bahan baku";
   else if (c.vendorGroup && c.vendorAuto !== false) { try { await fonnte(c.vendorGroup, body2); sent.vendor = "ok"; } catch (e) { sent.vendor = String((e as Error).message); } } else sent.vendor = c.vendorGroup ? "menunggu head bar" : "Grup vendor belum diatur";
@@ -491,6 +531,15 @@ Deno.serve(async (req) => {
     const user = await authUser(req);
     if (!user) return json({ ok: false, error: "Silakan masuk dulu" }, 401);
     const admin = await isAdmin(user.id);
+    if (body.action === "push_key") return json({ ok: true, key: (await vapid()).pub });
+    if (body.action === "push_sub") {
+      if (!admin && !(await isStaff(user.id))) return json({ ok: false, error: "Akun ini belum terdaftar sebagai staf aktif" }, 403);
+      const sb = body.sub; if (!sb?.endpoint || !/^https:\/\//.test(sb.endpoint) || !sb.keys?.p256dh || !sb.keys?.auth) return json({ ok: false, error: "Langganan tidak valid" }, 400);
+      await upsert("absen_push", { endpoint: sb.endpoint, user_id: user.id, sub: { endpoint: sb.endpoint, keys: { p256dh: sb.keys.p256dh, auth: sb.keys.auth } }, ua: String(body.ua || "").slice(0, 200) }, "endpoint");
+      return json({ ok: true });
+    }
+    if (body.action === "push_unsub") { if (body.endpoint) await rest(`absen_push?endpoint=eq.${encodeURIComponent(String(body.endpoint))}&user_id=eq.${user.id}`, { method: "DELETE" }); return json({ ok: true }); }
+    if (body.action === "push_test") return json({ ok: true, sent: await push([user.id], { title: "🔔 Notifikasi Tepi Absen aktif", body: "Pengingat belanja, jadwal, absen & tukar shift akan masuk ke sini walau aplikasi ditutup.", tag: "tes" }) });
     if (body.action === "shop_items") { if (!admin && !(await isStaff(user.id))) return json({ ok: false, error: "Khusus staf" }, 403); return json({ ok: true, items: await suggestions() }); }
     if (body.action === "shop_submit") {
       const staff = admin ? { name: "Head bar" } : await isStaff(user.id);

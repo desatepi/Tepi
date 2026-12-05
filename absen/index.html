@@ -404,6 +404,8 @@ table.rank{width:100%;border-collapse:collapse;font-size:13.5px}
 
 /* belanja & lembur */
 .wabar{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;background:#FFF4E2;border:1px solid rgba(183,121,31,.3);border-radius:16px;padding:12px 14px;margin-bottom:12px;font-size:13.5px;font-weight:700;color:#6B4A12}
+.pushbar{background:#EEF5F3;border-color:rgba(46,94,90,.25);color:var(--sea-deep)}
+.pushbar i{background:var(--sea)!important}
 .wabar i{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:#25D366;color:#fff;font-style:normal}
 .otcard{margin-top:12px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
 .otcard small{display:block;font-size:.76rem;font-weight:800;color:var(--ink-2)}
@@ -1029,6 +1031,7 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
   <div class="bx">
     <div class="bx-hero" id="clock"></div>
     <div class="bx-cards">
+      <div class="wabar pushbar" hidden></div>
       <div class="wabar" id="bWaBar" hidden></div>
       <div class="card swcard" id="bSwap" hidden></div>
       <div class="card pkcard" id="bPiket" hidden></div>
@@ -1121,6 +1124,7 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
     <div><p class="sub" id="hGreet" style="margin:0 0 4px"></p><h1 class="big">Ringkasan <em>hari ini</em></h1></div>
     <div class="dh-act"><span class="live" title="Data diperbarui otomatis"><i></i>Live</span><button class="btn sm" id="hExport"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Rekap gaji</button></div>
   </div>
+  <div class="wabar pushbar" hidden></div>
   <div class="k4" id="hKpi"></div>
   <div class="dgrid">
     <div class="card pnl wide sotop" id="hSo"></div>
