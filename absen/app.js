@@ -124,6 +124,7 @@ function doRender() {
   if (role === "bar") maybeInstall();
   document.body.classList.toggle("noside", !vs.length);
   document.body.classList.toggle("islogin", role === "login");
+  document.body.classList.toggle("r-bar", role === "bar" || role === "wait");
   $("#sideFoot").hidden = !user;
   $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" ? "Barista · " + nm(user.uid) : "Absensi & operasional";
   try {
@@ -210,21 +211,12 @@ let stampNext = "";
 function renderBAbsen() {
   renderBPiket(); renderBSlip(); renderBScore();
   const id = user.uid, t = today(), v = dayOf(id, t), c = $("#clock"), h = new Date().getHours(), sh = shiftOf(id, t);
-  $("#greet").textContent = (h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam") + ", " + nm(id);
-  const shTxt = sh === "off" ? "Jadwal: libur" : sh ? `Shift ${esc(sh.name)} · ${esc(sh.start)}–${esc(sh.end)}` : `Jam masuk ${esc(cfg.jam || "-")}`;
-  let b = `<div><div class="sub" style="margin:0">${longD(t)}</div><div class="time" id="tick">${hm(Date.now())}</div><div class="chipgeo" style="justify-content:center;margin-top:8px">${shTxt}${cfg.geoOn && cfg.loc ? ` · ${svg("pin", 14)} absen di kedai` : ""}</div></div>`;
-  if (v && v.s !== "H") b += `<div class="stampbox"><div class="stp" style="--c:#fff">Hari ini<b>${SL[v.s]}</b></div></div><p class="calc">${esc(v.n || "Dicatat oleh head bar.")}</p>`;
-  else if (!tIn(v)) b += `<button class="punch" id="pIn">Absen masuk</button>`;
-  else {
-    const lm = lateMin(v, id, t);
-    b += `<div class="stampbox"><div class="stp ${stampNext === "in" ? "stamp" : ""}" style="--c:${lm ? "#F0A04B" : "#7FD3A8"}">Masuk<b>${esc(tIn(v))}</b></div>${tOut(v) ? `<div class="stp ${stampNext === "out" ? "stamp" : ""}" style="--c:#FFE2B8">Pulang<b>${esc(tOut(v))}</b></div>` : ""}</div>
-    <p class="calc">${lm ? `Telat ${lm} menit dari jam ${esc(startTime(id, t))}` : "Tepat waktu. Semangat!"}${v.geo?.dist != null ? ` · ${meters(v.geo.dist)} dari kedai` : ""}</p>${tOut(v) ? otPrompt(id, t) : '<button class="punch out" id="pOut">Absen pulang</button>'}`;
-  }
-  c.innerHTML = b; stampNext = "";
+  c.innerHTML = bxHero(id, t, v, sh, h); stampNext = ""; bxTick(); bxLoc();
+
   const ym = ymOf(t), k = count(id, ym);
   $("#bSum").innerHTML = [["H", "Hadir", k.H], ["S", "Telat", k.T], ["I", "Izin/sakit", k.I + k.S], ["C", "Cuti", k.C]].map(([s, l, n]) => `<div style="--c:var(--${s})"><b>${n}</b><span>${l}</span></div>`).join("");
   const mon0 = monday(t);
-  renderBWeek();
+  renderBWeek(); renderBCal();
   const wa = waMap[id]?.wa;
   $("#bWaBar").hidden = !!wa;
   $("#bWaBar").innerHTML = `<i>${svg("bell", 18)}</i><span>Isi nomor WhatsApp-mu untuk pengingat belanja jam ${esc(cfg.remindAt || "20:00")}.</span><button class="btn sm" id="bWaSet">Isi</button>`;
@@ -892,6 +884,84 @@ function renderHWeek() {
   $("#hWeek").innerHTML = weekHead(dWeek, dWeek === monday(today()), "wk") +
     (tm.length ? weekHtml(dWeek, tm, true) + `<div class="wkf"><button class="btn sm" data-wkshare="${dWeek}">${SHARE_IC} Bagikan gambar</button><a class="btn sm" href="#hjadwal" id="wkEdit">Atur & acak</a></div>` : '<p class="calc">Belum ada barista.</p>');
 }
+/* ===== hero absen barista (gaya aplikasi absensi) ===== */
+const BXI = {
+  hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M12 10.5V9a1.5 1.5 0 0 1 3 0v2"/><path d="M15 11a1.5 1.5 0 0 1 3 0v3.5A6.5 6.5 0 0 1 11.5 21h-.6a6 6 0 0 1-4.6-2.2L3.6 15.5a1.6 1.6 0 0 1 2.3-2.2L9 15.5"/><path d="M6.5 4.5a4 4 0 0 1 8 0" opacity=".55"/></svg>',
+  cin: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  cout: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M14 9h6V3"/><path d="M12 8v4l2.5 1.5"/></svg>',
+  hrs: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  pin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>'
+};
+const RING = 2 * Math.PI * 92;
+function workSpan(id, t, v) {
+  if (!tIn(v)) return null;
+  const sh = shiftOf(id, t), a = mins(tIn(v)), end = tOut(v) ? mins(tOut(v)) : new Date().getHours() * 60 + new Date().getMinutes();
+  let el = end - a; if (el < 0) el += 1440;
+  let dur = 480; if (sh && sh !== "off" && sh.start && sh.end) { dur = mins(sh.end) - mins(sh.start); if (dur <= 0) dur += 1440; }
+  return { el, dur, p: Math.min(1, el / dur) };
+}
+const hmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+function bxHero(id, t, v, sh, h) {
+  const hi = (h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam") + ", " + esc(nm(id).split(" ")[0]);
+  const d = new Date(), tm = hm(Date.now());
+  let mid = "";
+  const shName = sh === "off" ? "Libur" : sh ? "Shift " + esc(sh.name) : "Absen masuk", shTime = sh && sh !== "off" ? `${esc(sh.start)} – ${esc(sh.end)}` : "";
+  if (v && v.s !== "H") mid = `<div class="bx-ring"><svg viewBox="0 0 200 200"><circle class="tr" cx="100" cy="100" r="92"/></svg><div class="in"><b style="font-size:28px;font-weight:600">${SL[v.s]}</b><span>${esc(v.n || "dicatat head bar")}</span></div></div>`;
+  else if (!tIn(v)) mid = `<button class="bx-btn pulse" id="pIn" aria-label="Absen masuk">${BXI.hand}<b>${shName}</b>${shTime ? `<small>${shTime}</small>` : ""}</button>`;
+  else {
+    const w = workSpan(id, t, v), lm = lateMin(v, id, t), done = !!tOut(v);
+    mid = `<div class="bx-ring"><svg viewBox="0 0 200 200"><defs><linearGradient id="bxg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B4D4D6"/><stop offset="1" stop-color="#3F6E72"/></linearGradient></defs><circle class="tr" cx="100" cy="100" r="92"/><circle class="pr" id="bxPr" cx="100" cy="100" r="92" stroke-dasharray="${RING}" stroke-dashoffset="${RING * (1 - w.p)}"/></svg><div class="in"><b id="bxEl">${hmm(w.el)}</b><span>${done ? "Total kerja" : "Waktu kerja"}</span></div></div>
+    <p class="bx-note ${lm ? "late" : ""}">${done ? "Shift selesai, terima kasih! 🙌" : lm ? `Telat ${lm} menit dari ${esc(startTime(id, t))}` : "Tepat waktu. Semangat! ☕"}</p>
+    ${done ? otPrompt(id, t) : '<button class="bx-end" id="pOut">AKHIRI SHIFT</button>'}`;
+  }
+  const w = workSpan(id, t, v);
+  return `<div class="bx-hi">${hi}</div><div class="bx-time"><span id="tick">${tm}</span><small>WIB</small></div><div class="bx-date">${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()].slice(0, 3)} ${d.getFullYear()}</div>
+  ${mid}
+  <div class="bx-loc" id="bxLoc">${BXI.pin}<span>${cfg.geoOn && cfg.loc ? "Lokasi dicek saat absen" : sh === "off" ? "Hari ini kamu libur" : shTime ? `Jadwal ${shName.toLowerCase()} ${shTime}` : "Belum ada jadwal hari ini"}</span></div>
+  <div class="bx-stats"><div><i>${BXI.cin}</i><b>${tIn(v) ? esc(tIn(v)) : "--:--"}</b><span>Masuk</span></div><div><i>${BXI.cout}</i><b>${tOut(v) ? esc(tOut(v)) : "--:--"}</b><span>Pulang</span></div><div><i>${BXI.hrs}</i><b id="bxHrs">${w ? hmm(w.el) : "--:--"}</b><span>Jam kerja</span></div></div>`;
+}
+function bxTick() {
+  if (role !== "bar" || !user) return;
+  const v = dayOf(user.uid, today()), w = workSpan(user.uid, today(), v); if (!w || tOut(v)) return;
+  const el = $("#bxEl"), pr = $("#bxPr"), hr = $("#bxHrs");
+  if (el) el.textContent = hmm(w.el); if (hr) hr.textContent = hmm(w.el); if (pr) pr.setAttribute("stroke-dashoffset", RING * (1 - w.p));
+}
+setInterval(bxTick, 20000);
+let bxGeo = null, bxGeoAt = 0;
+async function bxLoc() {
+  const el = $("#bxLoc"); if (!el || !(cfg.geoOn && cfg.loc)) return;
+  const show = () => { if (!bxGeo || !$("#bxLoc")) return; const ok = bxGeo.dist - Math.min(bxGeo.acc, 60) <= (+cfg.rad || 100); $("#bxLoc").className = "bx-loc " + (ok ? "ok" : "bad"); $("#bxLoc").innerHTML = `${BXI.pin}<span>${ok ? "Kamu di area kedai" : "Kamu di luar area kedai"} · ${meters(bxGeo.dist)}</span>`; };
+  show();
+  if (Date.now() - bxGeoAt < 120000) return;
+  try { const p = await navigator.permissions?.query({ name: "geolocation" }); if (p?.state !== "granted") return; } catch { return; }
+  bxGeoAt = Date.now();
+  try { const p = await getPos(); bxGeo = { ...p, dist: Math.round(haversine(p, cfg.loc)) }; show(); } catch {}
+}
+/* ===== kalender shift saya ===== */
+let bCalYm = null;
+function renderBCal() {
+  const el = $("#bCal"); if (!el) return; const id = user.uid, ym = bCalYm || ymOf(today()), t = today(), [P, S] = shiftPS();
+  const first = prs(ym + "-01"), end = monthEnd(ym), lead = (first.getDay() + 6) % 7, k = count(id, ym);
+  let g = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((x) => `<span class="dw">${x}</span>`).join("") + "<span></span>".repeat(lead);
+  for (const d of range(ym + "-01", end)) {
+    const x = shiftOf(id, d), v = dayOf(id, d), dd = prs(d);
+    let chip = '<i class="e">–</i>';
+    if (v && ["C", "I", "S"].includes(v.s)) chip = `<i style="--c:#E9D9B4;--c2:#5A4A22">${v.s === "C" ? "C" : v.s === "I" ? "I" : "S"}</i>`;
+    else if (x === "off") chip = '<i style="--c:#ECEAE4;--c2:#8A857A">L</i>';
+    else if (x && P && x.id === P.id) chip = '<i style="--c:#94BCBE">P</i>';
+    else if (x) chip = '<i style="--c:#1C1F1F">S</i>';
+    g += `<div class="bxc-d ${d === t ? "now" : ""} ${dd.getDay() === 0 ? "sun" : ""}"><span>${dd.getDate()}</span>${chip}</div>`;
+  }
+  el.innerHTML = `<div class="bxc-h"><h2>Jadwal shift saya</h2><div class="bxc-nav"><button id="bcPrev" aria-label="Bulan sebelumnya">‹</button><button id="bcNext" aria-label="Bulan berikutnya">›</button></div></div>
+  <div class="bxc-leg"><span style="--c:#94BCBE">Pagi</span><span style="--c:#1C1F1F">Sore</span><span style="--c:#ECEAE4;--c2:#8A857A">Libur</span><span style="--c:#E9D9B4;--c2:#5A4A22">Cuti/Izin</span></div>
+  <div class="bxc-m">${ymTxt(ym)}</div><div class="bxc-g">${g}</div>
+  <p class="bxc-sum">Hadir ${k.H} · telat ${k.T} · izin/sakit ${k.I + k.S} · cuti ${k.C}</p>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#bcPrev,#bcNext"); if (!b) return;
+  const ym = bCalYm || ymOf(today()); bCalYm = b.id === "bcPrev" ? prevYm(ym) : shiftYm(ym, 1); if (bCalYm === ymOf(today())) bCalYm = null;
+  syncSubs(); render();
+});
 function renderBScore() {
   const el = $("#bScore"); if (!el) return; const r = scoreOf(user.uid, ymOf(today()));
   el.hidden = r.score == null; if (r.score == null) return;
@@ -903,10 +973,43 @@ function renderBSlip() {
   el.innerHTML = `<button class="otl" data-myslip="${mine.ym}" style="display:grid;gap:1px;text-align:left;background:none;border:0;padding:0;width:100%"><small style="font-size:11.5px;font-weight:800;color:var(--ink-2)">Slip gaji ${ymTxt(mine.ym)}</small><b style="font-family:var(--display);font-weight:500;font-size:22px">${rpN(slipOf(user.uid, mine.ym).total)}</b></button><button class="btn sm" data-myslip="${mine.ym}">Lihat</button>`;
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-myslip]"); if (b) openSlip(user.uid, b.dataset.myslip, false); });
+let bxMode = "me", bxDay = null;
 function renderBWeek() {
-  const m0 = monday(today()), w = bWk || m0, tm = schedTeam();
-  $("#bWeekCard").innerHTML = weekHead(w, w === m0, "bw") + (tm.length ? weekHtml(w, tm, false) : '<p class="calc">Jadwal belum tersedia.</p>') + `<div class="wkf"><button class="btn sm" data-wkshare="${w}">${SHARE_IC} Bagikan gambar</button><button class="linkbtn" id="bHistOpen">Riwayat absen</button></div>`;
+  const el = $("#bWeekCard"); if (!el) return;
+  const t = today(), sel = bxDay || t, mon = monday(sel), tm = schedTeam(), me = user.uid, [P, S] = shiftPS();
+  const has = (d) => bxMode === "me" ? (() => { const x = shiftOf(me, d); return x && x !== "off"; })() : tm.some((id) => { const x = shiftOf(id, d); return x && x !== "off"; });
+  const strip = range(mon, addD(mon, 6)).map((d) => { const dd = prs(d); return `<button class="${d === sel ? "sel" : ""} ${has(d) ? "has" : ""}" data-bxd="${d}"><small>${HARI[dd.getDay()].slice(0, 3)}</small><b>${dd.getDate()}</b><i></i></button>`; }).join("");
+  const avs = (ids) => `<span class="bxs-av">${ids.slice(0, 3).map((id) => avatar(id, 1)).join("")}${ids.length > 3 ? `<span class="more">+${ids.length - 3}</span>` : ""}</span>`;
+  const { by, ps, ss } = weekRows(sel, tm), items = [];
+  const dur = (s) => { if (!s) return ""; let m = mins(s.end) - mins(s.start); if (m <= 0) m += 1440; return ` (${Math.round(m / 60)} jam)`; };
+  const shiftCard = (s, ids, bg, dot) => `<div class="bxs-it" style="--bg2:${bg};--dot:${dot}"><div><b>Shift ${esc(s?.name || "")}</b><small>${s ? `${esc(s.start)} – ${esc(s.end)}${dur(s)}` : ""}${bxMode === "all" ? " · " + ids.map((id) => esc(nm(id).split(" ")[0])).join(", ") : ""}</small></div>${avs(ids)}</div>`;
+  if (isOff(sel)) items.push('<div class="bxs-empty">Kedai tutup.</div>');
+  else if (bxMode === "me") {
+    const x = shiftOf(me, sel);
+    if (x === "off") items.push(`<div class="bxs-it" style="--bg2:#F3F1EC;--dot:#C9C2B5"><div><b>Libur</b><small>Selamat istirahat 🌴</small></div></div>`);
+    else if (x) { const mates = (P && x.id === P.id ? by.p : by.s); items.push(shiftCard(P && x.id === P.id ? ps : ss, mates, P && x.id === P.id ? "#EAF3F3" : "#E8EAEA", P && x.id === P.id ? "#94BCBE" : "#1C1F1F")); }
+    else items.push('<div class="bxs-empty">Belum ada jadwal.</div>');
+    for (const p of myPiket(me, sel)) { const dn = pkDone(p.id, sel); items.push(`<div class="bxs-it" style="--bg2:#FBF3E4;--dot:#E2B66B"><div><b>${p.ic} ${esc(p.name)}</b><small>Piket${dn ? " · selesai ✓" : ""}</small></div></div>`); }
+  } else {
+    if (by.p.length) items.push(shiftCard(ps, by.p, "#EAF3F3", "#94BCBE"));
+    if (by.s.length) items.push(shiftCard(ss, by.s, "#E8EAEA", "#1C1F1F"));
+    if (by.o.length) items.push(`<div class="bxs-it" style="--bg2:#F3F1EC;--dot:#C9C2B5"><div><b>Libur</b><small>${by.o.map((id) => esc(nm(id).split(" ")[0])).join(", ")}</small></div>${avs(by.o)}</div>`);
+    for (const p of PIKET) { const w = pkWho(p.id, sel); if (w) items.push(`<div class="bxs-it" style="--bg2:#FBF3E4;--dot:#E2B66B"><div><b>${p.ic} ${esc(p.name)}</b><small>Piket · ${esc(nm(w).split(" ")[0])}${w === me ? " (kamu)" : ""}${pkDone(p.id, sel) ? " · selesai ✓" : ""}</small></div>${avs([w])}</div>`); }
+    if (!items.length) items.push('<div class="bxs-empty">Belum ada jadwal.</div>');
+  }
+  const sd = prs(sel);
+  el.innerHTML = `<div class="bxc-h"><h2>Jadwal</h2><div class="bxc-nav"><button id="bxPrev" aria-label="Minggu sebelumnya">‹</button><button id="bxNext" aria-label="Minggu berikutnya">›</button></div></div>
+  <div class="bxs-tg"><button class="${bxMode === "me" ? "on" : ""}" data-bxm="me">Hanya saya</button><button class="${bxMode === "all" ? "on" : ""}" data-bxm="all">Semua</button></div>
+  <div class="bxs-wk">${strip}</div>
+  <div class="bxs-day"><div><b>${sd.getDate()}</b>${HARI[sd.getDay()].slice(0, 3)}</div><div class="bxs-list">${items.join("")}</div></div>
+  <div class="bxs-f"><button class="btn sm" data-wkshare="${mon}">${SHARE_IC} Bagikan jadwal</button><button class="linkbtn" id="bHistOpen">Riwayat absen</button></div>`;
 }
+document.addEventListener("click", (e) => {
+  const d = e.target.closest("[data-bxd]"), m = e.target.closest("[data-bxm]"), nv = e.target.closest("#bxPrev,#bxNext");
+  if (d) { bxDay = d.dataset.bxd === today() ? null : d.dataset.bxd; renderBWeek(); return; }
+  if (m) { bxMode = m.dataset.bxm; renderBWeek(); return; }
+  if (nv) { const sel = bxDay || today(); bxDay = addD(sel, nv.id === "bxPrev" ? -7 : 7); bWk = monday(bxDay); if (bWk === monday(today())) bWk = null; syncSubs(); render(); }
+});
 document.addEventListener("click", (e) => {
   const sh = e.target.closest("[data-wkshare]"); if (sh) return shareWeek(sh.dataset.wkshare);
   const id = e.target.closest("button")?.id; if (!id || !/^bw(Prev|Next|Now)$/.test(id)) return;
@@ -1538,7 +1641,7 @@ const toMap = (arr) => Object.fromEntries(arr.map((d) => [d.id, d]));
 function neededYms() {
   const t = ymOf(today()), s = new Set([t, prevYm(t)]);
   if (role === "hb") { s.add(payYm); const nx = addD(monday(today()), 7); s.add(ymOf(nx)); s.add(ymOf(addD(nx, 6))); s.add(ymOf(dWeek)); s.add(ymOf(addD(dWeek, 6))); s.add(mon); s.add(wMon); s.add(ymOf(oDay)); s.add(ymOf(addD(oDay, -7))); for (const d of weekDays()) s.add(ymOf(d)); for (const d of weekDays()) s.add(ymOf(addD(d, -7))); }
-  else { const m0 = monday(today()), w = bWk || m0; for (const d of [m0, addD(m0, 6), w, addD(w, 6)]) s.add(ymOf(d)); }
+  else { const m0 = monday(today()), w = bWk || m0; for (const d of [m0, addD(m0, 6), w, addD(w, 6)]) s.add(ymOf(d)); if (bCalYm) s.add(bCalYm); }
   return [...s].sort();
 }
 function syncSubs() {

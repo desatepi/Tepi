@@ -711,6 +711,84 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 .rrow .rv{text-align:right;font-variant-numeric:tabular-nums}
 
 .qpwrap{margin:4px -6px 0}.qpwrap .qp{border-width:7px;padding:20px 18px 16px;border-radius:22px}.qpwrap .qp h1{font-size:32px}.qpwrap .qp-brand b{font-size:30px}.qpwrap .qp-steps li{font-size:11.5px}.qpwrap .qp-foot{font-size:10px;flex-direction:column;align-items:center;gap:2px}
+
+/* ===== dashboard barista · warna logo Tepi (teal #94BCBE + tinta hitam) ===== */
+#v-babsen{--tl:#94BCBE;--tl2:#6E9EA2;--tl3:#3F6E72;--tl4:#244547;--tlb:#EAF3F3;--ink0:#1C1F1F}
+.bx{display:grid;gap:14px;margin-top:10px}
+@media(min-width:1024px){.bx{grid-template-columns:420px minmax(0,1fr);align-items:start}}
+.bx-hero{position:relative;overflow:hidden;background:#fff;border-radius:30px;padding:26px 20px 18px;text-align:center;box-shadow:0 20px 50px -30px rgba(36,69,71,.35);isolation:isolate}
+.bx-hero::before{content:"";position:absolute;inset:-40% -30% auto auto;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,var(--tlb),transparent 70%);z-index:-1}
+.bx-hero::after{content:"";position:absolute;inset:auto auto -120px -90px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(148,188,190,.25),transparent 70%);z-index:-1}
+.bx-hi{font-size:13px;font-weight:700;color:var(--tl3)}
+.bx-time{font-family:var(--body);font-weight:300;font-size:52px;letter-spacing:-.02em;color:var(--ink0);line-height:1.05;margin-top:8px;font-variant-numeric:tabular-nums}
+.bx-time small{font-size:18px;font-weight:600;color:var(--tl3);margin-left:4px}
+.bx-date{font-size:15px;color:#5E6767;font-weight:500}
+.bx-btn{position:relative;width:200px;height:200px;margin:24px auto 18px;border-radius:50%;border:0;cursor:pointer;color:#fff;font:inherit;display:grid;place-items:center;align-content:center;gap:8px;
+ background:radial-gradient(circle at 30% 25%,#B4D4D6 0%,var(--tl) 35%,var(--tl3) 100%);box-shadow:0 0 0 14px rgba(148,188,190,.18),0 0 0 30px rgba(148,188,190,.08),0 24px 40px -12px rgba(36,69,71,.55);transition:transform .15s}
+.bx-btn:active{transform:scale(.96)}
+.bx-btn svg{width:58px;height:58px}.bx-btn b{font-size:16px;font-weight:800}.bx-btn small{font-size:12px;font-weight:600;opacity:.85;margin-top:-6px}
+.bx-btn.pulse::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 0 rgba(148,188,190,.5);animation:bxp 2.2s infinite}
+@keyframes bxp{70%{box-shadow:0 0 0 26px rgba(148,188,190,0)}100%{box-shadow:0 0 0 0 rgba(148,188,190,0)}}
+.bx-ring{position:relative;width:210px;height:210px;margin:20px auto 14px}
+.bx-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.bx-ring .tr{fill:none;stroke:var(--tlb);stroke-width:12}.bx-ring .pr{fill:none;stroke:url(#bxg);stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset .6s}
+.bx-ring .in{position:absolute;inset:18px;border-radius:50%;background:#fff;box-shadow:0 12px 30px -16px rgba(36,69,71,.4);display:grid;place-items:center;align-content:center;gap:2px}
+.bx-ring .in b{font-weight:300;font-size:46px;color:var(--ink0);font-variant-numeric:tabular-nums;line-height:1}
+.bx-ring .in span{font-size:12.5px;color:#7A8484;font-weight:600}
+.bx-ring .dot{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--tl3);color:#fff;display:grid;place-items:center;font-size:13px;box-shadow:0 0 0 4px #fff}
+.bx-end{display:block;margin:4px auto 16px;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:14px;letter-spacing:.06em;color:#fff;background:var(--ink0);padding:14px 30px;border-radius:99px;box-shadow:0 14px 26px -12px rgba(0,0,0,.55)}
+.bx-loc{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#5E6767;font-weight:600;padding:6px 12px;border-radius:99px;background:var(--tlb)}
+.bx-loc.bad{background:#FBEDEA;color:#A2402C}.bx-loc.ok{color:var(--tl4)}
+.bx-stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px;padding-top:14px;border-top:1px solid #EEF1F1}
+.bx-stats div{display:grid;justify-items:center;gap:2px}
+.bx-stats i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--tl3);background:var(--tlb);margin-bottom:4px}
+.bx-stats b{font-size:17px;font-weight:800;color:var(--ink0);font-variant-numeric:tabular-nums}.bx-stats span{font-size:11.5px;color:#8A9393;font-weight:600}
+.bx-note{font-size:12.5px;color:#5E6767;font-weight:600;margin:0 0 6px}.bx-note.late{color:#A2402C}
+.bx-cards{display:grid;gap:12px;align-content:start;margin-bottom:28px}
+.bx-mini{display:grid;gap:12px}
+@media(min-width:620px){.bx-mini{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}
+#v-babsen .card{border-radius:22px;border-color:#E6EEEE}
+#v-babsen .otrow .btn.pri,#v-babsen .pkcard .btn.pri{background:var(--tl3);border-color:var(--tl3)}
+/* kalender shift */
+.bx-cal{padding:16px 14px 14px}
+.bxc-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.bxc-h h2{margin:0;font-size:1rem}
+.bxc-leg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.bxc-leg span{font-size:11.5px;font-weight:800;padding:5px 12px;border-radius:99px;color:var(--c2,#fff);background:var(--c)}
+.bxc-m{text-align:center;font-weight:800;font-size:14px;margin:6px 0}
+.bxc-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.bxc-g .dw{font-size:11px;font-weight:700;color:#8A9393;padding-bottom:4px}
+.bxc-d{display:grid;gap:2px;font-size:12.5px;font-weight:700;color:#3B4444}
+.bxc-d.now>span:first-child{color:#fff;background:var(--ink0);border-radius:99px;width:24px;justify-self:center}
+.bxc-d.sun>span:first-child{color:#B9502D}
+.bxc-d i{font-style:normal;font-size:12px;font-weight:800;padding:6px 0;border-radius:6px;background:var(--c,transparent);color:var(--c2,#fff)}
+.bxc-d i.e{color:#B8C1C1}
+.bxc-sum{font-size:12px;color:#6E7878;font-weight:600;margin-top:10px;text-align:center}
+.bxc-nav{display:flex;gap:6px}.bxc-nav button{width:32px;height:32px;border-radius:50%;border:1px solid #E1E9E9;background:#fff;font-size:16px;cursor:pointer}
+/* jadwal harian */
+.bx-sched{padding:16px 14px}
+.bxs-tg{display:grid;grid-template-columns:1fr 1fr;background:var(--tlb);border-radius:99px;padding:4px;margin:4px 0 12px}
+.bxs-tg button{border:0;background:transparent;font:inherit;font-weight:800;font-size:13px;padding:9px;border-radius:99px;color:#6E7878;cursor:pointer}
+.bxs-tg button.on{background:#fff;color:var(--tl4);box-shadow:0 4px 12px -6px rgba(36,69,71,.4)}
+.bxs-wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin-bottom:10px}
+.bxs-wk button{border:0;background:none;font:inherit;display:grid;justify-items:center;gap:4px;cursor:pointer;padding:2px 0}
+.bxs-wk small{font-size:11px;font-weight:700;color:#9AA3A3}
+.bxs-wk b{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:14.5px;font-weight:700;color:#3B4444}
+.bxs-wk .sel b{background:var(--tl3);color:#fff;box-shadow:0 8px 16px -8px rgba(36,69,71,.7)}
+.bxs-wk i{width:5px;height:5px;border-radius:50%;background:var(--tl);opacity:0}.bxs-wk .has i{opacity:1}
+.bxs-day{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start}
+.bxs-day>div:first-child{display:grid;justify-items:center;color:#9AA3A3;font-weight:700;font-size:12px}
+.bxs-day>div:first-child b{font-size:26px;font-weight:300;color:#7A8484;line-height:1.1}
+.bxs-list{display:grid;gap:8px}
+.bxs-it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:11px 12px;border-radius:14px;background:var(--bg2,#EAF3F3)}
+.bxs-it b{font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px;color:#1F2B2B}
+.bxs-it b::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--dot,var(--tl3));box-shadow:inset 0 0 0 3px rgba(255,255,255,.6)}
+.bxs-it small{display:block;font-size:12px;color:#5E6767;font-weight:600;margin-top:2px;padding-left:20px}
+.bxs-av{display:flex}.bxs-av .av{width:28px;height:28px;font-size:10.5px;margin-left:-8px;box-shadow:0 0 0 2px #fff}.bxs-av .more{width:28px;height:28px;border-radius:50%;background:#fff;font-size:10.5px;font-weight:800;display:grid;place-items:center;margin-left:-8px;color:#5E6767;box-shadow:0 0 0 2px #fff}
+.bxs-empty{font-size:13px;color:#8A9393;font-weight:600;padding:12px 0}
+.bxs-f{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}
+body.r-bar .menu a[aria-current=page]{color:#244547}
+body.r-bar .menu a[aria-current=page]::before{background:#94BCBE}
+@media(min-width:1024px){body.r-bar .menu a[aria-current=page] svg{color:#94BCBE}}
 </style>
 </head>
 <body>
@@ -790,17 +868,19 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
 
 <!-- ============ BARISTA ============ -->
 <section id="v-babsen" hidden>
-  <p class="sub bgreet" id="greet"></p>
-  <div class="cols">
-    <div class="clock" id="clock"></div>
-    <div class="bstack">
+  <div class="bx">
+    <div class="bx-hero" id="clock"></div>
+    <div class="bx-cards">
       <div class="wabar" id="bWaBar" hidden></div>
-      <div class="card mstat" id="bSum"></div>
       <div class="card pkcard" id="bPiket" hidden></div>
-      <div class="card otrow" id="bOt"></div>
-      <div class="card otrow" id="bScore" hidden></div>
-      <div class="card otrow" id="bSlip" hidden></div>
-      <div class="card pnl" id="bWeekCard"></div>
+      <div class="bx-mini">
+        <div class="card otrow" id="bOt"></div>
+        <div class="card otrow" id="bScore" hidden></div>
+        <div class="card otrow" id="bSlip" hidden></div>
+      </div>
+      <div class="card bx-cal" id="bCal"></div>
+      <div class="card bx-sched" id="bWeekCard"></div>
+      <p id="greet" hidden></p><div id="bSum" hidden></div>
     </div>
   </div>
 </section>
