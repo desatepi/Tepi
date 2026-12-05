@@ -197,6 +197,19 @@ async function copy(t, ok) { try { await navigator.clipboard.writeText(t); toast
 function download(name, text, type = "text/csv") { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 
 /* ================= GPS & kamera ================= */
+function geoHelp() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), app = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const li = ios ? [
+    "Buka <b>Pengaturan</b> iPhone → <b>Privasi & Keamanan</b> → <b>Layanan Lokasi</b>, pastikan <b>menyala</b>.",
+    "Di daftar yang sama, pilih <b>Situs Web Safari</b> → <b>Saat Menggunakan App</b>, dan nyalakan <b>Lokasi Tepat</b>.",
+    app ? "Tutup aplikasi Tepi Absen (geser ke atas), lalu buka lagi." : "Di Safari, ketuk ikon <b>aA</b> di bilah alamat → <b>Pengaturan Situs Web</b> → <b>Lokasi</b> → <b>Izinkan</b>.",
+  ] : [
+    "Pastikan <b>Lokasi/GPS</b> HP menyala (tarik menu cepat dari atas layar).",
+    "Di Chrome, ketuk ikon di kiri alamat situs → <b>Izin</b> → <b>Lokasi</b> → <b>Izinkan</b>.",
+    "Muat ulang halaman, lalu coba lagi.",
+  ];
+  return `<ol class="steps geoh">${li.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+}
 function getPos() {
   return new Promise((res, rej) => {
     if (!navigator.geolocation) return rej({ code: "nogeo", message: "HP ini tidak mendukung lokasi." });
@@ -476,8 +489,8 @@ async function punch(kind) {
     } catch (e) {
       if (sheet.hidden) return;
       if (api.mode === "demo") { geo = { lat: cfg.loc.lat, lng: cfg.loc.lng, acc: 10, dist: 12 }; st.geo = "ok"; st.geoMsg = "12 m dari kedai · lokasi disimulasikan (mode demo)"; draw(st); }
-      else { st.geo = "bad"; st.geoMsg = esc(e.message); draw(st);
-      $("#camHost").innerHTML = '<button class="btn pri" id="retry">Coba lagi</button>'; $("#retry").onclick = () => punch(kind); return; }
+      else { st.geo = "bad"; st.geoMsg = e.code === "denied" ? "Izin lokasi ditolak. Buka izinnya dulu:" : esc(e.message); draw(st);
+      $("#camHost").innerHTML = (e.code === "denied" ? geoHelp() : "") + '<button class="btn pri" id="retry">Coba lagi</button>'; $("#retry").onclick = () => punch(kind); return; }
     }
   }
   if (needPic) {
@@ -1847,7 +1860,25 @@ $("#cfgGeoOn").onchange = (e) => { if (e.target.checked && !cfg.loc) { e.target.
 $("#cfgPicOn").onchange = (e) => { cfg.picOn = e.target.checked; saveCfg(); };
 $("#cfgQrOn").onchange = async (e) => { const on = e.target.checked; if (on) { try { await api.qrGet(false); } catch (er) { e.target.checked = false; fail(er); return; } } cfg.qrOn = on; saveCfg(); if (on) openQrCard(false); };
 $("#cfgQrShow").onclick = () => openQrCard(false);
-$("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else toast(e.message); } b.disabled = false; b.textContent = "Atur di sini"; };
+$("#cfgHere").onclick = async () => { const b = $("#cfgHere"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (e) { if (api.mode === "demo") { cfg.loc = { lat: -7.6966, lng: 108.6555 }; saveCfg(); toast("Mode demo: lokasi kedai disimulasikan di Pangandaran"); } else openLocSet(e); } b.disabled = false; b.textContent = "Atur di sini"; };
+// lokasi kedai: petunjuk izin lokasi + isi manual dari Google Maps
+function parseLoc(t) {
+  t = String(t || "").replace(/%2C/gi, ",");
+  const m = t.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || t.match(/[?&](?:q|query|ll|destination)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || t.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+  if (!m) return null; const lat = +m[1], lng = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+function openLocSet(e) {
+  open(`<h2>Atur lokasi kedai</h2>
+  ${e?.code === "denied" ? `<p class="sub" style="margin-top:-6px">Izin lokasi untuk situs ini ditolak. Buka izinnya dulu:</p>${geoHelp()}<button class="btn pri" id="lsRetry">Coba lagi</button><div class="orline"><span>atau isi manual</span></div>` : `<p class="sub" style="margin-top:-6px">${esc(e?.message || "Lokasi belum didapat.")}</p><button class="btn pri" id="lsRetry">Coba lagi</button><div class="orline"><span>atau isi manual</span></div>`}
+  <label>Koordinat / link Google Maps<input id="lsIn" placeholder="mis. -7.69661, 108.65548" autocomplete="off" inputmode="text"></label>
+  <p class="calc">Di Google Maps: tekan lama titik kedai → koordinat muncul di kolom cari → salin dan tempel di sini.</p>
+  <div class="acts"><button class="btn" data-close>Batal</button><button class="btn pri" id="lsOk" disabled>Simpan lokasi</button></div>`, () => {
+    $("#lsIn").oninput = () => { $("#lsOk").disabled = !parseLoc($("#lsIn").value); };
+    $("#lsOk").onclick = () => { const l = parseLoc($("#lsIn").value); if (!l) return; cfg.loc = l; saveCfg(); close(); toast("Lokasi kedai tersimpan ✓"); };
+    $("#lsRetry").onclick = async () => { const b = $("#lsRetry"); b.disabled = true; b.textContent = "Mencari lokasi…"; try { const p = await getPos(); cfg.loc = { lat: p.lat, lng: p.lng }; saveCfg(); close(); toast(`Lokasi kedai tersimpan (akurasi ±${p.acc} m)`); } catch (er) { b.disabled = false; b.textContent = "Coba lagi"; toast(er.code === "denied" ? "Izin lokasi masih ditolak" : er.message); } };
+  });
+}
 $("#cfgOff").addEventListener("change", () => { cfg.off = [...$("#cfgOff").querySelectorAll("input:checked")].map((i) => +i.value); saveCfg(); });
 $("#cfgShifts").addEventListener("change", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; const s = structuredClone(cfg.shifts || []), sh = s[+r.dataset.i], f = e.target.dataset.f, k = e.target.dataset.k, v = e.target.value.trim();
   if (k && k !== "w") { sh.days = sh.days || {}; sh.days[k] = { start: sh.days[k]?.start || sh.start, end: sh.days[k]?.end || sh.end, [f]: v }; } else sh[f] = v;
