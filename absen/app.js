@@ -360,7 +360,8 @@ let sbV = null;
 // nota vendor mingguan: minggu Selasa–Senin, nota dibuat otomatis tiap Selasa
 const tueOf = (d) => addD(d, -((prs(d).getDay() + 5) % 7));
 const doneWeek = () => addD(tueOf(today()), -7);
-let nWeek = null, orderReady = false;
+let nWeek = null, orderReady = false, hbc = {}; // hbc = pengaturan khusus head bar (tidak terbaca barista)
+const saveHb = () => { render(); api.set("cfg/hb", hbc).catch(fail); };
 const VKEY = () => SB_KEY() + "-v";
 const sbVLoad = () => { if (sbV) return; try { sbV = JSON.parse(localStorage.getItem(VKEY()) || "null"); } catch {} if (!sbV || typeof sbV !== "object") sbV = {}; };
 const sbVSave = () => { try { localStorage.setItem(VKEY(), JSON.stringify(sbV)); } catch {} };
@@ -700,7 +701,7 @@ function renderHDash() {
   for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa kuota cuti di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
   const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
   if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
-  { const w = doneWeek(), nv = cfg.vnota?.[w]; if (nv && !nv.dl) al.push(["price", `Report vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, `Bayar vendor ${today() === payDay(w) ? "hari ini" : short(payDay(w))}: ${rp(notaCalc(w).total)} · kirim ke purchasing`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">Lihat report</a>`]); }
+  { const w = doneWeek(), nv = hbc.vnota?.[w]; if (nv && !nv.dl) al.push(["price", `Report vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, `Bayar vendor ${today() === payDay(w) ? "hari ini" : short(payDay(w))}: ${rp(notaCalc(w).total)} · kirim ke purchasing`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">Lihat report</a>`]); }
   if (!cfg.loc) al.push(["setup", "Lokasi kedai belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
   const wk = range(monday(t), addD(monday(t), 6)); if (tm.length && !wk.some((d) => tm.some((id) => shiftOf(id, d)))) al.push(["sched", "Jadwal minggu ini masih kosong", "Telat dihitung dari jam masuk default", `<a class="btn sm" href="#hjadwal">Buat jadwal</a>`]);
   $("#hAct").innerHTML = `<h2><span>Perlu tindakan${al.length ? `<span class="cnt">${al.length}</span>` : ""}</span></h2>` + (al.length ? al.map(([k, b, s, a]) => { const [c, ic] = AL_IC[k]; return `<div class="al"><span class="ic" style="--c:${c}">${svg(ic)}</span><div><b>${b}</b><small>${s}</small></div><div class="acts">${a}</div></div>`; }).join("") : `<div class="allgood"><i>${svg("ok", 22)}</i><b style="color:var(--ink)">Semua beres</b>Tidak ada yang perlu kamu putuskan sekarang.</div>`);
@@ -1743,7 +1744,7 @@ $("#hwNext").onclick = () => { wMon = shiftYm(wMon, 1); syncSubs(); render(); };
 /* belanja */
 const putOrder = (d, items) => { order[d] = { ...(order[d] || {}), items }; render(); api.set("order/" + d, { y: d.slice(0, 4), ym: ymOf(d), items }).catch(fail); };
 const oItems = () => structuredClone(order[oDay]?.items || []);
-const vPrice = (n) => +(cfg.vprice || {})[n] || 0;
+const vPrice = (n) => +(hbc.vprice || {})[n] || 0;
 function notaCalc(w) {
   const lines = {}, days = range(w, addD(w, 6));
   for (const d of days) for (const i of order[d]?.items || []) { const v = vMatch(i.name); if (!v || !(+i.qty > 0)) continue; const unit = i.unit || v.unit, k = v.name + "|" + unit; (lines[k] = lines[k] || { name: v.name, unit, qty: 0, days: new Set() }).qty += +i.qty; lines[k].days.add(d); }
@@ -1755,11 +1756,11 @@ function notaCalc(w) {
 // nota otomatis: begitu minggu (Selasa–Senin) selesai, rekapnya disimpan supaya harga & jumlah tidak berubah lagi
 function autoNota() {
   if (role !== "hb" || !orderReady) return; const w = doneWeek();
-  if (cfg.vnota?.[w]) return; const n = notaCalc(w); if (!n.items.length) return;
-  cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } };
-  api.set("cfg/main", cfg).catch(() => {});
+  if (hbc.vnota?.[w]) return; const n = notaCalc(w); if (!n.items.length) return;
+  hbc.vnota = { ...(hbc.vnota || {}), [w]: { made: Date.now() } };
+  api.set("cfg/hb", hbc).catch(() => {});
 }
-const notaOf = (w) => { const snap = cfg.vnota?.[w]; if (snap?.dl && snap.items) return { from: w, to: addD(w, 6), items: snap.items, byDay: snap.byDay || [], total: snap.total, noPrice: snap.items.filter((i) => !i.price).length, snap }; return notaCalc(w); };
+const notaOf = (w) => { const snap = hbc.vnota?.[w]; if (snap?.dl && snap.items) return { from: w, to: addD(w, 6), items: snap.items, byDay: snap.byDay || [], total: snap.total, noPrice: snap.items.filter((i) => !i.price).length, snap }; return notaCalc(w); };
 const notaNo = (w) => "RV-" + addD(w, 7).replace(/-/g, "");
 const payDay = (w) => addD(w, 7);
 const snapOf = (n) => ({ items: n.items.map(({ name, unit, qty, price, sum }) => ({ name, unit, qty, price, sum })), byDay: n.byDay, total: n.total });
@@ -1780,13 +1781,13 @@ function renderNota() {
   $("#ntPrice").onclick = openVPrice;
   $("#ntPdf").onclick = (e) => notaImg(w, e.target);
   if ($("#ntCopy")) $("#ntCopy").onclick = () => copy(notaTxt(n, w), "Report tersalin. Tempel di chat purchasing.");
-  if ($("#ntRedo")) $("#ntRedo").onclick = () => { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } }; saveCfg(); toast("Report memakai data & harga terbaru"); };
+  if ($("#ntRedo")) $("#ntRedo").onclick = () => { hbc.vnota = { ...(hbc.vnota || {}), [w]: { made: Date.now() } }; saveHb(); toast("Report memakai data & harga terbaru"); };
 }
 function openVPrice() {
   open(`<h2>Harga satuan vendor</h2><p class="sub" style="margin-top:-6px">Dipakai untuk menghitung total report vendor mingguan.</p>
   <div class="vp-list">${VENDOR.map((v) => `<label class="vp"><span>${esc(v.name)}<small>per ${esc(v.unit)}</small></span><span class="unit">Rp <input type="number" min="0" step="500" inputmode="numeric" data-vp="${esc(v.name)}" value="${vPrice(v.name) || ""}" placeholder="0"></span></label>`).join("")}</div>
   <div class="acts"><button class="btn pri" id="vpOk" style="flex:1">Simpan harga</button></div>`, () => {
-    $("#vpOk").onclick = () => { const m = { ...(cfg.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); cfg.vprice = m; saveCfg(); close(); toast("Harga satuan tersimpan"); };
+    $("#vpOk").onclick = () => { const m = { ...(hbc.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); hbc.vprice = m; saveHb(); close(); toast("Harga satuan tersimpan"); };
   });
 }
 // report vendor sebagai gambar PNG (dikirim ke purchasing lewat WhatsApp)
@@ -1830,7 +1831,7 @@ async function notaImg(w, btn) {
     }
     y += 52; F(500, 17); T(`Dibuat otomatis oleh Tepi Absen${n.noPrice ? ` · ${n.noPrice} barang belum ada harga satuan` : ""}`, W / 2, y, "center", "#9AA3A3");
     const blob = await new Promise((ok) => cv.toBlob(ok, "image/png")), name = `Report vendor ${notaNo(w)}.png`, f = new File([blob], name, { type: "image/png" });
-    if (w <= doneWeek() && !cfg.vnota?.[w]?.dl) { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: cfg.vnota?.[w]?.made || Date.now(), dl: Date.now(), ...snapOf(n) } }; saveCfg(); }
+    if (w <= doneWeek() && !hbc.vnota?.[w]?.dl) { hbc.vnota = { ...(hbc.vnota || {}), [w]: { made: hbc.vnota?.[w]?.made || Date.now(), dl: Date.now(), ...snapOf(n) } }; saveHb(); }
     if (touch && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e?.name !== "AbortError") throw e; } }
     else { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
     toast("Report vendor siap dikirim ke purchasing");
@@ -2337,6 +2338,7 @@ function syncSubs() {
 }
 function startHead() {
   role = "hb"; autoPush();
+  sub("cfghb", 1, () => api.listenDoc("cfg/hb", (d) => { hbc = d ? { ...d } : {}; delete hbc.id; autoNota(); render(); }, onErr));
   sub("people", 1, () => api.listen("people", [], (a) => { people = toMap(a); render(); }, onErr));
   sub("hr", 1, () => api.listen("hr", [], (a) => { hr = toMap(a); render(); }, onErr));
   sub("req", 1, () => api.listen("req", [], (a) => { req = toMap(a); render(); }, onErr));
@@ -2552,7 +2554,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = "";
+    unsubAll(); hbc = {}; people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = "";
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));

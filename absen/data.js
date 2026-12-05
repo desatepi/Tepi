@@ -104,7 +104,7 @@ function supabaseBackend(C) {
   }
   async function queryDoc(path) {
     const [col, id] = path.split("/");
-    if (col === "cfg") { const r = chk(await sb.from(T.cfg).select("data").eq("id", 1).maybeSingle()); return r ? r.data : null; }
+    if (col === "cfg") { const r = chk(await sb.from(T.cfg).select("data").eq("id", id === "hb" ? 2 : 1).maybeSingle()); return r ? r.data : null; }
     if (col === "hr") { const r = chk(await sb.from(T.hr).select("*").eq("user_id", id).maybeSingle()); return r ? fromRow.hr(r) : null; }
     if (col === "sched") {
       const rows = chk(await sb.from(T.sched).select("date,user_id,shift").gte("date", id + "-01").lte("date", monthEnd(id))) || [];
@@ -140,7 +140,7 @@ function supabaseBackend(C) {
     else if (col === "wa") chk(await sb.from(T.wa).upsert({ user_id: id, wa: data.wa, updated_at: iso() }));
     else if (col === "order") chk(await sb.from(T.order).upsert({ date: id, items: data.items || [], updated_at: iso() }));
     else if (col === "hr") chk(await sb.from(T.hr).upsert({ user_id: id, start: data.start || null, saldo: +data.saldo || 0, used0: Math.max(0, Math.round(+data.used0 || 0)), birth: data.birth || null, base: Math.max(0, Math.round(+data.base || 0)), day: Math.max(0, Math.round(+data.day || 0)), meal: Math.max(0, Math.round(+data.meal || 0)), active: data.active !== false, updated_at: iso() }));
-    else if (col === "cfg") chk(await sb.from(T.cfg).upsert({ id: 1, data, updated_at: iso() }));
+    else if (col === "cfg") chk(await sb.from(T.cfg).upsert({ id: id === "hb" ? 2 : 1, data, updated_at: iso() }));
     else if (col === "sched") {
       const ups = [], dels = [];
       const iu = [], idl = [];
