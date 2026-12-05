@@ -319,6 +319,58 @@ async function birthdays(c: any, day: string, nowMin: number, force = false) {
   return res;
 }
 
+/* ---------- data untuk spreadsheet rekap absen (periode tgl 25 – 24) ---------- */
+const BLN_L = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const hhmm = (ts: string) => { const d = new Date(new Date(ts).getTime() + 7 * 3600e3); return pad(d.getUTCHours()) + "." + pad(d.getUTCMinutes()); };
+// deno-lint-ignore no-explicit-any
+async function sheetData(c: any, startYm: string) {
+  const [y, m] = startYm.split("-").map(Number);
+  const from = `${y}-${pad(m)}-25`, to = addDays(`${m === 12 ? y + 1 : y}-${pad(m === 12 ? 1 : m + 1)}-25`, -1);
+  const m2 = m === 12 ? 1 : m + 1, y2 = m === 12 ? y + 1 : y;
+  const title = `${BLN_L[m - 1]} - ${BLN_L[m2 - 1]} ${y2}`;
+  const rng = `date=gte.${from}&date=lte.${to}`;
+  const [staff, inv, hr, sched, att, ot] = await Promise.all([
+    q(`staff?role=in.(barista,kasir,dapur)&select=user_id,name,email`), q(`absen_invite?select=claimed_by,title,name`), q(`absen_hr?select=user_id,active`),
+    q(`absen_sched?${rng}&select=user_id,date,shift`), q(`absen_att?${rng}&select=user_id,date,s,ts,out_ts,in_txt,out_txt`), q(`absen_ot?${rng}&status=eq.ok&select=user_id,date,minutes`)]);
+  const off = new Set(hr.filter((h: { active: boolean }) => h.active === false).map((h: { user_id: string }) => h.user_id));
+  const RANK: Record<string, number> = { "head bar": 0, "senior barista": 1, "junior barista": 2 };
+  const ttl: Record<string, string> = {}; for (const i of inv) if (i.claimed_by) ttl[i.claimed_by] = String(i.title || "").toLowerCase();
+  const sc: Record<string, string> = {}; for (const r of sched) sc[r.user_id + r.date] = r.shift;
+  // deno-lint-ignore no-explicit-any
+  const at: Record<string, any> = {}; for (const r of att) at[r.user_id + r.date] = r;
+  const om: Record<string, number> = {}; for (const r of ot) om[r.user_id + r.date] = (om[r.user_id + r.date] || 0) + r.minutes;
+  const today = iso(wib()), tol = Number(c.tol) || 0;
+  const people = staff.filter((p: { user_id: string }) => !off.has(p.user_id) || att.some((a: { user_id: string }) => a.user_id === p.user_id))
+    .map((p: { user_id: string; name: string; email: string }) => ({ id: p.user_id, name: String(p.name || p.email.split("@")[0]).trim().split(/\s+/)[0], rank: RANK[ttl[p.user_id]] ?? 3 }))
+    .sort((a: { rank: number; name: string }, b: { rank: number; name: string }) => a.rank - b.rank || a.name.localeCompare(b.name));
+  const LBL: Record<string, string> = { I: "Izin", S: "Sakit", C: "Cuti", L: "Off", A: "Alpa" };
+  const days: string[] = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  return {
+    ok: true, title, from, to, rates: { t15: -15000, t30: -30000, ot: Number(c.otRate) || 10000 },
+    people: people.map((p: { id: string; name: string }) => ({
+      name: p.name,
+      days: days.map((d) => {
+        const a = at[p.id + d], sh = sc[p.id + d], o = om[p.id + d] || 0, r = { d: +d.slice(8), text: "", t15: 0, t30: 0, ot: o ? Math.round((o / 60) * 100) / 100 : 0 };
+        if (a && a.s === "H") {
+          const i = a.ts ? hhmm(a.ts) : String(a.in_txt || "").replace(":", "."), oo = a.out_ts ? hhmm(a.out_ts) : String(a.out_txt || "").replace(":", ".");
+          r.text = `${i} - ${oo}`.trim();
+          const s = shiftOfRow(c, sh, d), st = s?.start || c.jam;
+          if (st && i) { const late = mins(i.replace(".", ":")) - mins(st); if (late > tol) { if (late <= 15) r.t15 = 1; else r.t30 = 1; } }
+        } else if (a) r.text = LBL[a.s] || a.s;
+        else if (sh === "off") r.text = "Off";
+        else if (sh && d < today) r.text = "Alpa";
+        return r;
+      }),
+    })),
+  };
+}
+async function sheetKey(make: boolean) {
+  const st = (await setting("absen")) || {};
+  if (st.sheet_key || !make) return st.sheet_key || "";
+  const k = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await saveSetting("absen", { sheet_key: k }); return k;
+}
+
 /* ---------- kirim list belanja ---------- */
 // Hanya bahan baku ini yang dikirim ke grup vendor; barang lain hanya ke head bar.
 const VENDOR: { name: string; unit: string; alias?: string[] }[] = [
@@ -396,7 +448,16 @@ async function suggestions() {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method === "GET") { const m = new URL(req.url).pathname.match(/\/kas\/([a-z0-9]+)\/([a-f0-9]+)\.jpg$/i); if (m) return await kasImage(m[1], m[2]); }
+  if (req.method === "GET") {
+    const u = new URL(req.url), m = u.pathname.match(/\/kas\/([a-z0-9]+)\/([a-f0-9]+)\.jpg$/i); if (m) return await kasImage(m[1], m[2]);
+    if (/\/sheet$/.test(u.pathname)) {
+      const k = await sheetKey(false);
+      if (!k || u.searchParams.get("key") !== k) return json({ ok: false, error: "kunci salah" }, 403);
+      let p = u.searchParams.get("period") || "";
+      if (!/^\d{4}-\d{2}$/.test(p)) { const t = iso(wib()); p = +t.slice(8) >= 25 ? t.slice(0, 7) : (() => { const d = new Date(t.slice(0, 7) + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1); return iso(d).slice(0, 7); })(); }
+      try { return json(await sheetData(await cfg(), p)); } catch (e) { return json({ ok: false, error: String((e as Error).message) }, 500); }
+    }
+  }
   if (req.method !== "POST") return json({ ok: true, name: "tepi-absen" });
   // deno-lint-ignore no-explicit-any
   let body: any = {};
@@ -430,6 +491,7 @@ Deno.serve(async (req) => {
       const j = await fonnte(c.hbWa, "🔔 Tes foto setoran kas (Tepi Absen). Kalau di atas teks ini ada gambar logo WhatsApp, kirim foto berhasil.", "https://md.fonnte.com/images/wa-logo.png");
       return json({ ok: true, mode: "cek", detail: String(j.detail || ""), process: String(j.process || "") });
     }
+    if (body.action === "sheet_info") return json({ ok: true, key: await sheetKey(true), url: URL_ + "/functions/v1/tepi-absen/sheet" });
     if (body.action === "bday_now") { const now = wib(); return json({ ok: true, sent: await birthdays(await cfg(), iso(now), 0, true) }); }
     if (body.action === "groups") return json({ ok: true, groups: await fonnteGroups(!!body.refresh) });
     if (body.action === "test") {

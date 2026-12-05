@@ -3,6 +3,7 @@ import { SO_ITEMS, soNum } from "./so-data.js";
 import { NAMA_KEDAI } from "./config.js";
 import { createBackend } from "./data.js";
 import { liburOf, LIBUR } from "./libur.js";
+import { gasCode } from "./gas.js";
 
 /* ================= utilitas ================= */
 const $ = (s) => document.querySelector(s);
@@ -1613,6 +1614,21 @@ $("#cfgTmrNow").onclick = async (e) => { e.target.disabled = true; try { const j
 $("#cfgReportNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("report_now"); toast(j.ok ? "Laporan minggu lalu terkirim ke WA head bar" : j.skipped || "Gagal"); } catch (er) { fail(er); } e.target.disabled = false; };
 $("#cfgWaTest").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("test"); toast(`WA head bar: ${j.head === "ok" ? "terkirim ✓" : j.head} · Grup vendor: ${j.vendor === "ok" ? "terkirim ✓" : j.vendor}`); } catch (er) { toast(er.message); } e.target.disabled = false; };
 $("#cfgRemindNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("remind_now"); const s = Object.entries(j.sent || {}); toast(s.length ? s.map(([k, v]) => k + ": " + v).join(" · ") : "Tidak ada barista yang bertugas di jam pengingat"); } catch (er) { toast(er.message); } e.target.disabled = false; };
+$("#cfgSheet").onclick = async (e) => {
+  e.target.disabled = true;
+  try {
+    const j = api.mode === "demo" ? { key: "demo", url: "https://contoh/functions/v1/tepi-absen/sheet" } : await api.fn("sheet_info"), code = gasCode(j.url, j.key);
+    open(`<h2>Spreadsheet otomatis</h2><p class="sub" style="margin-top:-6px">Sekali pasang, data absen masuk sendiri tiap jam.</p>
+    <ol class="steps"><li>Buka file <b>Recap Absen - Bar</b> di Google Drive. Karena masih format Excel (.xlsx), pilih <b>File → Simpan sebagai Google Spreadsheet</b>, lalu pakai file Google Sheets yang baru itu.</li>
+    <li>Di file itu buka <b>Ekstensi → Apps Script</b>, hapus isi yang ada, lalu tempel kode di bawah (tombol <b>Salin kode</b>).</li>
+    <li>Klik ikon <b>Simpan</b>, pilih fungsi <b>pasangOtomatis</b> di atas, klik <b>Jalankan</b>, lalu izinkan aksesnya (Lanjutan → Buka proyek).</li>
+    <li>Selesai. Sheet periode berjalan (mis. <b>November - Desember 2026</b>) dibuat dan diperbarui otomatis tiap jam. Isian yang kamu ubah manual (mis. lembur "1 Shift") tidak akan ditimpa.</li></ol>
+    <textarea rows="6" readonly style="font:12px/1.4 ui-monospace,monospace">${esc(code)}</textarea>
+    <p class="calc">Kode ini berisi kunci rahasia. Jangan dibagikan ke orang lain.</p>
+    <div class="acts"><button class="btn" data-close>Tutup</button><button class="btn pri" id="gasCopy">Salin kode</button></div>`, () => { $("#gasCopy").onclick = () => copy(code, "Kode Apps Script disalin"); });
+  } catch (er) { fail(er); }
+  e.target.disabled = false;
+};
 $("#cfgKasTest").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("test", { kas: true }); toast(`Grup pemasukan: ${j.kas === "ok" ? "terkirim ✓" : j.kas || "belum dipilih"}`); } catch (er) { toast(er.message); } e.target.disabled = false; };
 $("#cfgKasPhoto").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("kas_photo_test"); open(`<div style="display:grid;gap:10px;text-align:center"><div class="pkem">📨</div><h2 style="margin:0">Pesan tes dikirim</h2><p class="sub" style="margin:0">Buka WA head bar dan lihat pesan "Tes foto setoran kas":</p><div style="text-align:left;display:grid;gap:6px;font-size:14px"><div>🖼️ <b>Ada gambar + teks</b> → kirim foto bisa.</div><div>💬 <b>Hanya teks, tanpa gambar</b> → paket Fonnte belum mendukung lampiran.</div><div>🚫 <b>Tidak ada pesan sama sekali</b> → cek riwayat pesan di dashboard Fonnte.</div></div><p class="calc">Jawaban Fonnte: ${esc(j.detail || "-")}</p><div class="acts"><button class="btn pri" data-close style="flex:1">Oke</button></div></div>`); } catch (er) { toast(er.message); } e.target.disabled = false; };
 $("#cfgKasRecapNow").onclick = async (e) => { e.target.disabled = true; try { const j = await api.fn("kas_recap_now", { kind: "week" }); toast(j.mingguan === "ok" ? "Rekap minggu lalu terkirim ke grup ✓" : j.skipped || "Gagal"); } catch (er) { toast(er.message); } e.target.disabled = false; };
