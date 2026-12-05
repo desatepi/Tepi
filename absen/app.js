@@ -700,7 +700,7 @@ function renderHDash() {
   for (const id of tm) { const s = cuti(id).sisa; if (s < 0) al.push(["minus", `Jatah cuti ${esc(nm(id))} minus ${-s} hari`, "Periksa kuota cuti di tab Tim", `<a class="btn sm" href="#htim">Lihat</a>`]); }
   const noP = [...new Set(wasteOn(ym).map((i) => i.name))].filter((n) => !priceOf(n)).length;
   if (noP) al.push(["price", `${noP} item waste belum ada harga`, "Total rugi belum lengkap", `<a class="btn sm" href="#hwaste">Isi harga</a>`]);
-  { const w = doneWeek(), nv = cfg.vnota?.[w]; if (nv && !nv.dl) al.push(["price", `Nota vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, `Total belanja vendor ${rp(notaCalc(w).total)} · ${notaNo(w)}`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">Lihat nota</a>`]); }
+  { const w = doneWeek(), nv = cfg.vnota?.[w]; if (nv && !nv.dl) al.push(["price", `Report vendor ${dm(w)} – ${dm(addD(w, 6))} siap`, `Bayar vendor ${today() === payDay(w) ? "hari ini" : short(payDay(w))}: ${rp(notaCalc(w).total)} · kirim ke purchasing`, `<a class="btn sm pri" href="#hbelanja" data-notaw="${w}">Lihat report</a>`]); }
   if (!cfg.loc) al.push(["setup", "Lokasi kedai belum diatur", "Absen GPS belum aktif", `<a class="btn sm" href="#htim">Atur</a>`]);
   const wk = range(monday(t), addD(monday(t), 6)); if (tm.length && !wk.some((d) => tm.some((id) => shiftOf(id, d)))) al.push(["sched", "Jadwal minggu ini masih kosong", "Telat dihitung dari jam masuk default", `<a class="btn sm" href="#hjadwal">Buat jadwal</a>`]);
   $("#hAct").innerHTML = `<h2><span>Perlu tindakan${al.length ? `<span class="cnt">${al.length}</span>` : ""}</span></h2>` + (al.length ? al.map(([k, b, s, a]) => { const [c, ic] = AL_IC[k]; return `<div class="al"><span class="ic" style="--c:${c}">${svg(ic)}</span><div><b>${b}</b><small>${s}</small></div><div class="acts">${a}</div></div>`; }).join("") : `<div class="allgood"><i>${svg("ok", 22)}</i><b style="color:var(--ink)">Semua beres</b>Tidak ada yang perlu kamu putuskan sekarang.</div>`);
@@ -1749,7 +1749,8 @@ function notaCalc(w) {
   for (const d of days) for (const i of order[d]?.items || []) { const v = vMatch(i.name); if (!v || !(+i.qty > 0)) continue; const unit = i.unit || v.unit, k = v.name + "|" + unit; (lines[k] = lines[k] || { name: v.name, unit, qty: 0, days: new Set() }).qty += +i.qty; lines[k].days.add(d); }
   const items = VENDOR.flatMap((v) => Object.values(lines).filter((l) => l.name === v.name)).map((l) => ({ name: l.name, unit: l.unit, qty: Math.round(l.qty * 100) / 100, price: vPrice(l.name), n: l.days.size }));
   for (const it of items) it.sum = Math.round(it.qty * it.price);
-  return { from: w, to: addD(w, 6), items, total: items.reduce((a, i) => a + i.sum, 0), noPrice: items.filter((i) => !i.price).length };
+  const byDay = days.map((d) => ({ d, sum: Math.round((order[d]?.items || []).reduce((a, i) => { const v = vMatch(i.name); return v && +i.qty > 0 ? a + +i.qty * vPrice(v.name) : a; }, 0)), n: (order[d]?.items || []).filter((i) => vMatch(i.name) && +i.qty > 0).length })).filter((x) => x.n);
+  return { from: w, to: addD(w, 6), items, byDay, total: items.reduce((a, i) => a + i.sum, 0), noPrice: items.filter((i) => !i.price).length };
 }
 // nota otomatis: begitu minggu (Selasa–Senin) selesai, rekapnya disimpan supaya harga & jumlah tidak berubah lagi
 function autoNota() {
@@ -1758,36 +1759,42 @@ function autoNota() {
   cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } };
   api.set("cfg/main", cfg).catch(() => {});
 }
-const notaOf = (w) => { const snap = cfg.vnota?.[w]; if (snap?.dl && snap.items) return { from: w, to: addD(w, 6), items: snap.items, total: snap.total, noPrice: snap.items.filter((i) => !i.price).length, snap }; return notaCalc(w); };
-const notaNo = (w) => "NV-" + addD(w, 7).replace(/-/g, "");
+const notaOf = (w) => { const snap = cfg.vnota?.[w]; if (snap?.dl && snap.items) return { from: w, to: addD(w, 6), items: snap.items, byDay: snap.byDay || [], total: snap.total, noPrice: snap.items.filter((i) => !i.price).length, snap }; return notaCalc(w); };
+const notaNo = (w) => "RV-" + addD(w, 7).replace(/-/g, "");
+const payDay = (w) => addD(w, 7);
+const snapOf = (n) => ({ items: n.items.map(({ name, unit, qty, price, sum }) => ({ name, unit, qty, price, sum })), byDay: n.byDay, total: n.total });
+const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${n.items.map((i) => `• ${i.name} ${qn(i.qty)} ${i.unit} × ${rp(i.price)} = ${rp(i.sum)}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.noPrice ? `\n(${n.noPrice} barang belum ada harga)` : ""}`;
 function renderNota() {
-  const w = nWeek || doneWeek(), n = notaOf(w), live = w > doneWeek(), C = $("#oNota");
-  const state = live ? "Minggu berjalan · nota dibuat Selasa " + short(addD(w, 7)) : !n.items.length ? "Tidak ada belanja vendor" : n.snap ? `Nota ${notaNo(w)} · sudah diunduh` : `Nota ${notaNo(w)} · siap diunduh`;
-  C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Nota vendor</h2><small>${esc(state)}</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
-  <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>Selasa – Senin</span></div>
-  ${n.items.length ? `<table class="nt-tab"><thead><tr><th>Barang</th><th class="n">Qty</th><th class="n">Harga</th><th class="n">Jumlah</th></tr></thead><tbody>${n.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${qn(i.qty)} <small>${esc(i.unit)}</small></td><td class="n${i.price ? "" : " miss"}">${i.price ? rpN(i.price) : "belum"}</td><td class="n"><b>${i.price ? rpN(i.sum) : "—"}</b></td></tr>`).join("")}</tbody></table>
-  <div class="nt-tot"><span>Total belanja vendor</span><b>${rp(n.total)}</b></div>${n.noPrice ? `<p class="calc" style="color:var(--A);margin:0">${n.noPrice} barang belum ada harga satuan.</p>` : ""}` : '<p class="calc" style="margin:0">Belum ada bahan baku vendor di list belanja minggu ini.</p>'}
-  <div class="nt-act"><button class="btn" id="ntPrice">Harga satuan</button><button class="btn pri" id="ntPdf" ${n.items.length ? "" : "disabled"}>Unduh gambar nota</button></div>
-  ${n.snap ? `<button class="linkbtn" id="ntRedo" style="justify-self:start">Hitung ulang dari data terbaru</button>` : ""}`;
+  const w = nWeek || doneWeek(), n = notaOf(w), live = w > doneWeek(), C = $("#oNota"), pd = payDay(w);
+  const state = live ? `Minggu berjalan · dibayar ${short(pd)}` : !n.items.length ? "Tidak ada belanja vendor" : today() >= pd ? `Dibayar ${short(pd)}${n.snap ? " · sudah dilaporkan" : ""}` : `Dibayar ${short(pd)}`;
+  C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Report vendor mingguan</h2><small>Untuk purchasing · bayar vendor tiap Selasa</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
+  <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>${esc(state)}</span></div>
+  ${n.items.length ? `<div class="nt-tot"><span>Total dibayar ke vendor</span><b>${rp(n.total)}</b></div>
+  <table class="nt-tab"><thead><tr><th>Barang</th><th class="n">Qty</th><th class="n">Harga</th><th class="n">Jumlah</th></tr></thead><tbody>${n.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${qn(i.qty)} <small>${esc(i.unit)}</small></td><td class="n${i.price ? "" : " miss"}">${i.price ? rpN(i.price) : "belum"}</td><td class="n"><b>${i.price ? rpN(i.sum) : "—"}</b></td></tr>`).join("")}</tbody></table>
+  ${n.byDay.length ? `<details class="nt-days"><summary>Rincian per hari · ${n.byDay.length} hari belanja</summary>${n.byDay.map((x) => `<div><span>${short(x.d)}</span><span>${x.n} barang</span><b>${rpN(x.sum)}</b></div>`).join("")}</details>` : ""}
+  ${n.noPrice ? `<p class="calc" style="color:var(--A);margin:0">${n.noPrice} barang belum ada harga satuan.</p>` : ""}` : '<p class="calc" style="margin:0">Belum ada bahan baku vendor di list belanja minggu ini.</p>'}
+  <div class="nt-act"><button class="btn" id="ntPrice">Harga satuan</button><button class="btn pri" id="ntPdf" ${n.items.length ? "" : "disabled"}>Kirim ke purchasing</button></div>
+  <div class="nt-act2">${n.items.length ? `<button class="linkbtn" id="ntCopy">Salin sebagai teks</button>` : ""}${n.snap ? `<button class="linkbtn" id="ntRedo">Hitung ulang</button>` : ""}</div>`;
   $("#ntPrev").onclick = () => { nWeek = addD(w, -7); syncSubs(); render(); };
   $("#ntNext").onclick = () => { if (live) return; nWeek = addD(w, 7); syncSubs(); render(); };
   $("#ntPrice").onclick = openVPrice;
   $("#ntPdf").onclick = (e) => notaImg(w, e.target);
-  if ($("#ntRedo")) $("#ntRedo").onclick = () => { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } }; saveCfg(); toast("Nota memakai data & harga terbaru"); };
+  if ($("#ntCopy")) $("#ntCopy").onclick = () => copy(notaTxt(n, w), "Report tersalin. Tempel di chat purchasing.");
+  if ($("#ntRedo")) $("#ntRedo").onclick = () => { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: Date.now() } }; saveCfg(); toast("Report memakai data & harga terbaru"); };
 }
 function openVPrice() {
-  open(`<h2>Harga satuan vendor</h2><p class="sub" style="margin-top:-6px">Dipakai untuk menghitung total dan nota vendor mingguan.</p>
+  open(`<h2>Harga satuan vendor</h2><p class="sub" style="margin-top:-6px">Dipakai untuk menghitung total report vendor mingguan.</p>
   <div class="vp-list">${VENDOR.map((v) => `<label class="vp"><span>${esc(v.name)}<small>per ${esc(v.unit)}</small></span><span class="unit">Rp <input type="number" min="0" step="500" inputmode="numeric" data-vp="${esc(v.name)}" value="${vPrice(v.name) || ""}" placeholder="0"></span></label>`).join("")}</div>
   <div class="acts"><button class="btn pri" id="vpOk" style="flex:1">Simpan harga</button></div>`, () => {
     $("#vpOk").onclick = () => { const m = { ...(cfg.vprice || {}) }; pane.querySelectorAll("[data-vp]").forEach((i) => { const x = Math.max(0, Math.round(+i.value || 0)); if (x) m[i.dataset.vp] = x; else delete m[i.dataset.vp]; }); cfg.vprice = m; saveCfg(); close(); toast("Harga satuan tersimpan"); };
   });
 }
-// nota sebagai gambar PNG (siap dikirim ke WhatsApp vendor)
+// report vendor sebagai gambar PNG (dikirim ke purchasing lewat WhatsApp)
 async function notaImg(w, btn) {
   const n = notaOf(w); if (!n.items.length) return; if (btn) btn.disabled = true;
   try {
     try { await document.fonts.ready; } catch {}
-    const S = 2, W = 1080, P = 64, RH = 74, head = 250, top = head + 150, H = top + 70 + n.items.length * RH + 210;
+    const S = 2, W = 1080, P = 64, RH = 74, DH = 46, head = 250, top = head + 150, days = n.byDay || [], H = top + 70 + n.items.length * RH + 200 + (days.length ? 90 + days.length * DH : 0);
     const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S; const c = cv.getContext("2d"); c.scale(S, S);
     const F = (wt, sz, fam = "Figtree") => (c.font = `${wt} ${sz}px ${fam}, system-ui, sans-serif`);
     const T = (t, x, y, al = "left", col = "#1C2626") => { c.fillStyle = col; c.textAlign = al; c.fillText(t, x, y); };
@@ -1797,9 +1804,9 @@ async function notaImg(w, btn) {
     const g = c.createLinearGradient(0, 0, W, head); g.addColorStop(0, "#3F6E72"); g.addColorStop(1, "#16302F"); c.fillStyle = g; c.fillRect(0, 0, W, head);
     F("italic 500", 64, "Fraunces"); T("Tepi", P, 112, "left", "#DCEBEC");
     F(800, 17); c.letterSpacing = "6px"; T("PANGANDARAN", P + 2, 148, "left", "#B4D4D6"); c.letterSpacing = "0px";
-    F(800, 34); T("NOTA BELANJA VENDOR", W - P, 100, "right", "#fff");
+    F(800, 34); T("REPORT BELANJA VENDOR", W - P, 100, "right", "#fff");
     F(600, 22); T(notaNo(w), W - P, 140, "right", "#DCEBEC"); T(`${nice(n.from)} – ${nice(n.to)}`, W - P, 174, "right", "#DCEBEC");
-    const info = [["DARI", "Tepi Pangandaran"], ["KEPADA", cfg.vendorGroupName || "Vendor bahan baku"], ["TANGGAL", longD(addD(w, 7))]];
+    const info = [["UNTUK", "Purchasing"], ["VENDOR", cfg.vendorGroupName || "Vendor bahan baku"], ["DIBAYAR", longD(payDay(w))]];
     info.forEach(([k, v], i) => { const x = P + i * 330; F(800, 15); c.letterSpacing = "2px"; T(k, x, head + 52, "left", "#7E8989"); c.letterSpacing = "0px"; F(700, 23); let t = v; while (c.measureText(t).width > 310 && t.length > 4) t = t.slice(0, -2); T(t === v ? v : t + "…", x, head + 88); });
     const X = { no: P + 14, nm: P + 64, qty: 590, un: 608, pr: 812, sum: W - P - 14 };
     let y = top; rr(P, y, W - 2 * P, 56, 14, "#EEF5F5"); F(800, 16); c.letterSpacing = "1.5px";
@@ -1814,14 +1821,19 @@ async function notaImg(w, btn) {
       y += RH; c.fillStyle = "#E3ECEC"; c.fillRect(P, y - 1, W - 2 * P, 1.5);
     });
     y += 30; rr(P, y, W - 2 * P, 96, 20, "#244547");
-    F(700, 22); T(`Total belanja vendor · ${n.items.length} barang`, P + 30, y + 58, "left", "#DCEBEC");
+    F(700, 22); T(`Total dibayar ke vendor · ${n.items.length} barang`, P + 30, y + 58, "left", "#DCEBEC");
     F(800, 40); T(money(n.total), W - P - 30, y + 62, "right", "#fff");
-    y += 96 + 48; F(500, 17); T(`Dibuat otomatis oleh Tepi Absen${n.noPrice ? ` · ${n.noPrice} barang belum ada harga satuan` : ""}`, W / 2, y, "center", "#9AA3A3");
-    const blob = await new Promise((ok) => cv.toBlob(ok, "image/png")), name = `Nota vendor ${notaNo(w)}.png`, f = new File([blob], name, { type: "image/png" });
-    if (w <= doneWeek() && !cfg.vnota?.[w]?.dl) { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: cfg.vnota?.[w]?.made || Date.now(), dl: Date.now(), items: n.items.map(({ name, unit, qty, price, sum }) => ({ name, unit, qty, price, sum })), total: n.total } }; saveCfg(); }
+    y += 96;
+    if (days.length) {
+      y += 62; F(800, 16); c.letterSpacing = "2px"; T("RINCIAN PER HARI", P, y, "left", "#7E8989"); c.letterSpacing = "0px"; y += 22;
+      for (const x of days) { y += DH; F(600, 21); T(longD(x.d), P, y - 14); F(500, 19); T(`${x.n} barang`, 700, y - 14, "right", "#7E8989"); F(700, 21); T(money(x.sum), W - P, y - 14, "right"); c.fillStyle = "#EEF3F3"; c.fillRect(P, y - 1, W - 2 * P, 1.2); }
+    }
+    y += 52; F(500, 17); T(`Dibuat otomatis oleh Tepi Absen${n.noPrice ? ` · ${n.noPrice} barang belum ada harga satuan` : ""}`, W / 2, y, "center", "#9AA3A3");
+    const blob = await new Promise((ok) => cv.toBlob(ok, "image/png")), name = `Report vendor ${notaNo(w)}.png`, f = new File([blob], name, { type: "image/png" });
+    if (w <= doneWeek() && !cfg.vnota?.[w]?.dl) { cfg.vnota = { ...(cfg.vnota || {}), [w]: { made: cfg.vnota?.[w]?.made || Date.now(), dl: Date.now(), ...snapOf(n) } }; saveCfg(); }
     if (touch && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e?.name !== "AbortError") throw e; } }
     else { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
-    toast("Gambar nota " + notaNo(w) + " siap");
+    toast("Report vendor siap dikirim ke purchasing");
   } catch (e) { fail(e); }
   if (btn) btn.disabled = false;
 }
