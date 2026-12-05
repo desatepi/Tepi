@@ -603,14 +603,12 @@ async function openQrCard(rotate) {
 /* cuti barista */
 $("#cType").innerHTML = [["C", "Cuti"], ["I", "Izin"], ["S", "Sakit"]].map(([k, l]) => `<button data-k="${k}" aria-pressed="${k === cType}">${l}</button>`).join("");
 $("#cType").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; cType = b.dataset.k; $("#cType").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); cInfo(); };
-function cInfo() {
-  const a = $("#cA").value, b = $("#cB").value; if (!a || !b) { $("#cInfo").textContent = ""; return; }
-  const n = workDays(a, b).length, cu = cuti(user.uid);
-  $("#cInfo").textContent = n + " hari kerja." + (cType === "C" ? ` Jatah cutimu jadi ${cu.sisa - n} hari.` + (cu.sisa - n < 0 ? " Melebihi jatah, head bar yang memutuskan." : "") : "") + (cType === "S" ? " Sakit tetap digaji, tanpa uang makan." : " Izin & cuti tidak digaji dan tanpa uang makan.");
-}
-["cA", "cB"].forEach((i) => $("#" + i).addEventListener("change", cInfo));
+// lama cuti/izin/sakit: 1–3 hari mulai tanggal yang dipilih
+let cLen = 1;
+function cInfo() {}
+$("#cLen").onclick = (e) => { const b = e.target.closest("[data-n]"); if (!b) return; cLen = +b.dataset.n; $("#cLen").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); };
 $("#cSend").onclick = async () => {
-  let a = $("#cA").value, b = $("#cB").value; if (!a || !b) { toast("Isi tanggalnya dulu"); return; } if (a > b) [a, b] = [b, a];
+  const a = $("#cA").value; if (!a) { toast("Pilih tanggal mulai dulu"); return; } const b = addD(a, Math.min(3, Math.max(1, cLen)) - 1);
   const n = $("#cN").value.trim(); if (!n && cType !== "S") { $("#cN").focus(); toast("Tulis alasannya dulu"); return; }
   $("#cSend").disabled = true;
   try { await api.set("req/" + newId(), { uid: user.uid, type: cType, from: a, to: b, note: n, t: api.now(), status: "wait" }); $("#cN").value = ""; toast("Pengajuan terkirim ke head bar"); } catch (e) { fail(e); }
@@ -624,7 +622,7 @@ function renderBCuti() {
   const cu = cuti(user.uid);
   $("#cJatah").innerHTML = `<b class="${cu.sisa < 0 ? "neg" : ""}">${cu.sisa}</b><span><strong>hari cuti tersisa</strong><small>+1 hari pada ${short(cu.next)}</small></span>`;
   $("#cCalc").hidden = true; $("#cCalc").textContent = `${cu.earned} bulan kerja sejak ${nice(cu.start)} = ${cu.earned} hari${cu.saldo ? ` + kuota awal ${cu.saldo}` : ""} − terpakai ${cu.used}${cu.used0 ? ` (${cu.used0} sebelum aplikasi)` : ""}. Tambah 1 hari pada ${nice(cu.next)}.`;
-  if (!$("#cA").value) $("#cA").value = $("#cB").value = addD(today(), 1);
+  if (!$("#cA").value) $("#cA").value = addD(today(), 1);
   cInfo();
   const rs = reqsOf(user.uid); $("#cList").innerHTML = rs.length ? rs.map((r) => reqLine(r, true)).join("") : '<li class="empty">Belum ada pengajuan.</li>';
 }

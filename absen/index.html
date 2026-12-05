@@ -1068,6 +1068,9 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 .ghead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .ghead small{display:block;font-size:12.5px;font-weight:700;color:var(--mute)}
 .gbk{flex:none;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);display:grid;place-items:center}
+
+#cLen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#cLen button{justify-content:center}
 </style>
 </head>
 <body>
@@ -1196,9 +1199,9 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
       <div class="card form">
         <h2>Ajukan baru</h2>
         <div class="pills" id="cType" role="group" aria-label="Jenis"></div>
-        <div class="two"><label>Dari<input type="date" id="cA"></label><label>Sampai<input type="date" id="cB"></label></div>
+        <div class="fld"><span class="lbl">Lama</span><div class="pills" id="cLen" role="group" aria-label="Lama"><button data-n="1" aria-pressed="true">1 hari</button><button data-n="2" aria-pressed="false">2 hari</button><button data-n="3" aria-pressed="false">3 hari</button></div></div>
+        <label>Mulai tanggal<input type="date" id="cA"></label>
         <label>Alasan<input id="cN" placeholder="mis. acara keluarga di Ciamis"></label>
-        <p class="calc" id="cInfo"></p>
         <button class="btn pri" id="cSend">Ajukan</button>
       </div>
     </div>
