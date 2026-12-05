@@ -541,7 +541,6 @@ body.islogin .login .card{box-shadow:0 30px 60px -20px rgba(10,20,40,.45),0 2px 
  body{position:fixed;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
  .menu{transform:translateZ(0)}
  html{background:#FAF7F1}
- body,.menu,.sheet,#sky{bottom:calc(-1 * var(--vgap, 0px))!important}
 }
 :root{--nb:4px}
 @media (display-mode:standalone){:root{--nb:max(8px, calc(env(safe-area-inset-bottom) - 12px))}}
@@ -895,6 +894,30 @@ body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
 .calres b{font-size:26px;font-weight:800}.calres span,.calres small{font-size:13px;font-weight:700;color:var(--mute)}
 .calres.ok{background:color-mix(in srgb,var(--H) 10%,#fff)}.calres.ok b,.calres.ok span{color:var(--H)}
 .calres.bad{background:color-mix(in srgb,var(--A) 9%,#fff)}.calres.bad span{color:var(--A)}
+/* bar bawah: liquid glass mengambang, mengecil saat di-scroll (gaya iOS 26) */
+@media(max-width:1023px){
+ :root{--navb:max(10px, calc(env(safe-area-inset-bottom) - var(--vgap, 0px) - 4px))}
+ html:has(body.r-bar){background:#F3F7F7}html:has(body.r-hb){background:#EEF1F0}
+ body{padding-bottom:calc(96px + var(--navb))}
+ .menu{left:14px;right:14px;bottom:var(--navb);height:64px;padding:5px;gap:2px;border-radius:32px;border:1px solid rgba(255,255,255,.75);
+  background:linear-gradient(180deg,rgba(255,255,255,.74),rgba(255,255,255,.56));
+  -webkit-backdrop-filter:blur(22px) saturate(190%) brightness(1.04);backdrop-filter:blur(22px) saturate(190%) brightness(1.04);
+  box-shadow:0 10px 30px rgba(28,40,40,.16),0 2px 6px rgba(28,40,40,.08),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35);
+  transform:translateZ(0);transition:left .32s cubic-bezier(.3,.7,.2,1),right .32s cubic-bezier(.3,.7,.2,1),height .32s cubic-bezier(.3,.7,.2,1),border-radius .32s,bottom .32s}
+ .menu a{height:auto;border-radius:26px;gap:1px;font-size:10.5px;font-weight:600;color:#56605E;transition:background .2s,color .2s}
+ .menu a svg{width:23px;height:23px;transition:transform .32s cubic-bezier(.3,.7,.2,1)}
+ .menu a span.lb{display:block;line-height:1.1;max-height:14px;overflow:hidden;transition:opacity .2s,max-height .32s}
+ .menu a[aria-current=page]::before{display:none}
+ .menu a[aria-current=page]{background:rgba(148,188,190,.28);color:#1F3D3F;font-weight:800;box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+ body.r-bar .menu a[aria-current=page],body.r-hb .menu a[aria-current=page]{color:#1F3D3F}
+ .menu .badge{top:4px}
+ body.navmin .menu{left:22%;right:22%;height:50px;border-radius:25px}
+ body.navmin .menu a span.lb{opacity:0;max-height:0}
+ body.navmin .menu a svg{transform:scale(.92)}
+ body.r-hb.navmin .menu{left:12%;right:12%}
+ .toast{bottom:calc(84px + var(--navb))}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){@media(max-width:1023px){.menu{background:rgba(255,255,255,.94)}}}
 </style>
 </head>
 <body>

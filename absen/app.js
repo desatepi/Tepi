@@ -111,7 +111,7 @@ const canSo = () => role === "bar" && !!user && pkWho("so", today()) === user.ui
 const allowed = (v) => v !== "bso" || canSo();
 function renderMenu() {
   const m = (MENUS[role] || []).filter(([v]) => allowed(v)), pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
-  const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg>${l}${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
+  const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""} aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg><span class="lb">${l}</span>${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
   if (html !== menuHtml) { menuHtml = html; $("#menu").innerHTML = html; }
 }
 const VIEWS = { bar: ["babsen", "bso", "bbelanja", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim"] };
@@ -139,7 +139,13 @@ function doRender() {
   $("#dlItems").innerHTML = [...names].sort().map((n) => `<option value="${esc(n)}">`).join("");
   $("#dlWhere").innerHTML = [...wh].sort().map((n) => `<option value="${esc(n)}">`).join("");
 }
-addEventListener("hashchange", () => { view = location.hash.slice(1); render(); toTop(); });
+addEventListener("hashchange", () => { view = location.hash.slice(1); document.body.classList.remove("navmin"); render(); toTop(); });
+// bar bawah mengecil saat scroll ke bawah, membesar lagi saat scroll ke atas / sampai atas
+{ let lastY = 0, acc = 0;
+  const onScroll = (y) => { const d = y - lastY; lastY = y; if (y < 40) { acc = 0; document.body.classList.remove("navmin"); return; } acc = (Math.sign(d) === Math.sign(acc) ? acc : 0) + d; if (acc > 24) document.body.classList.add("navmin"); else if (acc < -18) document.body.classList.remove("navmin"); };
+  document.body.addEventListener("scroll", () => onScroll(document.body.scrollTop), { passive: true });
+  addEventListener("scroll", () => onScroll(scrollY), { passive: true });
+  document.addEventListener("click", (e) => { if (e.target.closest(".menu") && document.body.classList.contains("navmin") && !e.target.closest("a[aria-current]")) document.body.classList.remove("navmin"); }); }
 
 /* ================= sheet ================= */
 const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null;
