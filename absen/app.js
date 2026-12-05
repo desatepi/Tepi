@@ -1767,13 +1767,13 @@ const snapOf = (n) => ({ items: n.items.map(({ name, unit, qty, price, sum }) =>
 const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${n.items.map((i) => `• ${i.name} ${qn(i.qty)} ${i.unit} × ${rp(i.price)} = ${rp(i.sum)}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.noPrice ? `\n(${n.noPrice} barang belum ada harga)` : ""}`;
 function renderNota() {
   const w = nWeek || doneWeek(), n = notaOf(w), live = w > doneWeek(), C = $("#oNota"), pd = payDay(w);
-  const state = live ? `Minggu berjalan · dibayar ${short(pd)}` : !n.items.length ? "Tidak ada belanja vendor" : today() >= pd ? `Dibayar ${short(pd)}${n.snap ? " · sudah dilaporkan" : ""}` : `Dibayar ${short(pd)}`;
+  const state = live ? `Minggu berjalan · dibayar ${short(pd)}` : !n.items.length ? `Dibayar ${short(pd)}` : today() >= pd ? `Dibayar ${short(pd)}${n.snap ? " · sudah dilaporkan" : ""}` : `Dibayar ${short(pd)}`;
   C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Report vendor mingguan</h2><small>Untuk purchasing · bayar vendor tiap Selasa</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
   <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>${esc(state)}</span></div>
   ${n.items.length ? `<div class="nt-tot"><span>Total dibayar ke vendor</span><b>${rp(n.total)}</b></div>
   <table class="nt-tab"><thead><tr><th>Barang</th><th class="n">Qty</th><th class="n">Harga</th><th class="n">Jumlah</th></tr></thead><tbody>${n.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="n">${qn(i.qty)} <small>${esc(i.unit)}</small></td><td class="n${i.price ? "" : " miss"}">${i.price ? rpN(i.price) : "belum"}</td><td class="n"><b>${i.price ? rpN(i.sum) : "—"}</b></td></tr>`).join("")}</tbody></table>
   ${n.byDay.length ? `<details class="nt-days"><summary>Rincian per hari · ${n.byDay.length} hari belanja</summary>${n.byDay.map((x) => `<div><span>${short(x.d)}</span><span>${x.n} barang</span><b>${rpN(x.sum)}</b></div>`).join("")}</details>` : ""}
-  ${n.noPrice ? `<p class="calc" style="color:var(--A);margin:0">${n.noPrice} barang belum ada harga satuan.</p>` : ""}` : '<p class="calc" style="margin:0">Belum ada bahan baku vendor di list belanja minggu ini.</p>'}
+  ${n.noPrice ? `<p class="calc" style="color:var(--A);margin:0">${n.noPrice} barang belum ada harga satuan.</p>` : ""}` : '<div class="nt-empty"><i>🧾</i><span>Belum ada bahan baku vendor di list belanja minggu ini.</span></div>'}
   <div class="nt-act"><button class="btn" id="ntPrice">Harga satuan</button><button class="btn pri" id="ntPdf" ${n.items.length ? "" : "disabled"}>Kirim ke purchasing</button></div>
   <div class="nt-act2">${n.items.length ? `<button class="linkbtn" id="ntCopy">Salin sebagai teks</button>` : ""}${n.snap ? `<button class="linkbtn" id="ntRedo">Hitung ulang</button>` : ""}</div>`;
   $("#ntPrev").onclick = () => { nWeek = addD(w, -7); syncSubs(); render(); };
