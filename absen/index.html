@@ -814,13 +814,69 @@ body.r-bar #v-bcuti .form{gap:12px}
 body.r-bar #v-bcuti .form h2{font-size:1rem;margin:0}
 body.r-bar #cType{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 body.r-bar #cType button{justify-content:center;min-height:42px}
+
+/* ===== dashboard head bar · gaya SaaS bersih, warna logo Tepi ===== */
+.blogo{display:none}
+body.r-hb{--paper:#F1F4F4;--paper-2:#E4EAEA;--card:#FFFFFF;--bg:#EEF1F0;--sea:#3F6E72;--sea-deep:#244547;--terra:#244547;--terra-2:#3F6E72;--sun:#94BCBE;--line:#E3E8E7;--line-2:#EDF1F0}
+body.r-hb .top{background:#FFFFFF}
+body.r-hb .btn{border-radius:10px;min-height:40px;font-weight:700;font-size:13.5px;border-color:#E1E6E5;box-shadow:0 1px 1px rgba(0,0,0,.03)}
+body.r-hb .btn.sm{min-height:36px}
+body.r-hb .btn.pri{background:#1C1F1F;border-color:#1C1F1F;color:#fff;box-shadow:0 6px 14px -8px rgba(0,0,0,.5)}
+body.r-hb h1.big{font-family:var(--body);font-weight:500;letter-spacing:-.025em;font-size:clamp(28px,6vw,38px);line-height:1.1}
+body.r-hb h1.big em{font-style:normal;color:#6E9EA2;font-family:var(--body)}
+body.r-hb .hello>div::before,body.r-hb .dh>div:first-child::before{content:"Tepi Absen";display:block;font-size:13px;font-weight:500;color:#7C8584;margin-bottom:4px}
+body.r-hb .card{border-radius:16px;border:1px solid #E6EBEA;box-shadow:none}
+body.r-hb .pnl{background:#F7F9F9;border:1px solid #E6EBEA;border-radius:18px;padding:14px}
+body.r-hb .pnl h2{font-size:15px;font-weight:600;color:#1F2626;margin:2px 4px 8px}
+body.r-hb .pnl h2 small{font-weight:500;color:#7C8584;background:#fff;border:1px solid #E6EBEA;padding:2px 9px;border-radius:99px}
+body.r-hb .pnl>.rlist,body.r-hb .pnl>.alist,body.r-hb .pnl>.cug,body.r-hb .pnl>.scroll,body.r-hb .pnl>.mlist,body.r-hb .pnl>.trend,body.r-hb .pnl>.nowl,body.r-hb .pnl>.pkl,body.r-hb .pnl>.wkg{background:#fff;border:1px solid #E6EBEA;border-radius:14px;padding:6px 12px}
+body.r-hb .pnl>.pkl{padding:8px;gap:6px}
+body.r-hb .pnl>.al,body.r-hb .pnl>.nowrow,body.r-hb .pnl>.grp2,body.r-hb .pnl>.drow,body.r-hb .pnl>.dgrp .drow{background:#fff;border:1px solid #E6EBEA;border-radius:12px;padding:10px 12px;margin-bottom:6px}
+body.r-hb .pnl>p.calc{background:#fff;border:1px dashed #DDE4E3;border-radius:12px;padding:12px;margin:0}
+body.r-hb .kc{border-radius:16px;border-color:#E6EBEA;padding:16px 18px}
+body.r-hb .kc small{font-weight:500;color:#6E7877;font-size:13px}
+body.r-hb .kc b{font-family:var(--body);font-weight:500;letter-spacing:-.02em}
+body.r-hb .prog{background:#EDF2F2}
+body.r-hb .tag{font-weight:600;border:1px solid color-mix(in srgb,var(--c,var(--sea)) 22%,transparent)}
+body.r-hb .rank th{font-weight:500;color:#7C8584;font-size:12.5px}
+body.r-hb .seg2.tseg{background:none;border-bottom:1px solid #E3E8E7;border-radius:0;padding:0;gap:18px;justify-content:flex-start}
+body.r-hb .seg2.tseg button{flex:none;border-radius:0;padding:10px 2px;min-height:0;font-weight:500;color:#7C8584;box-shadow:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+body.r-hb .seg2.tseg button[aria-selected=true]{background:none;color:#1C1F1F;border-bottom-color:#1C1F1F;box-shadow:none}
+body.r-hb .botm{background:linear-gradient(135deg,#244547,#3F6E72)}
+body.r-hb .sotop{border-color:#C9DEDF}
+body.r-hb .live i{background:#6E9EA2}
+body.r-hb .dchip.p{background:#E3EFEF;color:#244547}.r-hb .dchip.s{background:#1C1F1F;color:#fff}
+body.r-hb .dl.pg .lab{color:#3F6E72}.r-hb .dl.sr .lab{color:#1C1F1F}
+@media(max-width:1023px){
+ body.r-hb .menu a[aria-current=page]{color:#1C1F1F}
+ body.r-hb .menu a[aria-current=page]::before{background:#94BCBE}
+ body.r-hb main.wrap{padding-top:4px}
+}
+@media(min-width:1024px){
+ body.r-hb{background:#E9ECEB;padding-left:248px}
+ body.r-hb .top{background:transparent;color:#1F2626;width:248px}
+ body.r-hb .top .wrap{padding:14px 12px 14px 14px;gap:4px}
+ body.r-hb .brand{display:grid;grid-template-columns:36px 1fr;column-gap:10px;align-items:center;background:#fff;border:1px solid #E1E6E5;border-radius:14px;padding:10px 12px;margin-bottom:14px}
+ body.r-hb .blogo{display:block;grid-row:1/3;border-radius:10px}
+ body.r-hb .brand b{color:#1F2626;font-size:1.25rem;grid-column:2}
+ body.r-hb .brand span{display:none}
+ body.r-hb .brand small{grid-column:2;color:#7C8584;flex-basis:auto;margin:0}
+ body.r-hb .menu::before{content:"Menu";font-size:12.5px;font-weight:600;color:#7C8584;padding:4px 10px 6px}
+ body.r-hb .menu a{color:#3D4645;font-weight:500;font-size:14px;min-height:38px;padding:8px 10px;border:1px solid transparent}
+ body.r-hb .menu a:hover{background:rgba(255,255,255,.6);color:#1C1F1F}
+ body.r-hb .menu a[aria-current=page]{background:#fff;color:#1C1F1F;border-color:#E1E6E5;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+ body.r-hb .menu a[aria-current=page] svg{color:#3F6E72}
+ body.r-hb .menu .badge{background:#3F6E72}
+ body.r-hb .side-foot .btn{background:#fff}
+ body.r-hb main.wrap{background:#fff;border:1px solid #E1E6E5;border-radius:18px;margin:12px 12px 12px 0;min-height:calc(100vh - 24px);box-sizing:border-box;padding:18px 28px 40px;max-width:none}
+}
 </style>
 </head>
 <body>
 <div class="demo-bar" id="demoBar" hidden>Mode demo: data hanya tersimpan di perangkat ini. <button class="linkbtn" id="demoReset" style="color:inherit;text-decoration:underline;padding:0 4px">Hapus data demo</button></div>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="./" aria-label="Tepi Absen"><b>Tepi</b><span>Absen</span><small id="whoami">Absensi &amp; operasional</small></a>
+    <a class="brand" href="./" aria-label="Tepi Absen"><img class="blogo" src="absen-192.png?v=2" alt="" width="36" height="36"><b>Tepi</b><span>Absen</span><small id="whoami">Absensi &amp; operasional</small></a>
     <nav class="menu" id="menu" aria-label="Menu"></nav>
     <div class="side-foot" id="sideFoot" hidden>
       <button class="btn" id="installBtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span class="lbl">Pasang aplikasi</span></button>

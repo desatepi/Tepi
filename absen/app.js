@@ -125,6 +125,7 @@ function doRender() {
   document.body.classList.toggle("noside", !vs.length);
   document.body.classList.toggle("islogin", role === "login");
   document.body.classList.toggle("r-bar", role === "bar" || role === "wait");
+  document.body.classList.toggle("r-hb", role === "hb");
   $("#sideFoot").hidden = !user;
   $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" ? "Barista · " + nm(user.uid) : "Absensi & operasional";
   try {
