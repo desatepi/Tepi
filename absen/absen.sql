@@ -303,3 +303,25 @@ create policy "absen sd hapus" on public.absen_sd for delete to authenticated
   using (is_admin() or (by_uid = auth.uid() and date = absen_today()));
 grant select, insert, delete on public.absen_sd to authenticated;
 alter publication supabase_realtime add table public.absen_sd;
+
+-- ===== 2026-12-07: squad drink → waste =====
+-- (migrasi absen_sd_ke_waste) setiap squad drink otomatis disalin ke absen_wst (id 'sd_' + id,
+-- alasan "Squad Drinks", 1 pcs) supaya ikut sheet "Waste - Bar", laporan waste & laporan mingguan.
+create or replace function public.absen_sd_to_wst() returns trigger
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.absen_wst (id, user_id, date, name, qty, unit, reason, note, created_at)
+    values ('sd_' || new.id, new.user_id, new.date, new.name, new.qty, 'pcs', 'Squad Drinks', 'Squad drink (otomatis)', new.created_at)
+    on conflict (id) do nothing;
+    return new;
+  elsif tg_op = 'DELETE' then
+    delete from public.absen_wst where id = 'sd_' || old.id;
+    return old;
+  end if;
+  return null;
+end $$;
+revoke all on function public.absen_sd_to_wst() from public;
+drop trigger if exists absen_sd_to_wst on public.absen_sd;
+create trigger absen_sd_to_wst after insert or delete on public.absen_sd
+  for each row execute function public.absen_sd_to_wst();
