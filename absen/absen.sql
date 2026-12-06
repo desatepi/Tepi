@@ -271,3 +271,35 @@ revoke execute on function public.absen_set_name(text) from public, anon, authen
 -- (migrasi absen_tukar_kalibrasi_kas_ultah) tabel absen_swap + RPC absen_swap_answer/absen_swap_decide,
 -- absen_cal, absen_kas + bucket privat storage "absen-kas" (folder per user), kolom absen_hr.birth.
 -- absen_pay_extra: kolom extra jsonb (uang makan, back up, kasbon, gaji harian, salinan slip terbit "snap").
+
+-- ===== 2026-12-07: squad drink =====
+-- (migrasi absen_squad_drink) tabel absen_sd: jatah minuman gratis barista (default 1/hari, cfg.sdQuota),
+-- kelebihan bisa dipotong dari gaji (cfg.sdPrice per gelas). Minuman dipilih dari Item List waste per kategori.
+create table if not exists public.absen_sd (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  by_uid uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  date date not null,
+  name text not null check (char_length(name) between 1 and 60),
+  qty integer not null default 1 check (qty between 1 and 10),
+  created_at timestamptz not null default now()
+);
+create index if not exists absen_sd_date_idx on public.absen_sd(date);
+create index if not exists absen_sd_user_idx on public.absen_sd(user_id, date);
+create or replace function public.absen_sd_ok(p uuid) returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select exists(select 1 from public.staff s where s.user_id = p and s.role in ('kasir','dapur','barista'))
+     and coalesce((select active from public.absen_hr where user_id = p), true)
+$$;
+revoke all on function public.absen_sd_ok(uuid) from public;
+grant execute on function public.absen_sd_ok(uuid) to authenticated;
+alter table public.absen_sd enable row level security;
+create policy "absen sd admin" on public.absen_sd for all to authenticated using (is_admin()) with check (is_admin());
+create policy "absen sd baca" on public.absen_sd for select to authenticated
+  using (is_admin() or (absen_is_staff() and (date = absen_today() or user_id = auth.uid() or by_uid = auth.uid())));
+create policy "absen sd catat" on public.absen_sd for insert to authenticated
+  with check (by_uid = auth.uid() and absen_is_staff() and date = absen_today() and absen_sd_ok(user_id));
+create policy "absen sd hapus" on public.absen_sd for delete to authenticated
+  using (is_admin() or (by_uid = auth.uid() and date = absen_today()));
+grant select, insert, delete on public.absen_sd to authenticated;
+alter publication supabase_realtime add table public.absen_sd;

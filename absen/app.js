@@ -19,7 +19,7 @@ const DEF_CFG = {
   off: [], jam: "08:00", tol: 5, geoOn: false, loc: null, rad: 100, picOn: false,
   shifts: [{ id: "pagi", name: "Pagi", start: "09:30", end: "17:30", days: { 6: { start: "08:30", end: "16:30" }, 0: { start: "08:30", end: "16:30" } }, color: "#F0A04B" }, { id: "sore", name: "Sore", start: "14:30", end: "22:00", days: { 6: { start: "15:30", end: "23:00" }, 0: { start: "14:30", end: "22:00" } }, color: "#1F5C5A" }],
   presets: [{ label: "Espresso", name: "Hot Coffee - Espresso", unit: "pcs", reason: "Kalibrasi / QC" }, { label: "Susu UHT", name: "UHT Milk Diamond (Bar)", unit: "ml", reason: "Tumpah" }, { label: "Fresh milk", name: "Fresh Milk Indomilk", unit: "ml", reason: "Tumpah" }],
-  price: {}, otRate: 10000, remindAt: "20:00", remindOn: true, vendorAuto: true, hbWa: "", vendorGroup: "", vendorGroupName: ""
+  sdQuota: 1, sdPrice: 0, price: {}, otRate: 10000, remindAt: "20:00", remindOn: true, vendorAuto: true, hbWa: "", vendorGroup: "", vendorGroupName: ""
 };
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -47,7 +47,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
 let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, mates = {}, bWk = null, pay = {}, payYm = (+today().slice(8) >= 25 ? shiftYm(ymOf(today()), 1) : ymOf(today())), sugg = null, cfg = structuredClone(DEF_CFG);
-let swaps = {}, cals = {}, kasM = {};
+let swaps = {}, cals = {}, kasM = {}, sd = {};
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
@@ -119,8 +119,8 @@ function count(id, ym) {
 }
 
 /* ================= menu & render ================= */
-const IC = { stok: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>', absen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', cuti: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', waste: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>', belanja: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', tim: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6"/>', jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 13h3M13 13h3M8 17h3"/>' };
-const MENUS = { bar: [["babsen", "Absen", "absen"], ["bso", "Stok", "stok"], ["bbelanja", "Belanja", "belanja"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
+const IC = { squad: '<path d="M6 8h11l-1.2 12H7.2z"/><path d="M17 11h1.4a2.5 2.5 0 0 1 0 5H16.6"/><path d="M9 3.5c0 1.4 1.4 1.4 1.4 2.8M12.8 3.5c0 1.4 1.4 1.4 1.4 2.8"/>', stok: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>', absen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', cuti: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', waste: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>', belanja: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', tim: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6"/>', jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 13h3M13 13h3M8 17h3"/>' };
+const MENUS = { bar: [["babsen", "Absen", "absen"], ["bso", "Stok", "stok"], ["bbelanja", "Belanja", "belanja"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"], ["bsquad", "Squad", "squad"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
 let menuHtml = "";
 // Menu Stok hanya untuk barista yang kebagian piket Stock Opname hari ini
 const canSo = () => role === "bar" && !!user && pkWho("so", today()) === user.uid;
@@ -137,10 +137,10 @@ const allowed = (v) => (v !== "bso" || canSo()) && (v !== "bbelanja" || canShop(
 { let last = null; setInterval(() => { if (role !== "bar") return; const k = canShop() + "|" + canSo(); if (last !== null && k !== last) render(); last = k; }, 30000); }
 function renderMenu() {
   const m = (MENUS[role] || []).filter(([v]) => allowed(v)), pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
-  const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view ? 'aria-current="page"' : ""} aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg><span class="lb">${l}</span>${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
+  const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view || (v === "hwaste" && view === "hsquad") ? 'aria-current="page"' : ""} aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg><span class="lb">${l}</span>${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
   if (html !== menuHtml) { menuHtml = html; $("#menu").innerHTML = html; }
 }
-const VIEWS = { bar: ["babsen", "bso", "bbelanja", "bcuti", "bwaste"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hbelanja", "htim", "hgaji"] };
+const VIEWS = { bar: ["babsen", "bso", "bbelanja", "bcuti", "bwaste", "bsquad"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hsquad", "hbelanja", "htim", "hgaji"] };
 let rq = 0;
 const toTop = () => { document.body.scrollTop = 0; scrollTo(0, 0); };
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
@@ -158,7 +158,7 @@ function doRender() {
   $("#sideFoot").hidden = !user;
   $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" && user ? "Barista · " + nm(user.uid) : "Absensi & operasional";
   if (user && vs.length) try {
-    ({ babsen: renderBAbsen, bso: renderBSo, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim, hgaji: renderHGaji }[view] || (() => {}))();
+    ({ babsen: renderBAbsen, bso: renderBSo, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, bsquad: renderBSquad, hsquad: renderHSquad, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim, hgaji: renderHGaji }[view] || (() => {}))();
   } catch (e) { console.error(e); }
   const names = new Set((cfg.presets || []).map((p) => p.name)), wh = new Set();
   for (const i of Object.values(wst)) names.add(i.name);
@@ -642,7 +642,7 @@ $("#wReason").onclick = (e) => { const b = e.target.closest("button"); if (b) pi
 $("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; wItemSync(); if ([...$("#wUnit").options].some((o) => o.value === p.unit)) $("#wUnit").value = p.unit; pickReason(reasonOf(p.reason)); $("#wQty").focus(); $("#wQty").select(); };
 // daftar barang Bar dari Item List (tanpa harga)
 let WITEMS = [], WMAP = {};
-fetch("items.json?v=1").then((r) => r.json()).then((a) => { WITEMS = a; WMAP = Object.fromEntries(a.map((x) => [x.n.toLowerCase(), x])); $("#dlW").innerHTML = a.map((x) => `<option value="${esc(x.n)}">${esc([x.u, x.d].filter(Boolean).join(" · "))}</option>`).join(""); wItemSync(); }).catch(() => {});
+fetch("items.json?v=1").then((r) => r.json()).then((a) => { WITEMS = a; WMAP = Object.fromEntries(a.map((x) => [x.n.toLowerCase(), x])); $("#dlW").innerHTML = a.map((x) => `<option value="${esc(x.n)}">${esc([x.u, x.d].filter(Boolean).join(" · "))}</option>`).join(""); wItemSync(); render(); }).catch(() => {});
 const wFind = (n) => WMAP[String(n || "").trim().toLowerCase()] || null;
 function wItemSync() {
   const it = wFind($("#wItem").value), U = $("#wUnit"), cur = U.value;
@@ -668,6 +668,112 @@ function renderBWaste() {
   $("#wMyN").textContent = it.length ? it.length + " catatan" : "";
   $("#wMine").innerHTML = it.length ? it.map((i) => `<li class="it"><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><small>${esc(i.reason)}${i.note ? " · " + esc(i.note) : ""}${i.t ? " · " + hm(i.t) : ""}</small><span></span><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("") : '<li class="empty">Belum ada waste hari ini.</li>';
 }
+
+/* ================= SQUAD DRINK =================
+   Jatah minuman gratis barista: 1 minuman apa saja per hari (cfg.sdQuota). Daftar minuman diambil dari
+   Item List form waste (kategori "Bev. Ingredient" yang bernama "Kategori - Minuman"), dikelompokkan per kategori.
+   Kelebihan jatah ditandai dan bisa dipotong dari gaji (cfg.sdPrice per gelas, 0 = tidak dipotong). */
+const sdQ = () => Math.max(0, Math.round(Number(cfg.sdQuota ?? 1) || 0));
+const sdPrice = () => Math.max(0, Math.round(+cfg.sdPrice || 0));
+// minuman dari Item List waste, dikelompokkan per kategori (prefiks sebelum " - ")
+const SD_SKIP = /^(package)$/i;
+function sdDrinks() {
+  const g = {};
+  for (const x of WITEMS) {
+    if (!/^bev/i.test(x.c || "")) continue;
+    const i = x.n.indexOf(" - "); if (i < 1) continue;
+    const cat = x.n.slice(0, i).trim(), name = x.n.slice(i + 3).trim();
+    if (SD_SKIP.test(cat) || !name) continue;
+    (g[cat] = g[cat] || []).push({ full: x.n, name });
+  }
+  return g;
+}
+const sdShort = (n) => { const i = String(n).indexOf(" - "); return i > 0 ? n.slice(i + 3) + " · " + n.slice(0, i) : n; };
+function sdMark(list) {
+  const by = {}, over = {};
+  for (const i of list) (by[i.uid + "|" + i.date] = by[i.uid + "|" + i.date] || []).push(i);
+  for (const arr of Object.values(by)) {
+    arr.sort((a, b) => (a.t || 0) - (b.t || 0) || String(a.id).localeCompare(String(b.id)));
+    let left = sdQ();
+    for (const i of arr) { const q = +i.qty || 1, inQ = Math.min(left, q); left -= inQ; over[i.id] = q - inQ; }
+  }
+  return over;
+}
+// gelas lewat jatah dalam satu periode gaji (25 bulan lalu – 24 bulan ini)
+function sdOverIn(id, ym) {
+  const pp = payPeriod(ym), list = Object.values(sd).filter((i) => i.uid === id && i.date >= pp.from && i.date <= pp.to);
+  const o = sdMark(list); return list.reduce((a, i) => a + (o[i.id] || 0), 0);
+}
+let sqWho = null, sqPick = "", sqBuilt = 0;
+const first = (id) => nm(id).split(" ")[0];
+function renderBSquad() {
+  const t = today(), q = sdQ(), price = sdPrice();
+  const team = [...new Set([user.uid, ...Object.keys(mates)])].filter((id) => !isInv(id));
+  team.sort((a, b) => (a === user.uid ? -1 : b === user.uid ? 1 : nm(a).localeCompare(nm(b))));
+  if (!sqWho || !team.includes(sqWho)) sqWho = user.uid;
+  const list = Object.values(sd).filter((i) => i.date === t).sort((a, b) => (b.t || 0) - (a.t || 0)), over = sdMark(list);
+  const used = (id) => list.filter((i) => i.uid === id).reduce((a, i) => a + (+i.qty || 1), 0);
+  const left = (id) => Math.max(0, q - used(id));
+  $("#sqRule").textContent = q ? `Jatah ${q} minuman gratis per hari, bebas pilih.${price ? ` Lebih dari itu dipotong ${rp(price)}/gelas dari gaji.` : ""}` : "Catat setiap minuman crew.";
+  $("#sqWho").innerHTML = team.map((id) => `<button data-u="${esc(id)}" aria-pressed="${id === sqWho}">${id === user.uid ? "Saya" : esc(first(id))}<small>${left(id) ? "jatah ada" : "jatah habis"}</small></button>`).join("");
+  // dropdown minuman per kategori (dibangun ulang hanya kalau Item List berubah)
+  const S = $("#sqDrink");
+  if (sqBuilt !== WITEMS.length) {
+    const g = sdDrinks(), cats = Object.keys(g);
+    S.innerHTML = '<option value="">Pilih minuman…</option>' + cats.map((c) => `<optgroup label="${esc(c)}">${g[c].map((d) => `<option value="${esc(d.full)}">${esc(d.name)}</option>`).join("")}</optgroup>`).join("");
+    S.disabled = !cats.length; if (!cats.length) S.innerHTML = '<option value="">Memuat daftar minuman…</option>';
+    sqBuilt = WITEMS.length; if (sqPick) S.value = sqPick;
+  }
+  sqInfo(left(sqWho));
+  $("#sqAdd").textContent = left(sqWho) ? "Ambil jatah minuman" : "Catat minuman (lewat jatah)";
+  $("#sqN").textContent = list.length ? list.reduce((a, i) => a + (+i.qty || 1), 0) + " gelas" : "";
+  $("#sqList").innerHTML = list.length ? list.map((i) => `<li class="it"><b>${esc(sdShort(i.name))}</b><small>untuk ${i.uid === user.uid ? "saya" : esc(first(i.uid))}${i.by && i.by !== i.uid ? ` · dicatat ${i.by === user.uid ? "saya" : esc(first(i.by))}` : ""}${i.t ? " · " + hm(i.t) : ""}</small><span class="rp num sq ${over[i.id] ? "over" : ""}">${over[i.id] ? (price ? "−" + rp(price * over[i.id]) : "lewat jatah") : "gratis"}</span>${i.by === user.uid ? `<button class="x" data-sddel="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button>` : "<span></span>"}</li>`).join("") : '<li class="calc" style="list-style:none">Belum ada squad drink hari ini.</li>';
+}
+function sqInfo(l) {
+  const who = sqWho === user.uid ? "kamu" : first(sqWho), price = sdPrice();
+  $("#sqInfo").innerHTML = l > 0 ? `<span style="color:var(--H)">Jatah gratis ${esc(who)} hari ini masih ada.</span>`
+    : `<span style="color:var(--A)">Jatah gratis ${esc(who)} hari ini sudah dipakai${price ? ` · minuman ini dipotong ${rp(price)} dari gaji` : " · minuman ini tercatat lewat jatah"}.</span>`;
+}
+$("#sqWho").onclick = (e) => { const b = e.target.closest("button[data-u]"); if (b) { sqWho = b.dataset.u; render(); } };
+$("#sqDrink").addEventListener("change", (e) => { sqPick = e.target.value; });
+$("#sqAdd").onclick = async (e) => {
+  const name = ($("#sqDrink").value || "").slice(0, 60);
+  if (!name) { $("#sqDrink").focus(); toast("Pilih minuman dulu"); return; }
+  const t = today(), who = sqWho || user.uid; e.target.disabled = true;
+  try {
+    await api.set("sd/" + newId(), { uid: who, by: user.uid, date: t, ym: ymOf(t), name, qty: 1, t: api.now() });
+    $("#sqDrink").value = ""; sqPick = ""; toast(`${sdShort(name)} untuk ${who === user.uid ? "kamu" : first(who)} dicatat`); render();
+  } catch (er) { fail(er); } finally { e.target.disabled = false; }
+};
+$("#sqList").onclick = (e) => { const b = e.target.closest("[data-sddel]"); if (b) api.del("sd/" + b.dataset.sddel).then(() => toast("Dihapus"), fail); };
+
+function renderHSquad() {
+  const [y, m] = wMon.split("-").map(Number); $("#hsTitle").textContent = BLN[m - 1] + " " + y;
+  const all = Object.values(sd).filter((i) => i.ym === wMon).sort((a, b) => (b.t || 0) - (a.t || 0)), over = sdMark(Object.values(sd)), price = sdPrice();
+  const per = {}; let n = 0, o = 0;
+  let val = 0; const sdCost = (i) => costOf({ name: i.name, qty: +i.qty || 1, unit: "pcs" }) || 0;
+  for (const i of all) { const q = +i.qty || 1, x = over[i.id] || 0; n += q; o += x; val += sdCost(i); const p = (per[i.uid] = per[i.uid] || { n: 0, o: 0, names: {} }); p.n += q; p.o += x; p.names[i.name] = (p.names[i.name] || 0) + q; }
+  $("#hsKpi").innerHTML = kpi("list", "var(--band)", n, "Gelas bulan ini") + kpi("ok", "var(--H)", n - o, "Gratis (jatah)") + kpi("warn", "var(--A)", o, "Lewat jatah", o) + kpi("tag", "var(--C)", price ? rp(o * price) : "–", price ? "Potongan gaji" : "Potongan nonaktif") + (val ? kpi("bean", "var(--S)", rp(val), "Nilai bahan (Item List)") : "");
+  const ids = Object.keys(per).sort((a, b) => per[b].n - per[a].n);
+  $("#hsPeople").innerHTML = "<h2>Per crew</h2>" + (ids.length ? `<div class="sqt"><div class="sqh"><span>Crew</span><span>Gelas</span><span>Lewat</span><span>Potongan</span></div>${ids.map((id) => { const p = per[id], top = Object.entries(p.names).sort((a, b) => b[1] - a[1])[0]; return `<div class="sqr">${avatar(id, 1)}<span class="who"><b>${esc(nm(id))}</b><small>paling sering: ${esc(sdShort(top[0]))}</small></span><b class="num">${p.n}</b><b class="num ${p.o ? "bad" : ""}">${p.o}</b><b class="num">${price && p.o ? rp(p.o * price) : "–"}</b></div>`; }).join("")}</div><p class="calc">Potongan masuk otomatis ke slip gaji (periode 25–24). Bulan di sini dihitung per tanggal 1–akhir bulan.</p>` : '<p class="calc">Belum ada squad drink bulan ini.</p>');
+  const S = $("#hsSet");
+  if (!editing(S)) S.innerHTML = `<h2>Aturan squad drink</h2>
+    <div class="two"><label>Jatah gratis / barista / hari<input type="number" min="0" max="10" step="1" id="sdQ" value="${sdQ()}" inputmode="numeric"></label>
+    <label>Potongan per gelas lewat jatah<span class="unit">Rp <input type="number" min="0" step="1000" id="sdP" value="${price || ""}" placeholder="0" inputmode="numeric"></span></label></div>
+    <p class="calc">Isi potongan 0 kalau kelebihan cukup ditandai tanpa memotong gaji. Daftar minuman otomatis dari Item List form waste (per kategori).</p>`;
+  const byD = {}; for (const i of all) (byD[i.date] = byD[i.date] || []).push(i);
+  $("#hsAll").innerHTML = Object.keys(byD).sort().reverse().map((d) => `<div class="grp"><h3><span>${longD(d)}</span><span class="num">${byD[d].reduce((a, i) => a + (+i.qty || 1), 0)} gelas</span></h3><ul class="items" style="margin:0">${byD[d].map((i) => `<li class="it"><b>${esc(sdShort(i.name))} · ${esc(nm(i.uid))}</b><small>${i.by && i.by !== i.uid ? "dicatat " + esc(first(i.by)) + " · " : ""}${i.t ? hm(i.t) : ""}</small><span class="rp num sq ${over[i.id] ? "over" : ""}">${over[i.id] ? (price ? "−" + rp(price * over[i.id]) : "lewat jatah") : "gratis"}</span><button class="x" data-sddel="${esc(i.id)}" aria-label="Hapus">×</button></li>`).join("")}</ul></div>`).join("") || '<p class="calc">Belum ada catatan.</p>';
+}
+$("#hsSet").addEventListener("change", (e) => {
+  const id = e.target.id;
+  if (id === "sdQ") cfg.sdQuota = Math.max(0, Math.min(10, Math.round(+e.target.value || 0)));
+  else if (id === "sdP") cfg.sdPrice = Math.max(0, Math.round(+e.target.value || 0));
+  else return;
+  saveCfg(); toast("Aturan squad drink disimpan");
+});
+$("#hsAll").addEventListener("click", (e) => { const b = e.target.closest("[data-sddel]"); if (b) api.del("sd/" + b.dataset.sddel).then(() => toast("Dihapus"), fail); });
+$("#hsPrev").onclick = () => { wMon = shiftYm(wMon, -1); syncSubs(); render(); };
+$("#hsNext").onclick = () => { wMon = shiftYm(wMon, 1); syncSubs(); render(); };
 
 /* ================= HEAD BAR ================= */
 const wasteOn = (pre) => Object.values(wst).filter((i) => i.date?.startsWith(pre)).sort((a, b) => (b.t || 0) - (a.t || 0));
@@ -1330,7 +1436,8 @@ function slipOf(id, ym, live) {
     ["Potongan kasbon", x.kasbonNote || "", kasbon],
     ...(st.t15 && c.t15 ? [["Telat ≤ 15 menit", `${st.t15} × ${rpN(c.t15)}`, st.t15 * c.t15]] : []),
     ...(st.t30 && c.t30 ? [["Telat > 15 menit", `${st.t30} × ${rpN(c.t30)}`, st.t30 * c.t30]] : []),
-    ...(st.A && c.alpa ? [["Tidak masuk tanpa keterangan", `${st.A} hari × ${rpN(c.alpa)}`, st.A * c.alpa]] : [])
+    ...(st.A && c.alpa ? [["Tidak masuk tanpa keterangan", `${st.A} hari × ${rpN(c.alpa)}`, st.A * c.alpa]] : []),
+    ...((x.sdOver ?? sdOverIn(id, ym)) && sdPrice() ? [["Squad drink lewat jatah", `${x.sdOver ?? sdOverIn(id, ym)} gelas × ${rpN(sdPrice())}`, (x.sdOver ?? sdOverIn(id, ym)) * sdPrice()]] : [])
   ];
   const gross = earn.reduce((a, e) => a + e[2], 0), cut = ded.reduce((a, e) => a + e[2], 0);
   return { id, ym, name: nm(id), title: titleOf(id) || "Barista", per: perTxt(ym), payDate: payPeriod(ym).pay, base, meal, daily, paidDays, dayPay: paidDays * daily, backup, kasbon, mealDays, st, earn, ded, gross, cut, total: gross - cut, note: p?.note || "", saved: !!p, autoBackup: st.bu };
@@ -2373,6 +2480,7 @@ function syncSubs() {
     sub("swap", 1, () => api.listen("swap", [], (a) => { swaps = toMap(a); render(); }, onErr));
     sub("cal", k, () => api.listen("cal", [["ym", "in", yms]], (a) => { cals = toMap(a); render(); }, onErr));
     sub("kas", k, () => api.listen("kas", [["ym", "in", yms]], (a) => { kasM = toMap(a); render(); }, onErr));
+    sub("sd", k, () => api.listen("sd", [["ym", "in", yms]], (a) => { sd = toMap(a); render(); }, onErr));
     sub("pay", payYm, () => api.listen("pay", [["ym", "in", [payYm, prevYm(payYm), prevYm(prevYm(payYm))]]], (a) => { pay = toMap(a); render(); }, onErr));
   }
   if (role === "bar") {
@@ -2402,6 +2510,7 @@ function startBarista() {
   sub("so", 1, () => api.listen("so", [["uid", "==", u]], (a) => { soM = toMap(a); render(); }, onErr));
   sub("swap", 1, () => api.listen("swap", [], (a) => { swaps = toMap(a.filter((w) => w.from === u || w.to === u)); render(); }, onErr));
   sub("cal", 1, () => api.listen("cal", [["date", "==", today()]], (a) => { cals = toMap(a); render(); }, onErr));
+  sub("sd", today(), () => api.listen("sd", [["date", "==", today()]], (a) => { sd = toMap(a); render(); }, onErr));
   sub("kas", 1, () => api.listen("kas", [["uid", "==", u], ["ym", "in", [ymOf(today())]]], (a) => { kasM = toMap(a); render(); }, onErr));
   sub("pay", 1, () => api.listen("pay", [["uid", "==", u]], (a) => { pay = toMap(a); render(); }, onErr));
   sub("mates", 1, () => { const go = () => api.team().then((l) => { mates = Object.fromEntries((l || []).map((p) => [p.id, p])); render(); }).catch(() => {}); go(); const iv = setInterval(go, 600000); return () => clearInterval(iv); });
@@ -2598,7 +2707,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); hbc = {}; people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = "";
+    unsubAll(); hbc = {}; people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = ""; sd = {}; sqWho = null; sqPick = ""; sqBuilt = 0;
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));
