@@ -1122,6 +1122,23 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 .nt-day i{font-style:normal;font-size:12.5px;font-weight:800;color:var(--A);text-align:right}.nt-day i small{color:var(--mute);font-weight:600}
 #wReason{grid-template-columns:repeat(2,minmax(0,1fr))}
 #wReason button{font-size:.8rem;min-height:40px}
+
+/* ===== squad drink ===== */
+.wtabs{display:inline-flex;gap:4px;padding:4px;margin:0 0 14px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
+.wtabs a{padding:7px 14px;border-radius:99px;text-decoration:none;font-weight:700;font-size:.82rem;color:var(--mute)}
+.wtabs a[aria-current=page]{background:var(--ink);color:#fff}
+.sqwho button{flex-direction:column;align-items:flex-start;line-height:1.15;padding:.45rem .9rem}
+.sqwho button small{font-size:.66rem;font-weight:600;opacity:.75}
+.sq{font-size:.74rem;font-weight:800;color:var(--H)}.sq.over{color:var(--A)}
+.sqt{display:grid;gap:6px}
+.sqh,.sqr{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px 92px;gap:8px;align-items:center}
+.sqh{font-size:.72rem;color:var(--mute);font-weight:700}.sqh span:not(:first-child){text-align:right}
+.sqr{grid-template-columns:auto minmax(0,1fr) 52px 52px 92px;padding:8px 0;border-top:1px solid var(--line-2)}
+.sqh{grid-template-columns:minmax(0,1fr) 52px 52px 92px}
+.sqr .who{display:grid;min-width:0}.sqr .who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sqr .who small{color:var(--mute);font-size:.72rem}
+#hsSet .unit input{width:100%;min-width:0}
+.sqr .num{text-align:right;font-variant-numeric:tabular-nums}.sqr .bad{color:var(--A)}
+@media(max-width:420px){.sqh,.sqr{grid-template-columns:minmax(0,1fr) 40px 40px 76px}.sqr{grid-template-columns:auto minmax(0,1fr) 40px 40px 76px}}
 </style>
 </head>
 <body>
@@ -1292,6 +1309,20 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
   </div>
 </section>
 
+<section id="v-bsquad" hidden>
+  <div class="hello"><div><h1 class="big">Squad <em>drink</em></h1><p class="sub" id="sqRule">Jatah 1 minuman gratis per hari.</p></div></div>
+  <div class="cols">
+    <div class="card form">
+      <h2>Ambil squad drink</h2>
+      <div class="fld"><span class="lbl">Untuk</span><div class="pills sqwho" id="sqWho" role="group" aria-label="Untuk siapa"></div></div>
+      <label>Minuman<select id="sqDrink" aria-describedby="sqInfo"><option value="">Memuat daftar minuman…</option></select></label>
+      <p class="calc" id="sqInfo" style="margin:-6px 0 0"></p>
+      <button class="btn pri" id="sqAdd">Ambil jatah minuman</button>
+    </div>
+    <div><div class="sec" style="margin-top:0"><h2>Squad hari ini</h2><b class="num" id="sqN"></b></div><ul class="items" id="sqList"></ul></div>
+  </div>
+</section>
+
 <!-- ============ HEAD BAR ============ -->
 <section id="v-hdash" hidden>
   <div class="dh">
@@ -1335,6 +1366,7 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 </section>
 
 <section id="v-hwaste" hidden>
+  <nav class="wtabs" aria-label="Waste dan squad drink"><a href="#hwaste" aria-current="page">Waste</a><a href="#hsquad">Squad drink</a></nav>
   <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Waste semua barista</p><h1 class="big" id="hwTitle"></h1></div><button class="nav" id="hwPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="hwNext" aria-label="Bulan berikutnya">›</button></div>
   <div class="kpis" id="hwKpi" style="margin-bottom:18px"></div>
   <div class="dash">
@@ -1342,6 +1374,17 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
     <div class="card panel2"><h2>Sheet Waste - Bar <small>Purchasing Form</small></h2><p class="calc">Catatan waste bulan ini masuk otomatis ke sheet "Waste - Bar". Pasang sekali: kosongkan sel B4 sampai O paling bawah, lalu tempel rumus di sel B4.</p><button class="btn" id="hwSheet">Salin rumus untuk sel B4</button></div>
     <div class="card panel2"><h2>Harga per satuan <small>untuk hitung rugi</small></h2><p class="calc">Hanya terlihat oleh head bar.</p><div id="hwPrice" style="display:grid;gap:6px"></div></div>
     <div class="card panel2 wide"><h2>Semua catatan waste</h2><div id="hwAll"></div></div>
+  </div>
+</section>
+
+<section id="v-hsquad" hidden>
+  <nav class="wtabs" aria-label="Waste dan squad drink"><a href="#hwaste">Waste</a><a href="#hsquad" aria-current="page">Squad drink</a></nav>
+  <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Squad drink semua crew</p><h1 class="big" id="hsTitle"></h1></div><button class="nav" id="hsPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="hsNext" aria-label="Bulan berikutnya">›</button></div>
+  <div class="kpis" id="hsKpi" style="margin-bottom:18px"></div>
+  <div class="dash">
+    <div class="card panel2" id="hsPeople"></div>
+    <div class="card panel2" id="hsSet"></div>
+    <div class="card panel2 wide"><h2>Semua catatan squad drink</h2><div id="hsAll"></div></div>
   </div>
 </section>
 
