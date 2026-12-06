@@ -1124,6 +1124,20 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 #wReason button{font-size:.8rem;min-height:40px}
 
 /* ===== squad drink ===== */
+.sqcard{border-radius:22px;padding:18px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#2F5D5E,#1F3E40);box-shadow:0 14px 30px -18px rgba(23,32,30,.55);position:relative;overflow:hidden}
+.sqcard::after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.07)}
+.sqcard.used{background:linear-gradient(135deg,#E9EFEC,#DCE6E2);color:var(--ink);box-shadow:none;border:1px solid var(--line-2)}
+.sqc-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;position:relative;z-index:1}
+.sqc-top small{display:block;font-size:.72rem;opacity:.8;font-weight:600}.sqc-top b{display:block;font-size:1.15rem;line-height:1.25}
+.sqc-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.16)}
+.sqcard.used .sqc-ic{background:var(--H);color:#fff}
+.sqc-date{font-size:.74rem;font-weight:700;opacity:.8;white-space:nowrap}
+.sqc-hint{margin:12px 0 0;font-size:.85rem;opacity:.85;position:relative;z-index:1}
+.sqc-used{display:grid;gap:6px;margin-top:14px;position:relative;z-index:1}
+.sqc-used span{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.75);border-radius:12px;padding:8px 6px 8px 12px}
+.sqc-used b{flex:1;min-width:0;font-size:.9rem}.sqc-used small{color:var(--mute);font-size:.74rem}
+.sqmore{width:100%;margin-top:2px}
+
 .wtabs{display:inline-flex;gap:4px;padding:4px;margin:0 0 14px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
 .wtabs a{padding:7px 14px;border-radius:99px;text-decoration:none;font-weight:700;font-size:.82rem;color:var(--mute)}
 .wtabs a[aria-current=page]{background:var(--ink);color:#fff}
@@ -1312,14 +1326,16 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 <section id="v-bsquad" hidden>
   <div class="hello"><div><h1 class="big">Squad <em>drink</em></h1><p class="sub" id="sqRule">Jatah 1 minuman gratis per hari.</p></div></div>
   <div class="cols">
-    <div class="card form">
-      <h2>Ambil squad drink</h2>
-      <div class="fld"><span class="lbl">Untuk</span><div class="pills sqwho" id="sqWho" role="group" aria-label="Untuk siapa"></div></div>
-      <label>Minuman<select id="sqDrink" aria-describedby="sqInfo"><option value="">Memuat daftar minuman…</option></select></label>
-      <p class="calc" id="sqInfo" style="margin:-6px 0 0"></p>
-      <button class="btn pri" id="sqAdd">Ambil jatah minuman</button>
+    <div>
+      <div class="sqcard on" id="sqCard" aria-live="polite"></div>
+      <div class="card form" id="sqForm">
+        <label>Minuman<select id="sqDrink" aria-describedby="sqInfo"><option value="">Memuat daftar minuman…</option></select></label>
+        <p class="calc" id="sqInfo" style="margin:-6px 0 0"></p>
+        <button class="btn pri" id="sqAdd">Ambil jatah minuman</button>
+      </div>
+      <button class="btn sqmore" id="sqMoreBtn" hidden>Catat minuman tambahan (di luar jatah)</button>
     </div>
-    <div><div class="sec" style="margin-top:0"><h2>Squad hari ini</h2><b class="num" id="sqN"></b></div><ul class="items" id="sqList"></ul></div>
+    <div><div class="sec" style="margin-top:0"><h2>Riwayat bulan ini</h2><b class="num" id="sqN"></b></div><ul class="items" id="sqList"></ul></div>
   </div>
 </section>
 

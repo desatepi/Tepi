@@ -636,7 +636,7 @@ function renderBCuti() {
 
 /* waste barista */
 $("#wUnit").innerHTML = $("#oUnit").innerHTML = UNITS.map((u) => `<option>${u}</option>`).join("");
-$("#wReason").innerHTML = REASONS.map((r) => `<button data-r="${r}" aria-pressed="${r === wReason}">${r}</button>`).join("");
+$("#wReason").innerHTML = REASONS.filter((r) => r !== "Squad Drinks").map((r) => `<button data-r="${r}" aria-pressed="${r === wReason}">${r}</button>`).join("");
 const pickReason = (r) => { wReason = r; $("#wReason").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.r === r)); };
 $("#wReason").onclick = (e) => { const b = e.target.closest("button"); if (b) pickReason(b.dataset.r); };
 $("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; wItemSync(); if ([...$("#wUnit").options].some((o) => o.value === p.unit)) $("#wUnit").value = p.unit; pickReason(reasonOf(p.reason)); $("#wQty").focus(); $("#wQty").select(); };
@@ -664,7 +664,7 @@ $("#wAdd").onclick = async () => {
 $("#wMine").onclick = (e) => { const b = e.target.closest("[data-del]"); if (b) api.del("wst/" + b.dataset.del).catch(fail); };
 function renderBWaste() {
   $("#wPre").innerHTML = (cfg.presets || []).map((p, i) => `<button data-i="${i}">${esc(p.label || p.name)}</button>`).join("") || '<span class="calc">Belum ada.</span>';
-  const it = Object.values(wst).filter((i) => i.uid === user.uid && i.date === today()).sort((a, b) => (b.t || 0) - (a.t || 0));
+  const it = Object.values(wst).filter((i) => i.uid === user.uid && i.date === today() && !String(i.id).startsWith("sd_")).sort((a, b) => (b.t || 0) - (a.t || 0));
   $("#wMyN").textContent = it.length ? it.length + " catatan" : "";
   $("#wMine").innerHTML = it.length ? it.map((i) => `<li class="it"><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><small>${esc(i.reason)}${i.note ? " · " + esc(i.note) : ""}${i.t ? " · " + hm(i.t) : ""}</small><span></span><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("") : '<li class="empty">Belum ada waste hari ini.</li>';
 }
@@ -704,48 +704,50 @@ function sdOverIn(id, ym) {
   const pp = payPeriod(ym), list = Object.values(sd).filter((i) => i.uid === id && i.date >= pp.from && i.date <= pp.to);
   const o = sdMark(list); return list.reduce((a, i) => a + (o[i.id] || 0), 0);
 }
-let sqWho = null, sqPick = "", sqBuilt = 0;
+let sqPick = "", sqBuilt = 0, sqMore = false;
 const first = (id) => nm(id).split(" ")[0];
+// kartu jatah pribadi: tiap barista hanya mengambil & melihat jatahnya sendiri
 function renderBSquad() {
-  const t = today(), q = sdQ(), price = sdPrice();
-  const team = [...new Set([user.uid, ...Object.keys(mates)])].filter((id) => !isInv(id));
-  team.sort((a, b) => (a === user.uid ? -1 : b === user.uid ? 1 : nm(a).localeCompare(nm(b))));
-  if (!sqWho || !team.includes(sqWho)) sqWho = user.uid;
-  const list = Object.values(sd).filter((i) => i.date === t).sort((a, b) => (b.t || 0) - (a.t || 0)), over = sdMark(list);
-  const used = (id) => list.filter((i) => i.uid === id).reduce((a, i) => a + (+i.qty || 1), 0);
-  const left = (id) => Math.max(0, q - used(id));
-  $("#sqRule").textContent = q ? `Jatah ${q} minuman gratis per hari, bebas pilih.${price ? ` Lebih dari itu dipotong ${rp(price)}/gelas dari gaji.` : ""}` : "Catat setiap minuman crew.";
-  $("#sqWho").innerHTML = team.map((id) => `<button data-u="${esc(id)}" aria-pressed="${id === sqWho}">${id === user.uid ? "Saya" : esc(first(id))}<small>${left(id) ? "jatah ada" : "jatah habis"}</small></button>`).join("");
+  const t = today(), q = sdQ(), price = sdPrice(), u = user.uid;
+  const mine = Object.values(sd).filter((i) => i.uid === u).sort((a, b) => (b.t || 0) - (a.t || 0)), over = sdMark(mine);
+  const todayL = mine.filter((i) => i.date === t), used = todayL.reduce((a, i) => a + (+i.qty || 1), 0), left = Math.max(0, q - used);
+  const free = todayL.filter((i) => !over[i.id]), extra = todayL.filter((i) => over[i.id]);
+  $("#sqRule").textContent = q ? `Jatah ${q} minuman gratis per hari, bebas pilih.` : "Catat setiap minuman yang kamu ambil.";
+  const tick = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';
+  const cup = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC.squad}</svg>`;
+  $("#sqCard").className = "sqcard " + (left ? "on" : "used");
+  $("#sqCard").innerHTML = `<div class="sqc-top"><span class="sqc-ic">${left ? cup : tick}</span><span><small>Kartu jatah · ${esc(first(u))}</small><b>${left ? `${left} minuman gratis` : "Jatah hari ini sudah dipakai"}</b></span><span class="sqc-date">${esc(short(t))}</span></div>
+    ${free.length ? `<div class="sqc-used">${free.map((i) => `<span><b>${esc(sdShort(i.name))}</b><small>${i.t ? hm(i.t) : ""}</small>${i.date === t ? `<button class="x" data-sddel="${esc(i.id)}" aria-label="Batalkan ${esc(i.name)}">×</button>` : ""}</span>`).join("")}</div>` : `<p class="sqc-hint">Pilih minuman di bawah, lalu ambil jatahmu.</p>`}`;
+  const showForm = left > 0 || sqMore;
+  $("#sqForm").hidden = !showForm; $("#sqMoreBtn").hidden = showForm || !!left;
   // dropdown minuman per kategori (dibangun ulang hanya kalau Item List berubah)
   const S = $("#sqDrink");
   if (sqBuilt !== WITEMS.length) {
     const g = sdDrinks(), cats = Object.keys(g);
-    S.innerHTML = '<option value="">Pilih minuman…</option>' + cats.map((c) => `<optgroup label="${esc(c)}">${g[c].map((d) => `<option value="${esc(d.full)}">${esc(d.name)}</option>`).join("")}</optgroup>`).join("");
-    S.disabled = !cats.length; if (!cats.length) S.innerHTML = '<option value="">Memuat daftar minuman…</option>';
-    sqBuilt = WITEMS.length; if (sqPick) S.value = sqPick;
+    S.innerHTML = cats.length ? '<option value="">Pilih minuman…</option>' + cats.map((c) => `<optgroup label="${esc(c)}">${g[c].map((d) => `<option value="${esc(d.full)}">${esc(d.name)}</option>`).join("")}</optgroup>`).join("") : '<option value="">Memuat daftar minuman…</option>';
+    S.disabled = !cats.length; sqBuilt = WITEMS.length; if (sqPick) S.value = sqPick;
   }
-  sqInfo(left(sqWho));
-  $("#sqAdd").textContent = left(sqWho) ? "Ambil jatah minuman" : "Catat minuman (lewat jatah)";
-  $("#sqN").textContent = list.length ? list.reduce((a, i) => a + (+i.qty || 1), 0) + " gelas" : "";
-  $("#sqList").innerHTML = list.length ? list.map((i) => `<li class="it"><b>${esc(sdShort(i.name))}</b><small>untuk ${i.uid === user.uid ? "saya" : esc(first(i.uid))}${i.by && i.by !== i.uid ? ` · dicatat ${i.by === user.uid ? "saya" : esc(first(i.by))}` : ""}${i.t ? " · " + hm(i.t) : ""}</small><span class="rp num sq ${over[i.id] ? "over" : ""}">${over[i.id] ? (price ? "−" + rp(price * over[i.id]) : "lewat jatah") : "gratis"}</span>${i.by === user.uid ? `<button class="x" data-sddel="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button>` : "<span></span>"}</li>`).join("") : '<li class="calc" style="list-style:none">Belum ada squad drink hari ini.</li>';
+  $("#sqInfo").innerHTML = left ? "" : `<span style="color:var(--A)">Di luar jatah${price ? ` · dipotong ${rp(price)} dari gaji` : " · tercatat lewat jatah"}.</span>`;
+  $("#sqAdd").textContent = left ? "Ambil jatah minuman" : "Catat minuman tambahan";
+  $("#sqAdd").classList.toggle("pri", !!left);
+  // riwayat bulan ini
+  const n = mine.reduce((a, i) => a + (+i.qty || 1), 0), o = mine.reduce((a, i) => a + (over[i.id] || 0), 0);
+  $("#sqN").textContent = n ? `${n} minuman${o ? ` · ${o} lewat jatah` : ""}` : "";
+  $("#sqList").innerHTML = mine.length ? mine.map((i) => `<li class="it"><b>${esc(sdShort(i.name))}</b><small>${esc(short(i.date))}${i.t ? " · " + hm(i.t) : ""}</small><span class="rp num sq ${over[i.id] ? "over" : ""}">${over[i.id] ? (price ? "−" + rp(price * over[i.id]) : "lewat jatah") : "gratis"}</span>${i.date === t ? `<button class="x" data-sddel="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button>` : "<span></span>"}</li>`).join("") : '<li class="calc" style="list-style:none">Belum ada squad drink bulan ini.</li>';
 }
-function sqInfo(l) {
-  const who = sqWho === user.uid ? "kamu" : first(sqWho), price = sdPrice();
-  $("#sqInfo").innerHTML = l > 0 ? `<span style="color:var(--H)">Jatah gratis ${esc(who)} hari ini masih ada.</span>`
-    : `<span style="color:var(--A)">Jatah gratis ${esc(who)} hari ini sudah dipakai${price ? ` · minuman ini dipotong ${rp(price)} dari gaji` : " · minuman ini tercatat lewat jatah"}.</span>`;
-}
-$("#sqWho").onclick = (e) => { const b = e.target.closest("button[data-u]"); if (b) { sqWho = b.dataset.u; render(); } };
 $("#sqDrink").addEventListener("change", (e) => { sqPick = e.target.value; });
+$("#sqMoreBtn").onclick = () => { sqMore = true; render(); setTimeout(() => $("#sqDrink").focus(), 50); };
 $("#sqAdd").onclick = async (e) => {
   const name = ($("#sqDrink").value || "").slice(0, 60);
   if (!name) { $("#sqDrink").focus(); toast("Pilih minuman dulu"); return; }
-  const t = today(), who = sqWho || user.uid; e.target.disabled = true;
+  const t = today(); e.target.disabled = true;
   try {
-    await api.set("sd/" + newId(), { uid: who, by: user.uid, date: t, ym: ymOf(t), name, qty: 1, t: api.now() });
-    $("#sqDrink").value = ""; sqPick = ""; toast(`${sdShort(name)} untuk ${who === user.uid ? "kamu" : first(who)} dicatat`); render();
+    await api.set("sd/" + newId(), { uid: user.uid, by: user.uid, date: t, ym: ymOf(t), name, qty: 1, t: api.now() });
+    $("#sqDrink").value = ""; sqPick = ""; sqMore = false; toast(`${sdShort(name)} dicatat. Selamat menikmati!`); render();
   } catch (er) { fail(er); } finally { e.target.disabled = false; }
 };
-$("#sqList").onclick = (e) => { const b = e.target.closest("[data-sddel]"); if (b) api.del("sd/" + b.dataset.sddel).then(() => toast("Dihapus"), fail); };
+const sqDel = (e) => { const b = e.target.closest("[data-sddel]"); if (b) api.del("sd/" + b.dataset.sddel).then(() => toast("Dibatalkan"), fail); };
+$("#sqList").onclick = sqDel; $("#sqCard").onclick = sqDel;
 
 function renderHSquad() {
   const [y, m] = wMon.split("-").map(Number); $("#hsTitle").textContent = BLN[m - 1] + " " + y;
@@ -2510,7 +2512,7 @@ function startBarista() {
   sub("so", 1, () => api.listen("so", [["uid", "==", u]], (a) => { soM = toMap(a); render(); }, onErr));
   sub("swap", 1, () => api.listen("swap", [], (a) => { swaps = toMap(a.filter((w) => w.from === u || w.to === u)); render(); }, onErr));
   sub("cal", 1, () => api.listen("cal", [["date", "==", today()]], (a) => { cals = toMap(a); render(); }, onErr));
-  sub("sd", today(), () => api.listen("sd", [["date", "==", today()]], (a) => { sd = toMap(a); render(); }, onErr));
+  sub("sd", ymOf(today()), () => api.listen("sd", [["uid", "==", u], ["ym", "in", [ymOf(today())]]], (a) => { sd = toMap(a); render(); }, onErr));
   sub("kas", 1, () => api.listen("kas", [["uid", "==", u], ["ym", "in", [ymOf(today())]]], (a) => { kasM = toMap(a); render(); }, onErr));
   sub("pay", 1, () => api.listen("pay", [["uid", "==", u]], (a) => { pay = toMap(a); render(); }, onErr));
   sub("mates", 1, () => { const go = () => api.team().then((l) => { mates = Object.fromEntries((l || []).map((p) => [p.id, p])); render(); }).catch(() => {}); go(); const iv = setInterval(go, 600000); return () => clearInterval(iv); });
@@ -2707,7 +2709,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); hbc = {}; people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = ""; sd = {}; sqWho = null; sqPick = ""; sqBuilt = 0;
+    unsubAll(); hbc = {}; people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = ""; sd = {}; sqPick = ""; sqBuilt = 0; sqMore = false;
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));
