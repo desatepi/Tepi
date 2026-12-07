@@ -325,3 +325,58 @@ revoke all on function public.absen_sd_to_wst() from public;
 drop trigger if exists absen_sd_to_wst on public.absen_sd;
 create trigger absen_sd_to_wst after insert or delete on public.absen_sd
   for each row execute function public.absen_sd_to_wst();
+
+-- absen_punch_tolak_libur (7 Des 2026): barista yang dijadwalkan libur tidak bisa absen masuk
+CREATE OR REPLACE FUNCTION public.absen_punch(p_kind text, p_lat double precision DEFAULT NULL::double precision, p_lng double precision DEFAULT NULL::double precision, p_acc double precision DEFAULT NULL::double precision, p_pic text DEFAULT NULL::text, p_qr text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  uid uuid := auth.uid(); d date := public.absen_today(); c jsonb; dist double precision; g jsonb; r public.absen_att; lat0 double precision; lng0 double precision; qr text;
+begin
+  if uid is null or not public.absen_is_staff() then raise exception 'Akun ini belum terdaftar sebagai staf aktif'; end if;
+  -- barista yang dijadwalkan libur hari ini tidak bisa absen masuk
+  if p_kind = 'in' and exists (select 1 from public.absen_sched where user_id = uid and date = d and shift = 'off') then
+    raise exception 'Hari ini kamu libur, jadi tidak bisa absen. Kalau ternyata masuk, minta head bar ubah jadwalmu dulu.';
+  end if;
+  select data into c from public.absen_cfg where id = 1;
+  if coalesce((c->>'qrOn')::boolean, false) then
+    select value->>'qr' into qr from public.tepi_private where key = 'absen';
+    if qr is null or coalesce(p_qr, '') <> qr then raise exception 'Kode QR kedai tidak cocok. Scan QR yang ada di bar.'; end if;
+  end if;
+  if c is not null and jsonb_typeof(c->'loc') = 'object' then lat0 := (c->'loc'->>'lat')::float8; lng0 := (c->'loc'->>'lng')::float8; end if;
+  if p_lat is not null and p_lng is not null then
+    if lat0 is not null then
+      dist := 2 * 6371000 * asin(sqrt(power(sin(radians(p_lat - lat0) / 2), 2) + cos(radians(lat0)) * cos(radians(p_lat)) * power(sin(radians(p_lng - lng0) / 2), 2)));
+      g := jsonb_build_object('lat', p_lat, 'lng', p_lng, 'acc', round(coalesce(p_acc, 0)), 'dist', round(dist));
+    else
+      g := jsonb_build_object('lat', p_lat, 'lng', p_lng, 'acc', round(coalesce(p_acc, 0)));
+    end if;
+  end if;
+  if coalesce((c->>'geoOn')::boolean, false) and lat0 is not null then
+    if dist is null then raise exception 'Lokasi wajib diaktifkan untuk absen'; end if;
+    if dist - least(coalesce(p_acc, 0), 60) > coalesce((c->>'rad')::float8, 100) then
+      raise exception 'Kamu sekitar % m dari kedai. Absen hanya bisa di kedai.', round(dist);
+    end if;
+  end if;
+  if coalesce((c->>'picOn')::boolean, false) and coalesce(p_pic, '') = '' then raise exception 'Selfie wajib untuk absen'; end if;
+  if p_pic is not null and (length(p_pic) > 150000 or p_pic not like 'data:image/jpeg;base64,%') then raise exception 'Foto tidak valid'; end if;
+  select * into r from public.absen_att where user_id = uid and date = d;
+  if p_kind = 'in' then
+    if found then raise exception 'Kamu sudah tercatat hari ini'; end if;
+    insert into public.absen_att(user_id, date, s, ts, geo, pic) values (uid, d, 'H', now(), g, p_pic is not null);
+  elsif p_kind = 'out' then
+    if not found or r.s <> 'H' or (r.ts is null and r.in_txt is null) then raise exception 'Belum absen masuk hari ini'; end if;
+    if r.out_ts is not null or r.out_txt is not null then raise exception 'Kamu sudah absen pulang'; end if;
+    update public.absen_att set out_ts = now(), out_geo = g, out_pic = p_pic is not null where user_id = uid and date = d;
+  else
+    raise exception 'Jenis absen tidak dikenal';
+  end if;
+  if p_pic is not null then
+    insert into public.absen_pics(user_id, date, kind, data) values (uid, d, p_kind, p_pic)
+    on conflict (user_id, date, kind) do update set data = excluded.data, created_at = now();
+  end if;
+  return jsonb_build_object('ok', true, 'at', now(), 'dist', round(dist));
+end $function$;
