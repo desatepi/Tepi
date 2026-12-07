@@ -2,7 +2,7 @@
 // Jadwal shift bar dalam format sheet "jadwal mingguan" (Day, Work Hour, Shift Barista, Libur, Piket),
 // untuk Google Sheets lewat rumus =IMPORTDATA("…/tepi-jadwal?key=KUNCI").
 // Isi: minggu ini lalu minggu depan (Senin–Minggu). Kunci sama dengan kunci sheet Tepi Absen.
-// Parameter opsional: w=YYYY-MM-DD (tanggal mana saja di minggu yang diminta), n=jumlah minggu (1–4, default 2).
+// Parameter opsional: w=YYYY-MM-DD (tanggal mana saja di minggu yang diminta) atau w=next (minggu depan), n=jumlah minggu (1–4, default 2).
 // format=grid → 7 baris (Senin–Minggu) untuk tab "Jadwal Bar (otomatis)" yang berwarna:
 //   tanggal, hari, jam pagi, jam sore, pagi1, pagi2, sore1, sore2, nama lain, libur, piket, petugas piket.
 // Nama memakai panggilan di tepi_private "nick" ({user_id: "Billa"}), kalau tidak ada pakai nama depan.
@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
     const st = await q("tepi_private?key=eq.absen&select=value");
     if (!same(key, String(st[0]?.value?.sheet_key || ""))) return text("kunci salah", 403);
     const today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
-    const w = u.searchParams.get("w") || "", base = /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today;
+    const w = u.searchParams.get("w") || "", base = w === "next" ? addD(today, 7) : /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today;
     const n = Math.min(4, Math.max(1, Number(u.searchParams.get("n")) || 2));
     if (u.searchParams.get("format") === "grid") return text(await gridCsv(monday(base)));
     return text(await jadwalCsv(monday(base), n));
