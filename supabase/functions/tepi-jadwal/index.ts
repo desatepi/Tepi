@@ -4,7 +4,7 @@
 // Isi: minggu ini lalu minggu depan (Senin–Minggu). Kunci sama dengan kunci sheet Tepi Absen.
 // Parameter opsional: w=YYYY-MM-DD (tanggal mana saja di minggu yang diminta), n=jumlah minggu (1–4, default 2).
 // format=grid → 7 baris (Senin–Minggu) untuk tab "Jadwal Bar (otomatis)" yang berwarna:
-//   tanggal, hari, jam pagi, jam sore, pagi1, pagi2, sore1, sore2, nama lain, libur, piket.
+//   tanggal, hari, jam pagi, jam sore, pagi1, pagi2, sore1, sore2, nama lain, libur, piket, petugas piket.
 // Nama memakai panggilan di tepi_private "nick" ({user_id: "Billa"}), kalau tidak ada pakai nama depan.
 const URL_ = Deno.env.get("SUPABASE_URL") || "";
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -65,7 +65,7 @@ async function gridCsv(startMon: string) {
   for (let i = 0; i < 7; i++) {
     const x = day(addD(startMon, i)), p = x.blocks[0] || { hour: "", names: [] }, s = x.blocks[1] || { hour: "", names: [] };
     const extra = [...p.names.slice(2), ...s.names.slice(2), ...x.blocks.slice(2).flatMap((b) => b.names)];
-    rows.push([x.label, x.hari, p.hour, s.hour, p.names[0] || "", p.names[1] || "", s.names[0] || "", s.names[1] || "", extra.join(", "), x.libur.join(", "), x.piket.map((k) => k.task).join(" + ")]);
+    rows.push([x.label, x.hari, p.hour, s.hour, p.names[0] || "", p.names[1] || "", s.names[0] || "", s.names[1] || "", extra.join(", "), x.libur.join(", "), x.piket.map((k) => k.task).join(" + "), x.piket[0]?.who || ""]);
   }
   return rows.map((r) => r.map(cell).join(",")).join("\n");
 }
