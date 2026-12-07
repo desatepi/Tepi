@@ -1,7 +1,7 @@
 // Tepi Absen · Edge Function "tepi-jadwal"
 // Jadwal shift bar dalam format sheet "jadwal mingguan" (Day, Work Hour, Shift Barista, Libur, Piket),
 // untuk Google Sheets lewat rumus =IMPORTDATA("…/tepi-jadwal?key=KUNCI").
-// Isi: minggu ini lalu minggu depan (Senin–Minggu). Kunci sama dengan kunci sheet Tepi Absen.
+// Isi: minggu ini lalu minggu depan (Senin–Minggu); mulai Minggu 14.00 WIB yang dipakai minggu berikutnya. Kunci sama dengan kunci sheet Tepi Absen.
 // Parameter opsional: w=YYYY-MM-DD (tanggal mana saja di minggu yang diminta) atau w=next (minggu depan), n=jumlah minggu (1–4, default 2).
 // format=grid → 7 baris (Senin–Minggu) untuk tab "Jadwal Bar (otomatis)" yang berwarna:
 //   tanggal, hari, jam pagi, jam sore, pagi1, pagi2, sore1, sore2, nama lain, libur, piket, petugas piket.
@@ -101,8 +101,10 @@ Deno.serve(async (req) => {
     const u = new URL(req.url), key = u.searchParams.get("key") || "";
     const st = await q("tepi_private?key=eq.absen&select=value");
     if (!same(key, String(st[0]?.value?.sheet_key || ""))) return text("kunci salah", 403);
-    const today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
-    const w = u.searchParams.get("w") || "", base = w === "next" ? addD(today, 7) : /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today;
+    const wib = new Date(Date.now() + 7 * 36e5), today = wib.toISOString().slice(0, 10);
+    // Minggu jam 14.00 WIB ke atas: tabel pindah ke minggu berikutnya
+    const cur = wib.getUTCDay() === 0 && wib.getUTCHours() >= 14 ? addD(today, 1) : today;
+    const w = u.searchParams.get("w") || "", base = w === "next" ? addD(cur, 7) : /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : cur;
     const n = Math.min(4, Math.max(1, Number(u.searchParams.get("n")) || 2));
     if (u.searchParams.get("format") === "grid") return text(await gridCsv(monday(base)));
     return text(await jadwalCsv(monday(base), n));
