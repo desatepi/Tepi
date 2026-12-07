@@ -52,7 +52,8 @@ let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dW
 let installEvt = null, tTab = "tim";
 
 const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.remove("out"); t.hidden = false; clearTimeout(toast.t); clearTimeout(toast.h); toast.t = setTimeout(() => { t.classList.add("out"); toast.h = setTimeout(() => { t.hidden = true; t.classList.remove("out"); }, 220); }, 3200); };
-const fail = (e) => { console.error(e); toast(e?.code === "permission-denied" ? "Tidak punya izin untuk itu." : "Gagal: " + (e?.message || e?.code || e)); };
+const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
+const fail = (e) => { console.error(e); buzz(60); toast(e?.code === "permission-denied" ? "Tidak punya izin untuk itu." : "Gagal: " + (e?.message || e?.code || e)); };
 const isOff = (d) => (cfg.off || []).includes(prs(d).getDay());
 const editing = (el) => el && el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
 const nm = (id) => people[id]?.name || mates[id]?.name || (String(id).startsWith("inv:") ? inv[String(id).slice(4)]?.name : "") || "Barista";
@@ -149,7 +150,7 @@ function doRender() {
   if (vs.includes(location.hash.slice(1))) view = location.hash.slice(1);
   else if (vs.length && !vs.includes(view)) view = vs[0];
   for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
-  renderMenu(); renderPushBar();
+  renderMenu(); renderPushBar(); if (role !== "load") hideSplash();
   if (role === "bar") maybeInstall();
   document.body.classList.toggle("noside", !vs.length);
   document.body.classList.toggle("islogin", role === "login");
@@ -174,6 +175,44 @@ addEventListener("hashchange", () => { view = location.hash.slice(1); document.b
   addEventListener("scroll", () => onScroll(scrollY), { passive: true });
   document.addEventListener("click", (e) => { if (e.target.closest(".menu") && document.body.classList.contains("navmin") && !e.target.closest("a[aria-current]")) document.body.classList.remove("navmin"); }); }
 
+
+/* ================= kesan profesional: splash, status jaringan, tarik untuk refresh, tanda berhasil ================= */
+const T0 = performance.now(); let splashDone = false;
+function hideSplash(now) {
+  if (splashDone) return; splashDone = true;
+  const go = () => { const s = $("#splash"); if (!s) return; s.classList.add("gone"); setTimeout(() => s.remove(), 600); };
+  const wait = now ? 0 : Math.max(0, 650 - (performance.now() - T0)); setTimeout(go, wait);
+}
+setTimeout(() => hideSplash(true), 9000);
+function showDone(title, time) {
+  buzz([18, 40, 18]);
+  document.querySelector("#done")?.remove();
+  const d = document.createElement("div"); d.id = "done"; d.setAttribute("role", "status");
+  d.innerHTML = `<div class="dn"><svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="46"/><path d="M29 49l13 13 25-27"/></svg><b>${esc(title)}</b>${time ? `<small>${esc(time)}</small>` : ""}</div>`;
+  document.body.appendChild(d);
+  const bye = () => { if (!d.isConnected) return; d.classList.add("out"); setTimeout(() => d.remove(), 260); };
+  d.onclick = bye; setTimeout(bye, 1250);
+}
+(() => {
+  const n = $("#net"); let t = 0;
+  const show = (on) => { clearTimeout(t); n.textContent = on ? "Kembali online" : "Kamu sedang offline"; n.classList.toggle("ok", on); n.classList.add("show"); if (on) t = setTimeout(() => n.classList.remove("show"), 2200); };
+  addEventListener("offline", () => { buzz(40); show(false); });
+  addEventListener("online", () => { show(true); render(); });
+  if (navigator.onLine === false) show(false);
+})();
+(() => {
+  if (!matchMedia("(pointer: coarse)").matches) return;
+  const p = $("#ptr"), ic = p.querySelector("svg"), sc = () => document.body.scrollTop || document.documentElement.scrollTop || 0;
+  let y0 = null, dy = 0, busy = false;
+  const set = (v) => { const k = Math.min(v, 90); p.style.transform = `translateY(${k - 50}px)`; p.style.opacity = Math.min(1, k / 50); ic.style.transform = `rotate(${k * 4}deg)`; };
+  document.addEventListener("touchstart", (e) => { if (busy || !sheet.hidden || sc() > 0 || e.touches.length > 1 || e.target.closest("input,textarea,select,.pane,.menu")) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; p.style.transition = "none"; }, { passive: true });
+  document.addEventListener("touchmove", (e) => { if (y0 == null) return; if (sc() > 0) { y0 = null; set(0); return; } dy = Math.max(0, (e.touches[0].clientY - y0) * 0.5); set(dy); }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (y0 == null) return; y0 = null; p.style.transition = "transform .3s var(--ease),opacity .3s";
+    if (dy >= 64) { busy = true; buzz(12); set(70); p.classList.add("go"); setTimeout(() => location.reload(), 450); }
+    else set(0);
+  }, { passive: true });
+})();
 /* ================= sheet ================= */
 const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null, sheetLock = false;
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -523,9 +562,9 @@ async function punch(kind) {
   st.save = "run"; draw(st);
   try {
     await api.punch(kind, geo, pic, qr);
-    stampNext = kind; close(); toast(kind === "in" ? "Absen masuk tercatat " + hm(Date.now()) : "Absen pulang tercatat. Terima kasih!"); render();
+    stampNext = kind; close(); showDone(kind === "in" ? "Absen masuk tercatat" : "Absen pulang tercatat", hm(Date.now())); render();
     // setelah absen masuk: pop-up piket (kalau ada), lalu pengingat squad drink
-    if (kind === "in") setTimeout(() => { if (myPiket(user.uid, today()).length) { openPiketPop(); onClose = () => setTimeout(openSquadPop, 350); } else openSquadPop(); }, 700);
+    if (kind === "in") setTimeout(() => { if (myPiket(user.uid, today()).length) { openPiketPop(); onClose = () => setTimeout(openSquadPop, 350); } else openSquadPop(); }, 1500);
     if (kind === "out" && FEAT_KAS && cfg.kasOn !== false && !myKasToday().length) setTimeout(() => openKas(true), 700);
   } catch (e) { st.save = "bad"; st.saveMsg = esc(e.message || e.code); draw(st); }
 }
@@ -2749,7 +2788,7 @@ view = location.hash.slice(1);
 render();
 (async () => {
   try { api = await createBackend(); }
-  catch (e) { console.error(e); role = "load"; $("#v-load").innerHTML = `<h1>Tidak bisa terhubung</h1><p class="sub">Periksa koneksi internet lalu muat ulang. (${esc(e.message || e)})</p>`; render(); return; }
+  catch (e) { console.error(e); role = "load"; hideSplash(true); $("#v-load").innerHTML = `<h1>Tidak bisa terhubung</h1><p class="sub">Periksa koneksi internet lalu muat ulang. (${esc(e.message || e)})</p>`; render(); return; }
   const demo = api.mode === "demo";
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
