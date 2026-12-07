@@ -475,6 +475,7 @@ setInterval(() => maybeMiss(), 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(maybeMiss, 800); });
 
 async function punch(kind) {
+  if (kind === "in" && shiftOf(user.uid, today()) === "off") { toast("Hari ini kamu libur, tidak bisa absen"); render(); return; }
   const id = user.uid, t = today(), docId = id + "_" + t, needGeo = cfg.geoOn && cfg.loc, needPic = cfg.picOn, needQr = !!cfg.qrOn;
   open(`<h2>${kind === "in" ? "Absen masuk" : "Absen pulang"}</h2><div id="steps" style="display:grid;gap:8px"></div><div id="camHost" style="display:grid;gap:12px"></div><div class="acts"><button class="btn" data-close>Batal</button></div>`);
   const steps = [needQr && ["qr", "Scan QR di bar"], needGeo && ["geo", "Cek lokasi di kafe"], needPic && ["pic", "Ambil selfie"], ["save", "Simpan absen"]].filter(Boolean);
@@ -1170,6 +1171,7 @@ function bxHero(id, t, v, sh, h) {
   let mid = "";
   const shName = sh === "off" ? "Libur" : sh ? "Shift " + esc(sh.name) : "Absen masuk", shTime = sh && sh !== "off" ? `${esc(sh.start)} – ${esc(sh.end)}` : "";
   if (v && v.s !== "H") mid = `<div class="bx-ring"><svg viewBox="0 0 200 200"><circle class="tr" cx="100" cy="100" r="92"/></svg><div class="in"><b style="font-size:28px;font-weight:600">${SL[v.s]}</b><span>${esc(v.n || "dicatat head bar")}</span></div></div>`;
+  else if (!tIn(v) && sh === "off") mid = `<div class="bx-ring"><svg viewBox="0 0 200 200"><circle class="tr" cx="100" cy="100" r="92"/></svg><div class="in"><b style="font-size:28px;font-weight:600">Libur</b><span>Selamat istirahat 🌴</span></div></div><p class="bx-note">Tidak perlu absen hari ini.<br>Kalau ternyata masuk, minta head bar ubah jadwalmu.</p>`;
   else if (!tIn(v)) mid = `<button class="bx-btn pulse" id="pIn" aria-label="Absen masuk">${BXI.hand}<b>${shName}</b>${shTime ? `<small>${shTime}</small>` : ""}</button>`;
   else {
     const w = workSpan(id, t, v), lm = lateMin(v, id, t), done = !!tOut(v);
