@@ -1175,6 +1175,43 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 #hsSet .unit input{width:100%;min-width:0}
 .sqr .num{text-align:right;font-variant-numeric:tabular-nums}.sqr .bad{color:var(--A)}
 @media(max-width:420px){.sqh,.sqr{grid-template-columns:minmax(0,1fr) 40px 40px 76px}.sqr{grid-template-columns:auto minmax(0,1fr) 40px 40px 76px}}
+
+/* ===== Gerak halus di seluruh aplikasi ===== */
+html{-webkit-tap-highlight-color:transparent}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+a,button,label,select,summary,.btn{touch-action:manipulation}
+/* pindah halaman: halaman memudar masuk, kartu naik berurutan */
+main>section:not([hidden]){animation:vIn .32s var(--ease) both}
+main>section:not([hidden])>*{animation:vRise .46s var(--ease) both}
+main>section:not([hidden])>*:nth-child(2){animation-delay:.04s}
+main>section:not([hidden])>*:nth-child(3){animation-delay:.08s}
+main>section:not([hidden])>*:nth-child(4){animation-delay:.12s}
+main>section:not([hidden])>*:nth-child(5){animation-delay:.16s}
+main>section:not([hidden])>*:nth-child(n+6){animation-delay:.2s}
+@keyframes vIn{from{opacity:0}}
+@keyframes vRise{from{opacity:0;transform:translate3d(0,14px,0)}}
+/* lembar (popup): latar memudar, panel meluncur; saat ditutup meluncur turun */
+.sheet:not([hidden]){animation:shIn .24s ease-out both}
+.pane{animation:up .34s var(--ease);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;will-change:transform}
+.sheet.ghost{pointer-events:none;z-index:19;animation:shOut .22s ease-in both}
+.sheet.ghost .pane{animation:paneOut .22s cubic-bezier(.4,0,1,1) both}
+.sheet.ghost.mid .pane{animation:midOut .2s ease-in both}
+@keyframes shIn{from{background:rgba(15,43,45,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}}
+@keyframes shOut{to{background:rgba(15,43,45,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}}
+@keyframes paneOut{to{transform:translate3d(0,40px,0);opacity:0}}
+@keyframes midOut{to{transform:scale(.95);opacity:0}}
+@keyframes up{from{transform:translate3d(0,36px,0);opacity:0}}
+/* notifikasi kecil: muncul & hilang halus */
+.toast{animation:tIn .28s var(--ease) both}
+.toast.out{animation:tOut .22s ease-in both}
+@keyframes tIn{from{opacity:0;transform:translate(-50%,14px) scale(.96)}to{transform:translate(-50%,0)}}
+@keyframes tOut{to{opacity:0;transform:translate(-50%,10px) scale(.97)}}
+/* sentuhan tombol pilihan */
+.pills button,.shpick button,.wtabs button,.sqc-opt,.chip{transition:transform .16s var(--ease),background-color .2s,border-color .2s,color .2s,box-shadow .2s}
+.pills button:active,.shpick button:active,.wtabs button:active{transform:scale(.97)}
+details>summary{transition:color .2s}
+details[open]>*:not(summary){animation:vRise .3s var(--ease) both}
+@media (prefers-reduced-motion:reduce){main>section,main>section>*,.sheet,.pane,.toast{animation:none!important}}
 </style>
 </head>
 <body>

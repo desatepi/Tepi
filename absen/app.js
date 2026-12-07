@@ -51,7 +51,7 @@ let swaps = {}, cals = {}, kasM = {}, sd = {};
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
-const toast = (m) => { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3200); };
+const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.remove("out"); t.hidden = false; clearTimeout(toast.t); clearTimeout(toast.h); toast.t = setTimeout(() => { t.classList.add("out"); toast.h = setTimeout(() => { t.hidden = true; t.classList.remove("out"); }, 220); }, 3200); };
 const fail = (e) => { console.error(e); toast(e?.code === "permission-denied" ? "Tidak punya izin untuk itu." : "Gagal: " + (e?.message || e?.code || e)); };
 const isOff = (d) => (cfg.off || []).includes(prs(d).getDay());
 const editing = (el) => el && el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
@@ -188,9 +188,18 @@ function open(html, init) {
   const f = pane.querySelector("[autofocus]") || (touch ? null : pane.querySelector("input,select,button,textarea"));
   if (f) f.focus(); else { pane.tabIndex = -1; pane.focus({ preventScroll: true }); }
 }
+// salinan lembar yang meluncur turun saat ditutup; lembar aslinya langsung tersembunyi supaya alur kode tetap sama
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function ghostSheet() {
+  if (calm.matches || sheet.hidden) return;
+  document.querySelectorAll(".sheet.ghost").forEach((g) => g.remove());
+  const g = sheet.cloneNode(true); g.removeAttribute("id"); g.classList.add("ghost"); g.setAttribute("aria-hidden", "true");
+  g.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id")); g.querySelectorAll("video").forEach((v) => v.remove());
+  document.body.appendChild(g); setTimeout(() => g.remove(), 240);
+}
 function close(force) {
   if (sheetLock && force !== true) return; // lembar wajib (keterangan tidak masuk) tidak bisa ditutup
-  sheetLock = false; onClose?.(); onClose = null; sheet.hidden = true; sheet.classList.remove("mid"); pane.innerHTML = "";
+  sheetLock = false; onClose?.(); onClose = null; ghostSheet(); sheet.hidden = true; sheet.classList.remove("mid"); pane.innerHTML = "";
   if (!touch) lastFocus?.focus?.();
 }
 addEventListener("popstate", () => { if (!sheet.hidden) { if (sheetLock) { try { history.pushState({ sheet: 1 }, ""); } catch {} } else close(); } });
