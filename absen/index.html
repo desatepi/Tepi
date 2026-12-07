@@ -1333,9 +1333,10 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
   <div class="cols">
     <div class="card form">
       <h2>Catat waste</h2>
-      <div class="fld"><span class="lbl">Cepat</span><div class="pills" id="wPre"></div></div>
-      <label>Barang<input id="wItem" list="dlW" placeholder="Cari dari Item List, mis. UHT Milk, Espresso" autocomplete="off"></label>
-      <p class="calc" id="wInfo" style="margin:-6px 0 0">Ketik nama barang, lalu pilih dari daftar Item List.</p>
+      <div class="fld" id="wPreF"><span class="lbl">Cepat</span><div class="pills" id="wPre"></div></div>
+      <label>Kategori<select id="wCat"><option value="">Pilih kategori</option></select></label>
+      <label>Barang<select id="wItem" disabled><option value="">Pilih kategori dulu</option></select></label>
+      <p class="calc" id="wInfo" style="margin:-6px 0 0"></p>
       <div class="two"><label>Jumlah<input id="wQty" type="number" step="any" min="0" inputmode="decimal" value="1"></label><label>Satuan<select id="wUnit"></select></label></div>
       <div class="fld"><span class="lbl">Alasan</span><div class="pills rsn" id="wReason" role="group" aria-label="Alasan"></div></div>
       <label>Catatan<input id="wNote" placeholder="opsional, mis. grind terlalu halus"></label>
