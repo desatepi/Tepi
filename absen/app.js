@@ -514,7 +514,8 @@ async function punch(kind) {
   try {
     await api.punch(kind, geo, pic, qr);
     stampNext = kind; close(); toast(kind === "in" ? "Absen masuk tercatat " + hm(Date.now()) : "Absen pulang tercatat. Terima kasih!"); render();
-    if (kind === "in") setTimeout(openPiketPop, 700);
+    // setelah absen masuk: pop-up piket (kalau ada), lalu pengingat squad drink
+    if (kind === "in") setTimeout(() => { if (myPiket(user.uid, today()).length) { openPiketPop(); onClose = () => setTimeout(openSquadPop, 350); } else openSquadPop(); }, 700);
     if (kind === "out" && FEAT_KAS && cfg.kasOn !== false && !myKasToday().length) setTimeout(() => openKas(true), 700);
   } catch (e) { st.save = "bad"; st.saveMsg = esc(e.message || e.code); draw(st); }
 }
@@ -706,34 +707,38 @@ function sdOverIn(id, ym) {
 }
 let sqPick = "", sqBuilt = 0, sqMore = false;
 const first = (id) => nm(id).split(" ")[0];
-// kartu jatah pribadi: tiap barista hanya mengambil & melihat jatahnya sendiri
+const sdLeftToday = () => { const t = today(); return Math.max(0, sdQ() - Object.values(sd).filter((i) => i.uid === user.uid && i.date === t).reduce((a, i) => a + (+i.qty || 1), 0)); };
+function openSquadPop() {
+  if (!VIEWS.bar.includes(view) || !sdQ() || sdLeftToday() <= 0) return;
+  clearTimeout(toast.t); $("#toast").hidden = true; // jangan tertutup notifikasi absen
+  const jam = tIn(dayOf(user.uid, today()));
+  open(`<div style="display:grid;gap:12px;text-align:center"><div class="pkem">🥤</div>${jam ? `<p class="sub" style="margin:0;color:var(--H);font-weight:700">✓ Absen masuk ${jam}</p>` : ""}<h2 style="margin:0">Jangan lupa input jatah squad drink mu ya</h2><div class="acts"><button class="btn" data-close>Nanti</button><button class="btn pri" id="sqGo" style="flex:1">Input sekarang</button></div></div>`,
+    () => { $("#sqGo").onclick = () => { close(); location.hash = "#bsquad"; }; });
+}
+// kartu jatah pribadi: ringkas, satu kartu
 function renderBSquad() {
-  const t = today(), q = sdQ(), price = sdPrice(), u = user.uid;
+  const t = today(), price = sdPrice(), u = user.uid;
   const mine = Object.values(sd).filter((i) => i.uid === u).sort((a, b) => (b.t || 0) - (a.t || 0)), over = sdMark(mine);
-  const todayL = mine.filter((i) => i.date === t), used = todayL.reduce((a, i) => a + (+i.qty || 1), 0), left = Math.max(0, q - used);
-  const free = todayL.filter((i) => !over[i.id]), extra = todayL.filter((i) => over[i.id]);
-  $("#sqRule").textContent = q ? `Jatah ${q} minuman gratis per hari, bebas pilih.` : "Catat setiap minuman yang kamu ambil.";
-  const tick = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';
+  const left = sdLeftToday(), todayL = mine.filter((i) => i.date === t);
+  const tick = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';
   const cup = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC.squad}</svg>`;
   $("#sqCard").className = "sqcard " + (left ? "on" : "used");
-  $("#sqCard").innerHTML = `<div class="sqc-top"><span class="sqc-ic">${left ? cup : tick}</span><span><small>Kartu jatah · ${esc(first(u))}</small><b>${left ? `${left} minuman gratis` : "Jatah hari ini sudah dipakai"}</b></span><span class="sqc-date">${esc(short(t))}</span></div>
-    ${free.length ? `<div class="sqc-used">${free.map((i) => `<span><b>${esc(sdShort(i.name))}</b><small>${i.t ? hm(i.t) : ""}</small>${i.date === t ? `<button class="x" data-sddel="${esc(i.id)}" aria-label="Batalkan ${esc(i.name)}">×</button>` : ""}</span>`).join("")}</div>` : `<p class="sqc-hint">Pilih minuman di bawah, lalu ambil jatahmu.</p>`}`;
+  $("#sqTop").innerHTML = `<span class="sqc-ic">${left ? cup : tick}</span><span><small>Jatah hari ini</small><b>${left ? (left > 1 ? left + " gratis" : "1 gratis") : "Sudah diambil"}</b></span><span class="sqc-date">${esc(short(t))}</span>`;
+  $("#sqUsed").innerHTML = todayL.map((i) => `<span class="${over[i.id] ? "x2" : ""}"><b>${esc(sdShort(i.name))}</b><small>${over[i.id] ? "tambahan" : i.t ? hm(i.t) : ""}</small><button class="x" data-sddel="${esc(i.id)}" aria-label="Batalkan ${esc(i.name)}">×</button></span>`).join("");
   const showForm = left > 0 || sqMore;
-  $("#sqForm").hidden = !showForm; $("#sqMoreBtn").hidden = showForm || !!left;
-  // dropdown minuman per kategori (dibangun ulang hanya kalau Item List berubah)
+  $("#sqForm").hidden = !showForm; $("#sqMoreBtn").hidden = showForm;
   const S = $("#sqDrink");
   if (sqBuilt !== WITEMS.length) {
     const g = sdDrinks(), cats = Object.keys(g);
-    S.innerHTML = cats.length ? '<option value="">Pilih minuman…</option>' + cats.map((c) => `<optgroup label="${esc(c)}">${g[c].map((d) => `<option value="${esc(d.full)}">${esc(d.name)}</option>`).join("")}</optgroup>`).join("") : '<option value="">Memuat daftar minuman…</option>';
+    S.innerHTML = cats.length ? '<option value="">Pilih minuman…</option>' + cats.map((c) => `<optgroup label="${esc(c)}">${g[c].map((d) => `<option value="${esc(d.full)}">${esc(d.name)}</option>`).join("")}</optgroup>`).join("") : '<option value="">Memuat…</option>';
     S.disabled = !cats.length; sqBuilt = WITEMS.length; if (sqPick) S.value = sqPick;
   }
-  $("#sqInfo").innerHTML = left ? "" : `<span style="color:var(--A)">Di luar jatah${price ? ` · dipotong ${rp(price)} dari gaji` : " · tercatat lewat jatah"}.</span>`;
-  $("#sqAdd").textContent = left ? "Ambil jatah minuman" : "Catat minuman tambahan";
-  $("#sqAdd").classList.toggle("pri", !!left);
-  // riwayat bulan ini
-  const n = mine.reduce((a, i) => a + (+i.qty || 1), 0), o = mine.reduce((a, i) => a + (over[i.id] || 0), 0);
-  $("#sqN").textContent = n ? `${n} minuman${o ? ` · ${o} lewat jatah` : ""}` : "";
-  $("#sqList").innerHTML = mine.length ? mine.map((i) => `<li class="it"><b>${esc(sdShort(i.name))}</b><small>${esc(short(i.date))}${i.t ? " · " + hm(i.t) : ""}</small><span class="rp num sq ${over[i.id] ? "over" : ""}">${over[i.id] ? (price ? "−" + rp(price * over[i.id]) : "lewat jatah") : "gratis"}</span>${i.date === t ? `<button class="x" data-sddel="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button>` : "<span></span>"}</li>`).join("") : '<li class="calc" style="list-style:none">Belum ada squad drink bulan ini.</li>';
+  $("#sqAdd").textContent = left ? "Ambil" : "Catat";
+  $("#sqXtra").textContent = left ? "" : price ? `Di luar jatah · −${rp(price)}` : "Di luar jatah";
+  const past = mine.filter((i) => i.date !== t);
+  $("#sqHist").hidden = !past.length;
+  $("#sqN").textContent = past.length ? past.reduce((a, i) => a + (+i.qty || 1), 0) + "×" : "";
+  $("#sqList").innerHTML = past.map((i) => `<li class="it"><b>${esc(sdShort(i.name))}</b><small>${esc(short(i.date))}</small><span class="rp num sq ${over[i.id] ? "over" : ""}">${over[i.id] ? (price ? "−" + rp(price * over[i.id]) : "tambahan") : "gratis"}</span><span></span></li>`).join("");
 }
 $("#sqDrink").addEventListener("change", (e) => { sqPick = e.target.value; });
 $("#sqMoreBtn").onclick = () => { sqMore = true; render(); setTimeout(() => $("#sqDrink").focus(), 50); };
@@ -743,11 +748,10 @@ $("#sqAdd").onclick = async (e) => {
   const t = today(); e.target.disabled = true;
   try {
     await api.set("sd/" + newId(), { uid: user.uid, by: user.uid, date: t, ym: ymOf(t), name, qty: 1, t: api.now() });
-    $("#sqDrink").value = ""; sqPick = ""; sqMore = false; toast(`${sdShort(name)} dicatat. Selamat menikmati!`); render();
+    $("#sqDrink").value = ""; sqPick = ""; sqMore = false; toast("Selamat menikmati!"); render();
   } catch (er) { fail(er); } finally { e.target.disabled = false; }
 };
-const sqDel = (e) => { const b = e.target.closest("[data-sddel]"); if (b) api.del("sd/" + b.dataset.sddel).then(() => toast("Dibatalkan"), fail); };
-$("#sqList").onclick = sqDel; $("#sqCard").onclick = sqDel;
+$("#sqCard").onclick = (e) => { const b = e.target.closest("[data-sddel]"); if (b) api.del("sd/" + b.dataset.sddel).then(() => toast("Dibatalkan"), fail); };
 
 function renderHSquad() {
   const [y, m] = wMon.split("-").map(Number); $("#hsTitle").textContent = BLN[m - 1] + " " + y;
