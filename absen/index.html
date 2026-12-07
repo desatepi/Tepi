@@ -1123,6 +1123,18 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 #wReason{grid-template-columns:repeat(2,minmax(0,1fr))}
 #wReason button{font-size:.8rem;min-height:40px}
 
+/* pop-up tengah (pengingat squad drink) */
+.sheet.mid{align-items:center;padding:24px}
+.sheet.mid .pane{width:min(340px,100%);border-radius:26px;padding:28px 22px 22px;animation:mid .28s var(--ease)}
+.sheet.mid .pane::before{display:none}
+@keyframes mid{from{opacity:0;transform:scale(.94)}}
+@media(prefers-reduced-motion:reduce){.sheet.mid .pane{animation:none}}
+.sqpop{display:grid;justify-items:center;gap:10px;text-align:center}
+.sqpop-ic{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:32px;line-height:1;background:#EAF2EE}
+.sqpop-ok{margin:4px 0 0;font-size:.82rem;font-weight:700;color:var(--H)}
+.sqpop h2{margin:0;font-size:1.45rem;line-height:1.2;text-wrap:balance}
+.sqpop-acts{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;width:100%;margin-top:10px}
+.sqpop-acts .btn{width:100%;min-height:48px;justify-content:center}
 /* ===== squad drink ===== */
 .sqcard{border-radius:22px;padding:18px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#2F5D5E,#1F3E40);box-shadow:0 14px 30px -18px rgba(23,32,30,.55);position:relative;overflow:hidden}
 .sqcard::after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.07)}
