@@ -380,3 +380,33 @@ begin
   end if;
   return jsonb_build_object('ok', true, 'at', now(), 'dist', round(dist));
 end $function$;
+
+-- perf_index_fk_dan_rls_initplan (7 Des 2026): indeks foreign key + fungsi di aturan akses dihitung sekali per query
+create index if not exists absen_cal_user_id_idx on public.absen_cal(user_id);
+create index if not exists absen_invite_claimed_by_idx on public.absen_invite(claimed_by);
+create index if not exists absen_kas_user_id_idx on public.absen_kas(user_id);
+create index if not exists absen_pay_user_id_idx on public.absen_pay(user_id);
+create index if not exists absen_piket_user_id_idx on public.absen_piket(user_id);
+create index if not exists absen_sched_user_id_idx on public.absen_sched(user_id);
+create index if not exists absen_sched_inv_inv_key_idx on public.absen_sched_inv(inv_key);
+create index if not exists absen_sd_by_uid_idx on public.absen_sd(by_uid);
+create index if not exists absen_shop_user_id_idx on public.absen_shop(user_id);
+create index if not exists absen_so_user_id_idx on public.absen_so(user_id);
+create index if not exists absen_swap_from_uid_idx on public.absen_swap(from_uid);
+create index if not exists absen_swap_to_uid_idx on public.absen_swap(to_uid);
+create index if not exists absen_wst_user_id_idx on public.absen_wst(user_id);
+do $$
+declare p record; q text; c text;
+  fx text := '(\mauth\.uid\(\)|\mis_admin\(\)|\mabsen_is_staff\(\)|\mmy_role\(\)|\mabsen_today\(\)|\mabsen_piket_so_hari_ini\(\)|\mabsen_ot_rate\(\))';
+begin
+  for p in select tablename, policyname, qual, with_check from pg_policies
+           where schemaname = 'public' and (coalesce(qual,'') || coalesce(with_check,'')) ~ fx
+             and (coalesce(qual,'') || coalesce(with_check,'')) !~ 'SELECT auth\.uid\(\)' loop
+    q := case when p.qual is null then null else regexp_replace(p.qual, fx, '(select \1)', 'g') end;
+    c := case when p.with_check is null then null else regexp_replace(p.with_check, fx, '(select \1)', 'g') end;
+    if q is not null and c is not null then execute format('alter policy %I on public.%I using (%s) with check (%s)', p.policyname, p.tablename, q, c);
+    elsif q is not null then execute format('alter policy %I on public.%I using (%s)', p.policyname, p.tablename, q);
+    elsif c is not null then execute format('alter policy %I on public.%I with check (%s)', p.policyname, p.tablename, c);
+    end if;
+  end loop;
+end $$;
