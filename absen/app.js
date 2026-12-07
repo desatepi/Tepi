@@ -640,21 +640,42 @@ $("#wUnit").innerHTML = $("#oUnit").innerHTML = UNITS.map((u) => `<option>${u}</
 $("#wReason").innerHTML = REASONS.filter((r) => r !== "Squad Drinks").map((r) => `<button data-r="${r}" aria-pressed="${r === wReason}">${r}</button>`).join("");
 const pickReason = (r) => { wReason = r; $("#wReason").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.r === r)); };
 $("#wReason").onclick = (e) => { const b = e.target.closest("button"); if (b) pickReason(b.dataset.r); };
-$("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; $("#wItem").value = p.name; wItemSync(); if ([...$("#wUnit").options].some((o) => o.value === p.unit)) $("#wUnit").value = p.unit; pickReason(reasonOf(p.reason)); $("#wQty").focus(); $("#wQty").select(); };
+$("#wPre").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = (cfg.presets || [])[+b.dataset.i]; if (!p) return; if (!wSelect(p.name)) { toast("Barang ini tidak ada di Item List"); return; } if ([...$("#wUnit").options].some((o) => o.value === p.unit)) $("#wUnit").value = p.unit; pickReason(reasonOf(p.reason)); $("#wQty").focus(); $("#wQty").select(); };
 // daftar barang Bar dari Item List (tanpa harga)
 let WITEMS = [], WMAP = {};
-fetch("items.json?v=1").then((r) => r.json()).then((a) => { WITEMS = a; WMAP = Object.fromEntries(a.map((x) => [x.n.toLowerCase(), x])); $("#dlW").innerHTML = a.map((x) => `<option value="${esc(x.n)}">${esc([x.u, x.d].filter(Boolean).join(" · "))}</option>`).join(""); wItemSync(); render(); }).catch(() => {});
+// dikelompokkan per kategori: menu minuman per seri ("Hot Coffee - Latte"), lalu Bahan Bar, Ice Cream, Supplies
+const WCAT_NAME = { "Bev. Ingredient": "Bahan Bar" };
+let WGROUPS = [];
+function wGroup(x) { const i = x.n.indexOf(" - "); return /^bev/i.test(x.c || "") && i > 0 ? { cat: x.n.slice(0, i).trim(), label: x.n.slice(i + 3).trim() } : { cat: WCAT_NAME[x.c] || x.c || "Lainnya", label: x.n }; }
+fetch("items.json?v=1").then((r) => r.json()).then((a) => {
+  WITEMS = a; WMAP = Object.fromEntries(a.map((x) => [x.n.toLowerCase(), x]));
+  const g = new Map();
+  for (const x of a) { const { cat, label } = wGroup(x); if (!g.has(cat)) g.set(cat, []); g.get(cat).push({ n: x.n, label }); }
+  const tail = ["Bahan Bar", "Ice Cream", "Supplies"];
+  WGROUPS = [...g.entries()].sort((p, q) => (tail.indexOf(p[0]) - tail.indexOf(q[0])) || 0);
+  for (const [, l] of WGROUPS) l.sort((p, q) => p.label.localeCompare(q.label));
+  $("#wCat").innerHTML = '<option value="">Pilih kategori</option>' + WGROUPS.map(([c, l]) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  wItemSync(); render();
+}).catch(() => {});
 const wFind = (n) => WMAP[String(n || "").trim().toLowerCase()] || null;
+function wFillItems(cat, pick = "") {
+  const S = $("#wItem"), l = (WGROUPS.find((x) => x[0] === cat) || [])[1] || [];
+  S.disabled = !cat;
+  S.innerHTML = `<option value="">${cat ? "Pilih barang" : "Pilih kategori dulu"}</option>` + l.map((x) => `<option value="${esc(x.n)}">${esc(x.label)}</option>`).join("");
+  S.value = l.some((x) => x.n === pick) ? pick : "";
+}
+function wSelect(name) { const it = wFind(name); if (!it) return false; const { cat } = wGroup(it); $("#wCat").value = cat; wFillItems(cat, it.n); wItemSync(); return true; }
+$("#wCat").addEventListener("change", () => { wFillItems($("#wCat").value); wItemSync(); });
 function wItemSync() {
   const it = wFind($("#wItem").value), U = $("#wUnit"), cur = U.value;
   const opts = it ? (it.m ? [it.k, "pcs"] : ["pcs"]) : UNITS;
-  U.innerHTML = opts.map((u) => `<option value="${u}">${u === "pcs" && it ? `pcs (${esc(it.u || "pcs")}${it.d ? " " + esc(it.d) : ""})` : u}</option>`).join("");
+  U.innerHTML = opts.map((u) => `<option value="${u}">${u}</option>`).join("");
   U.value = opts.includes(cur) ? cur : opts[0];
-  $("#wInfo").innerHTML = it ? `<b>${esc(it.c)}</b> · ${esc([it.u, it.d].filter(Boolean).join(" "))}${it.m ? ` · isi dalam ${it.k} atau pcs` : ""}` : $("#wItem").value.trim() ? '<span style="color:var(--A)">Tidak ada di Item List. Pilih dari daftar supaya harga terhitung.</span>' : "Ketik nama barang, lalu pilih dari daftar Item List.";
+  $("#wInfo").innerHTML = it && it.m ? `Bisa diisi dalam ${esc(it.k)} atau pcs` : ""; $("#wInfo").hidden = !(it && it.m);
 }
 $("#wItem").addEventListener("input", wItemSync); $("#wItem").addEventListener("change", wItemSync);
 $("#wAdd").onclick = async () => {
-  let name = $("#wItem").value.trim(); if (!name) { $("#wItem").focus(); toast("Isi nama item dulu"); return; }
+  let name = $("#wItem").value.trim(); if (!name) { ($("#wCat").value ? $("#wItem") : $("#wCat")).focus(); toast("Pilih barang dulu"); return; }
   const it = wFind(name); if (it) name = it.n;
   const t = today();
   try {
@@ -664,7 +685,7 @@ $("#wAdd").onclick = async () => {
 };
 $("#wMine").onclick = (e) => { const b = e.target.closest("[data-del]"); if (b) api.del("wst/" + b.dataset.del).catch(fail); };
 function renderBWaste() {
-  $("#wPre").innerHTML = (cfg.presets || []).map((p, i) => `<button data-i="${i}">${esc(p.label || p.name)}</button>`).join("") || '<span class="calc">Belum ada.</span>';
+  $("#wPre").innerHTML = (cfg.presets || []).map((p, i) => `<button data-i="${i}">${esc(p.label || p.name)}</button>`).join(""); $("#wPreF").hidden = !(cfg.presets || []).length;
   const it = Object.values(wst).filter((i) => i.uid === user.uid && i.date === today() && !String(i.id).startsWith("sd_")).sort((a, b) => (b.t || 0) - (a.t || 0));
   $("#wMyN").textContent = it.length ? it.length + " catatan" : "";
   $("#wMine").innerHTML = it.length ? it.map((i) => `<li class="it"><b>${esc(i.name)} · ${qn(i.qty)} ${esc(i.unit)}</b><small>${esc(i.reason)}${i.note ? " · " + esc(i.note) : ""}${i.t ? " · " + hm(i.t) : ""}</small><span></span><button class="x" data-del="${esc(i.id)}" aria-label="Hapus ${esc(i.name)}">×</button></li>`).join("") : '<li class="empty">Belum ada waste hari ini.</li>';
