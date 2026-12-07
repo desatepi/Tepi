@@ -1721,9 +1721,17 @@ function openReset() {
     $("#rsOk").onclick = async () => { const plan = {}; for (const d of ds) { plan[d] = {}; for (const id of tm) if (sched[ymOf(d)]?.d?.[d]?.[id]) plan[d][id] = ""; } close(); try { await applyWeek(mon, plan); toast("Jadwal minggu ini dikosongkan"); } catch (e) { fail(e); } };
   });
 }
-$("#jMore").onclick = () => open(`<h2>Jadwal ${wkTitle(jWeek)}</h2><div class="shpick"><button data-act="copy"><span style="--c:var(--sea)">Salin dari minggu lalu</span></button><button data-act="text"><span style="--c:var(--sea)">Salin jadwal sebagai teks (WhatsApp)</span></button><button data-act="reset"><span style="--c:var(--A)">Reset jadwal minggu ini</span></button></div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
-  pane.querySelector(".shpick").onclick = (e) => { const b = e.target.closest("[data-act]"); if (!b) return; const k = b.dataset.act; close(); if (k === "copy") $("#jCopy").click(); else if (k === "text") $("#jShare").click(); else openReset(); };
+$("#jMore").onclick = () => open(`<h2>Jadwal ${wkTitle(jWeek)}</h2><div class="shpick"><button data-act="copy"><span style="--c:var(--sea)">Salin dari minggu lalu</span></button><button data-act="text"><span style="--c:var(--sea)">Salin jadwal sebagai teks (WhatsApp)</span></button><button data-act="sheet"><span style="--c:var(--sea)">Salin rumus Google Sheet (otomatis)</span></button><button data-act="reset"><span style="--c:var(--A)">Reset jadwal minggu ini</span></button></div><div class="acts"><button class="btn" data-close>Tutup</button></div>`, () => {
+  pane.querySelector(".shpick").onclick = (e) => { const b = e.target.closest("[data-act]"); if (!b) return; const k = b.dataset.act; close(); if (k === "copy") $("#jCopy").click(); else if (k === "text") $("#jShare").click(); else if (k === "sheet") copyJadwalSheet(); else openReset(); };
 });
+// rumus untuk Google Sheet "jadwal mingguan": minggu ini + minggu depan, diperbarui otomatis oleh Google
+async function copyJadwalSheet() {
+  try {
+    const j = api.mode === "demo" ? { key: "demo", url: "https://contoh/functions/v1/tepi-absen/sheet" } : await api.fn("sheet_info");
+    const url = j.url.replace(/\/tepi-absen\/sheet$/, "/tepi-jadwal") + "?key=" + encodeURIComponent(j.key);
+    await copy(`=IMPORTDATA("${url}")`, "Rumus jadwal tersalin. Tempel di sel A1 tab kosong di Google Sheet.");
+  } catch (er) { fail(er); }
+}
 $("#jPrev").onclick = () => { jWeek = addD(jWeek, -7); syncSubs(); render(); };
 $("#jNext").onclick = () => { jWeek = addD(jWeek, 7); syncSubs(); render(); };
 /* ---------- acak jadwal adil ---------- */
