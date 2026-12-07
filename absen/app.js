@@ -178,7 +178,7 @@ addEventListener("hashchange", () => { view = location.hash.slice(1); document.b
 const sheet = $("#sheet"), pane = $("#pane"); let lastFocus = null, onClose = null, sheetLock = false;
 const touch = matchMedia("(pointer: coarse)").matches;
 function open(html, init) {
-  sheetLock = false; onClose?.(); onClose = null; lastFocus = document.activeElement; pane.innerHTML = html;
+  sheetLock = false; onClose?.(); onClose = null; lastFocus = document.activeElement; sheet.classList.remove("mid"); pane.innerHTML = html;
   // tombol kembali (Android) / gesture back menutup lembar, bukan pindah halaman
   if (!history.state?.sheet) { try { history.pushState({ sheet: 1 }, ""); } catch {} }
   sheet.hidden = false; init?.();
@@ -190,7 +190,7 @@ function open(html, init) {
 }
 function close(force) {
   if (sheetLock && force !== true) return; // lembar wajib (keterangan tidak masuk) tidak bisa ditutup
-  sheetLock = false; onClose?.(); onClose = null; sheet.hidden = true; pane.innerHTML = "";
+  sheetLock = false; onClose?.(); onClose = null; sheet.hidden = true; sheet.classList.remove("mid"); pane.innerHTML = "";
   if (!touch) lastFocus?.focus?.();
 }
 addEventListener("popstate", () => { if (!sheet.hidden) { if (sheetLock) { try { history.pushState({ sheet: 1 }, ""); } catch {} } else close(); } });
@@ -712,8 +712,9 @@ function openSquadPop() {
   if (!VIEWS.bar.includes(view) || !sdQ() || sdLeftToday() <= 0) return;
   clearTimeout(toast.t); $("#toast").hidden = true; // jangan tertutup notifikasi absen
   const jam = tIn(dayOf(user.uid, today()));
-  open(`<div style="display:grid;gap:12px;text-align:center"><div class="pkem">🥤</div>${jam ? `<p class="sub" style="margin:0;color:var(--H);font-weight:700">✓ Absen masuk ${jam}</p>` : ""}<h2 style="margin:0">Jangan lupa input jatah squad drink mu ya</h2><div class="acts"><button class="btn" data-close>Nanti</button><button class="btn pri" id="sqGo" style="flex:1">Input sekarang</button></div></div>`,
-    () => { $("#sqGo").onclick = () => { close(); location.hash = "#bsquad"; }; });
+  open(`<div class="sqpop"><div class="sqpop-ic">🥤</div>${jam ? `<p class="sqpop-ok">✓ Absen masuk ${jam}</p>` : ""}<h2>Jangan lupa input jatah squad drink mu ya</h2><div class="sqpop-acts"><button class="btn" data-close>Nanti</button><button class="btn pri" id="sqGo">Input sekarang</button></div></div>`,
+    () => { sheet.classList.add("mid"); pane.querySelector(".pxclose")?.remove(); $("#sqGo").onclick = () => { close(); location.hash = "#bsquad"; }; });
+  pane.querySelector(".pxclose")?.remove(); sheet.classList.add("mid");
 }
 // kartu jatah pribadi: ringkas, satu kartu
 function renderBSquad() {
