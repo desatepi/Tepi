@@ -1772,31 +1772,37 @@ const vPrice = (n) => +(hbc.vprice || {})[n] || 0;
 const vName = () => hbc.vendorName || "AGUS / ISAH";
 // total nota vendor per hari (diisi head bar dari nota yang dibawa vendor); harga satuan hanya perkiraan
 const billOf = (d) => hbc.vbill?.[d] || null;
+// belanja vendor yang diinput manual oleh head bar (di luar list belanja barista)
+const manOn = (d) => (hbc.vman || []).filter((x) => x.d === d);
 const vItemsOn = (d) => (order[d]?.items || []).filter((i) => vMatch(i.name) && +i.qty > 0);
 const estOn = (d) => Math.round(vItemsOn(d).reduce((a, i) => a + +i.qty * vPrice(vMatch(i.name).name), 0));
 function notaCalc(w) {
   const lines = {}, days = range(w, addD(w, 6));
   for (const d of days) for (const i of vItemsOn(d)) { const v = vMatch(i.name), unit = i.unit || v.unit, k = v.name + "|" + unit; (lines[k] = lines[k] || { name: v.name, unit, qty: 0 }).qty += +i.qty; }
   const items = VENDOR.flatMap((v) => Object.values(lines).filter((l) => l.name === v.name)).map((l) => ({ ...l, qty: Math.round(l.qty * 100) / 100 }));
-  const byDay = days.map((d) => { const b = billOf(d); return { d, n: vItemsOn(d).length, bill: b && b.total != null ? +b.total : null, photo: b?.photo || "", est: estOn(d), skip: !!b?.skip }; }).filter((x) => !x.skip && (x.n || x.bill != null));
-  const missing = byDay.filter((x) => x.bill == null).length;
-  return { from: w, to: addD(w, 6), items, byDay, total: byDay.reduce((a, x) => a + (x.bill || 0), 0), est: byDay.reduce((a, x) => a + (x.bill ?? x.est), 0), missing };
+  const byDay = days.map((d) => {
+    const b = billOf(d), man = manOn(d), skip = !!b?.skip, n = skip ? 0 : vItemsOn(d).length, bill = !skip && b && b.total != null ? +b.total : null, mSum = man.reduce((a, x) => a + (+x.total || 0), 0);
+    return { d, n, bill, man: man.length, mSum, sum: (bill || 0) + mSum, miss: n > 0 && bill == null, photo: (!skip && b?.photo) || "", est: skip ? 0 : estOn(d) };
+  }).filter((x) => x.n || x.bill != null || x.man);
+  const missing = byDay.filter((x) => x.miss).length;
+  return { from: w, to: addD(w, 6), items, byDay, total: byDay.reduce((a, x) => a + x.sum, 0), est: byDay.reduce((a, x) => a + x.sum + (x.miss ? x.est : 0), 0), missing };
 }
 const notaOf = notaCalc;
 function autoNota() {}
 const notaNo = (w) => "RV-" + addD(w, 7).replace(/-/g, "");
 const payDay = (w) => addD(w, 7);
-const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nVendor: ${vName()}\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${n.byDay.map((x) => `• ${longD(x.d)}: ${x.bill != null ? rp(x.bill) : "nota belum diisi"}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.missing ? `\n(${n.missing} hari nota belum diisi)` : ""}`;
+const notaTxt = (n, w) => `*Report belanja vendor ${NAMA_KEDAI}*\nVendor: ${vName()}\nPeriode ${nice(n.from)} – ${nice(n.to)}\nDibayar ${longD(payDay(w))}\n\n${n.byDay.map((x) => `• ${longD(x.d)}: ${x.miss ? (x.mSum ? rp(x.mSum) + " + nota belum diisi" : "nota belum diisi") : rp(x.sum)}`).join("\n")}\n\n*Total dibayar ke vendor: ${rp(n.total)}*${n.missing ? `\n(${n.missing} hari nota belum diisi)` : ""}`;
 function renderNota() {
   const w = nWeek || doneWeek(), n = notaOf(w), live = w > doneWeek(), C = $("#oNota"), pd = payDay(w);
   C.innerHTML = `<div class="nt-h"><div><h2 style="margin:0">Report vendor mingguan</h2><small>Vendor ${esc(vName())} · untuk purchasing</small></div><div class="nt-nav"><button class="nav" id="ntPrev" aria-label="Minggu sebelumnya">‹</button><button class="nav" id="ntNext" aria-label="Minggu berikutnya" ${live ? "disabled" : ""}>›</button></div></div>
   <div class="nt-per"><span>${dm(n.from)} – ${nice(n.to)}</span><span>${live ? "Minggu berjalan · " : ""}Dibayar ${short(pd)}</span></div>
   ${n.byDay.length ? `<div class="nt-tot"><span>Total dibayar ke vendor</span><b>${rp(n.total)}</b></div>
   ${n.missing ? `<p class="nt-warn">${n.missing} hari nota belum diisi${n.est > n.total ? ` · perkiraan total ${rp(n.est)}` : ""}</p>` : ""}
-  <div class="nt-dl">${n.byDay.map((x) => `<button class="nt-day" data-oday="${x.d}"><span><b>${short(x.d)}</b><small>${x.n} barang${x.photo ? " · ada foto nota" : ""}</small></span>${x.bill != null ? `<b>${rpN(x.bill)}</b>` : `<i>Isi nota${x.est ? `<small>± ${rpN(x.est)}</small>` : ""}</i>`}${PYI.chev}</button>`).join("")}</div>
+  <div class="nt-dl">${n.byDay.map((x) => `<button class="nt-day" data-oday="${x.d}"><span><b>${short(x.d)}</b><small>${[x.n ? `${x.n} barang` : "", x.man ? `${x.man} manual` : "", x.photo ? "ada foto nota" : ""].filter(Boolean).join(" · ")}</small></span>${!x.miss ? `<b>${rpN(x.sum)}</b>` : `<i>Isi nota${x.est ? `<small>± ${rpN(x.est)}</small>` : ""}</i>`}${PYI.chev}</button>`).join("")}</div>
   ${n.items.length ? `<details class="nt-days"><summary>Barang dipesan minggu ini · ${n.items.length} jenis</summary>${n.items.map((i) => `<div><span>${esc(i.name)}</span><span></span><b>${qn(i.qty)} ${esc(i.unit)}</b></div>`).join("")}</details>` : ""}` : '<div class="nt-empty"><i>🧾</i><span>Belum ada belanja vendor minggu ini.</span></div>'}
   <div class="nt-act"><button class="btn" id="ntPrice">Atur harga</button><button class="btn pri" id="ntPdf" ${n.byDay.length ? "" : "disabled"}>Kirim ke purchasing</button></div>
-  ${n.byDay.length ? `<div class="nt-act2"><button class="linkbtn" id="ntCopy">Salin sebagai teks</button></div>` : ""}`;
+  <div class="nt-act2"><button class="linkbtn" id="ntMan">＋ Input belanja manual</button>${n.byDay.length ? `<button class="linkbtn" id="ntCopy">Salin sebagai teks</button>` : ""}</div>`;
+  $("#ntMan").onclick = () => openManBill(today() >= n.from && today() <= n.to ? today() : n.from);
   $("#ntPrev").onclick = () => { nWeek = addD(w, -7); syncSubs(); render(); };
   $("#ntNext").onclick = () => { if (live) return; nWeek = addD(w, 7); syncSubs(); render(); };
   $("#ntPrice").onclick = openVPrice;
@@ -1807,16 +1813,20 @@ function renderNota() {
 // kartu nota vendor untuk tanggal yang sedang dibuka di menu Belanja
 let billBlob = null;
 function renderBill() {
-  const C = $("#oBill"), d = oDay, b = billOf(d), n = vItemsOn(d).length, est = estOn(d);
+  const C = $("#oBill"), d = oDay, b = billOf(d), n = vItemsOn(d).length, est = estOn(d), man = manOn(d);
   if (editing(C)) return;
-  C.hidden = !n && !b;
+  C.hidden = !n && !b && !man.length;
   if (C.hidden) return;
+  const manHtml = man.length ? `<div class="bl-man"><span class="lbl">Belanja manual</span>${man.map((x) => `<div><span><b>${rpN(x.total)}</b><small>${esc(x.note || "Tanpa keterangan")}</small></span><button class="iconbtn" data-medit="${esc(x.id)}" aria-label="Ubah">✎</button></div>`).join("")}</div>` : "";
+  if (!n && !b) { C.innerHTML = `<div class="bl-h"><div><h2 style="margin:0">Belanja vendor ${esc(short(d))}</h2><small>${esc(vName())} · input manual</small></div><span class="tag st-ok">${rp(man.reduce((a, x) => a + (+x.total || 0), 0))}</span></div>${manHtml}<button class="linkbtn" id="blMan" style="justify-self:start">＋ Tambah belanja manual</button>`; manBind(C, d); return; }
   if (b?.skip) { C.innerHTML = `<div class="bl-h"><div><h2 style="margin:0">Nota vendor ${esc(short(d))}</h2><small>Ditandai tidak ada kiriman / digabung ke hari lain · tidak masuk report</small></div><span class="tag">Dilewati</span></div><button class="linkbtn" id="blUn" style="justify-self:start">Batalkan, isi nota hari ini</button>`; $("#blUn").onclick = () => { const m = { ...(hbc.vbill || {}) }; delete m[d]; hbc.vbill = m; saveHb(); }; return; }
   C.innerHTML = `<div class="bl-h"><div><h2 style="margin:0">Nota vendor ${esc(short(d))}</h2><small>${esc(vName())} · ${n} barang dipesan${est ? ` · perkiraan ± ${rp(est)}` : ""}</small></div>${b?.total != null ? '<span class="tag st-ok">Terisi</span>' : '<span class="tag st-wait">Belum</span>'}</div>
   <label>Total di nota vendor<span class="unit" style="width:100%"><span>Rp</span><input type="number" min="0" step="500" inputmode="numeric" id="blTot" value="${b?.total ?? ""}" placeholder="mis. 187500" style="flex:1;width:auto"></span></label>
   <div class="bl-ph" id="blPh">${b?.photo ? '<span class="calc">Memuat foto nota…</span>' : ""}</div>
   <div class="bl-act"><label class="btn" for="blF">${b?.photo ? "Ganti foto" : "📷 Foto nota"}</label><input type="file" id="blF" accept="image/*" capture="environment" hidden><button class="btn pri" id="blOk">Simpan nota</button></div>
-  ${b?.total == null ? `<button class="linkbtn" id="blSkip" style="justify-self:start;font-size:13px">Tidak ada kiriman / nota digabung ke hari lain</button>` : ""}`;
+  ${manHtml}
+  <div class="nt-act2">${b?.total == null ? `<button class="linkbtn" id="blSkip" style="font-size:13px">Tidak ada kiriman / digabung</button>` : "<span></span>"}<button class="linkbtn" id="blMan" style="font-size:13px">＋ Belanja manual</button></div>`;
+  manBind(C, d);
   if ($("#blSkip")) $("#blSkip").onclick = () => { const m = { ...(hbc.vbill || {}) }; m[d] = { skip: true, t: Date.now() }; hbc.vbill = m; saveHb(); toast(`${short(d)} tidak masuk report`); };
   billBlob = null;
   if (b?.photo) api.kasUrl(b.photo).then((u) => { const P = $("#blPh"); if (P && oDay === d) P.innerHTML = `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto nota vendor"></a>`; }).catch(() => { const P = $("#blPh"); if (P) P.innerHTML = '<span class="calc">Foto nota tidak bisa dimuat</span>'; });
@@ -1832,6 +1842,35 @@ function renderBill() {
     } catch (er) { fail(er); }
     e.target.disabled = false;
   };
+}
+function manBind(C, d) {
+  const b = C.querySelector("#blMan"); if (b) b.onclick = () => openManBill(d);
+  C.querySelectorAll("[data-medit]").forEach((x) => (x.onclick = () => openManBill(d, x.dataset.medit)));
+}
+function openManBill(d, id) {
+  const ex = id ? (hbc.vman || []).find((x) => x.id === id) : null; let blob = null;
+  open(`<h2>${ex ? "Ubah" : "Input"} belanja vendor manual</h2><p class="sub" style="margin-top:-6px">Untuk belanja ke ${esc(vName())} yang tidak lewat list belanja barista. Ikut dijumlah di report mingguan.</p>
+  <label>Tanggal<input type="date" id="mbD" value="${ex?.d || d}"></label>
+  <label>Total belanja<span class="unit" style="width:100%"><span>Rp</span><input type="number" min="0" step="500" inputmode="numeric" id="mbT" value="${ex?.total ?? ""}" placeholder="mis. 85000" style="flex:1;width:auto"></span></label>
+  <label>Barang yang dibeli<textarea id="mbN" rows="3" placeholder="mis. Lemon 2 kg, Pisang 1 ikat">${esc(ex?.note || "")}</textarea></label>
+  <div class="bl-ph" id="mbPh"></div>
+  <div class="bl-act"><label class="btn" for="mbF">${ex?.photo ? "Ganti foto" : "📷 Foto nota"}</label><input type="file" id="mbF" accept="image/*" capture="environment" hidden><button class="btn pri" id="mbOk">Simpan</button></div>
+  ${ex ? '<button class="linkbtn" id="mbDel" style="justify-self:start;color:var(--A)">Hapus belanja ini</button>' : ""}`, () => {
+    if (ex?.photo) api.kasUrl(ex.photo).then((u) => { const P = $("#mbPh"); if (P) P.innerHTML = `<img src="${esc(u)}" alt="Foto nota">`; }).catch(() => {});
+    $("#mbF").onchange = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { blob = await compressImg(f); $("#mbPh").innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="Foto nota baru">`; } catch (er) { blob = null; toast(er.message); } };
+    $("#mbOk").onclick = async (e) => {
+      const dd = $("#mbD").value, t = $("#mbT").value.trim();
+      if (!dd) { toast("Pilih tanggal dulu"); return; } if (t === "" || !(+t > 0)) { $("#mbT").focus(); toast("Isi total belanja dulu"); return; }
+      e.target.disabled = true;
+      try {
+        let photo = ex?.photo || "";
+        if (blob) { photo = `nota/${dd}-m${Date.now().toString(36)}.jpg`; await api.kasUpload(photo, blob); }
+        const row = { id: ex?.id || "m" + Date.now().toString(36), d: dd, total: Math.round(+t), note: $("#mbN").value.trim().slice(0, 300), photo, t: Date.now() };
+        hbc.vman = [...(hbc.vman || []).filter((x) => x.id !== row.id), row]; saveHb(); close(); toast(`Belanja manual ${short(dd)} tersimpan`);
+      } catch (er) { fail(er); e.target.disabled = false; }
+    };
+    if ($("#mbDel")) $("#mbDel").onclick = () => { hbc.vman = (hbc.vman || []).filter((x) => x.id !== id); saveHb(); close(); toast("Belanja manual dihapus"); };
+  });
 }
 function openVPrice() {
   open(`<h2>Harga perkiraan</h2><p class="sub" style="margin-top:-6px">Hanya untuk perkiraan sebelum nota diisi. Total yang dibayar selalu dari nota vendor.</p>
@@ -1866,8 +1905,8 @@ async function notaImg(w, btn) {
     if (!days.length) { F(600, 22); T("Tidak ada belanja vendor minggu ini", P + 20, y + RH / 2 + 8, "left", "#7E8989"); y += RH; }
     for (const x of days) {
       const cy = y + RH / 2 + 9;
-      F(700, 25); T(longD(x.d), P + 20, cy); F(500, 22); T(`${x.n} barang`, 720, cy, "right", "#7E8989");
-      if (x.bill != null) { F(800, 25); T(money(x.bill), W - P - 20, cy, "right"); } else { F(700, 21); T("nota belum diisi", W - P - 20, cy, "right", "#B9472F"); }
+      F(700, 25); T(longD(x.d), P + 20, cy); F(500, 22); T(x.n ? `${x.n} barang${x.man ? " + manual" : ""}` : "manual", 720, cy, "right", "#7E8989");
+      if (!x.miss) { F(800, 25); T(money(x.sum), W - P - 20, cy, "right"); } else { F(700, 21); T("nota belum diisi", W - P - 20, cy, "right", "#B9472F"); }
       y += RH; c.fillStyle = "#E3ECEC"; c.fillRect(P, y - 1, W - 2 * P, 1.5);
     }
     y += 30; rr(P, y, W - 2 * P, 100, 20, "#244547");
