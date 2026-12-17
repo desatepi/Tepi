@@ -1163,12 +1163,16 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 .icein{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .icerep{display:flex;gap:10px;margin-top:12px;padding:12px}
 .icerep select{flex:1}
-.icelist .it{grid-template-columns:1fr auto;padding:12px 14px}
-.icelist .it b:first-child{font-weight:700}
-.icelist .it b.num{font-weight:800;font-size:.9rem}
-.icelist .it.none b.num{color:var(--mute);font-weight:600}
-.icelist .it.low b.num{color:var(--A)}
-.icelist .it.low b:first-child::after{content:" ●";color:var(--A);font-size:.6rem;vertical-align:middle}
+.icegrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:560px){.icegrid{grid-template-columns:repeat(3,1fr)}}
+.icecard{background:var(--card,#fff);border:1px solid var(--line);border-radius:18px;padding:14px;aspect-ratio:1/0.82;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.icecard>span{font-weight:700;font-size:.86rem;line-height:1.25;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.icecard>b{font-size:1.7rem;line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.icecard>b small{font-size:.78rem;font-weight:700;color:var(--mute);letter-spacing:0;margin-left:4px}
+.icecard>em{font-style:normal;font-size:.78rem;font-weight:700;color:var(--mute);min-height:1em}
+.icecard.low{border-color:#f0c4be;background:#fff8f7}
+.icecard.low>b{color:var(--A)}
+.icegrid .empty{grid-column:1/-1}
 .icehist{margin-top:14px}
 .icehist summary{cursor:pointer;font-weight:800;font-size:.95rem;padding:8px 2px;list-style:none}
 .icehist summary::after{content:" ›";color:var(--mute)}
@@ -1451,7 +1455,7 @@ details[open]>*:not(summary){animation:vRise .3s var(--ease) both}
     </div>
     <div>
       <div class="sec" style="margin-top:0"><h2>Stok sekarang</h2><b class="num" id="iceTot"></b></div>
-      <ul class="items icelist" id="iceList"></ul>
+      <div class="icegrid" id="iceList"></div>
       <details class="icehist"><summary>Riwayat</summary><ul class="items" id="iceHist"></ul></details>
     </div>
   </div>

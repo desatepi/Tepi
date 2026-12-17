@@ -851,7 +851,8 @@ function renderIce() {
   for (const r of rows) { tot += Math.max(0, r.g); if (r.seen && r.g < mn) low++; }
   $("#iceTot").textContent = iceTxt(tot);
   $("#iceSub").textContent = low ? `${low} rasa menipis` : seen.size ? "Semua rasa aman" : hb ? "Mulai dengan Hitung" : "";
-  $("#iceList").innerHTML = rows.map((r) => `<li class="it ${!r.seen ? "none" : r.g < mn ? "low" : ""}"><b>${esc(iceShort(r.n))}</b><b class="num">${r.seen ? esc(iceTxt(r.g)) : "–"}</b></li>`).join("") || '<li class="empty">Memuat…</li>';
+  const shown = rows.filter((r) => r.seen && r.g > 0);
+  $("#iceList").innerHTML = shown.map((r) => { const b = Math.floor(r.g / ICE_BUCKET), rm = Math.round(r.g % ICE_BUCKET); return `<div class="icecard ${r.g < mn ? "low" : ""}"><span>${esc(iceShort(r.n))}</span><b>${b ? b : rm}<small>${b ? "bucket" : "gr"}</small></b><em>${b && rm ? "+ " + rm + " gr" : r.g < mn ? "menipis" : ""}</em></div>`; }).join("") || `<p class="empty calc">${seen.size ? "Semua stok habis." : "Belum ada stok."}</p>`;
   const h = Object.values(ice).sort((p, q) => (q.t || 0) - (p.t || 0)).slice(0, 25);
   const lb = { in: "Datang", adj: "Hitung", out: "Waste", take: "Keluar" };
   $("#iceHist").innerHTML = h.length ? h.map((r) => { const mine = r.kind !== "out" && (hb || r.kind === "take") && (hb || (r.uid === user.uid && r.date === today())); return `<li class="it"><b>${esc(iceShort(r.flavor))} · ${r.g > 0 ? "+" : ""}${esc(iceTxt(r.g))}</b><small>${lb[r.kind]} · ${esc(nm(r.uid))} · ${esc(short(r.date))}${r.t ? " " + hm(r.t) : ""}</small><span></span>${mine ? `<button class="x" data-icedel="${esc(r.id)}" aria-label="Hapus">×</button>` : "<span></span>"}</li>`; }).join("") : '<li class="empty">Belum ada catatan.</li>';
