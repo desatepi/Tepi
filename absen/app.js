@@ -838,7 +838,7 @@ const iceShort = (n) => n.replace(/^Ice Cream\s+/i, "");
 const iceMin = () => +cfg.iceMin || ICE_BUCKET;
 function iceStock() { const s = {}; for (const r of Object.values(ice)) s[r.flavor] = (s[r.flavor] || 0) + r.g; return s; }
 function iceTxt(g) { g = Math.round(g); const neg = g < 0, a = Math.abs(g), b = Math.floor(a / ICE_BUCKET), r = a % ICE_BUCKET; return (neg ? "−" : "") + (b ? b + " bucket" : "") + (b && r ? " + " : "") + (r || !b ? r + " gr" : ""); }
-function iceHave() { const b = +String($("#iceB").value).replace(",", ".") || 0, g = +$("#iceG").value || 0; return Math.round(b * ICE_BUCKET + g); }
+function iceHave() { const b = +String($("#iceB").value).replace(",", ".") || 0; return Math.round(b * ICE_BUCKET); }
 function renderIce() {
   const hb = role === "hb";
   if (!iceModes().includes(iceMode)) iceMode = iceModes()[0];
@@ -868,19 +868,19 @@ function renderIce() {
   }
 }
 $("#iceMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; iceMode = b.dataset.m; renderIce(); });
-for (const id of ["#iceFl", "#iceB", "#iceG"]) $(id).addEventListener("input", renderIce);
+for (const id of ["#iceFl", "#iceB"]) $(id).addEventListener("input", renderIce);
 $("#iceHist").addEventListener("click", (e) => { const b = e.target.closest("[data-icedel]"); if (b) api.del("ice/" + b.dataset.icedel).then(() => toast("Dihapus"), fail); });
 $("#iceGo").onclick = async (e) => {
   const fl = $("#iceFl").value; if (!fl) { $("#iceFl").focus(); toast("Pilih rasa dulu"); return; }
   const have = iceHave(), cur = iceStock()[fl] || 0;
   if (iceMode !== "adj" && have <= 0) { toast("Isi jumlahnya dulu"); return; }
-  if (iceMode === "adj" && !$("#iceB").value && !$("#iceG").value) { toast("Isi hasil hitungan (boleh 0)"); return; }
+  if (iceMode === "adj" && !$("#iceB").value) { toast("Isi hasil hitungan (boleh 0)"); return; }
   const g = iceMode === "in" ? have : iceMode === "take" ? -have : have - cur;
   if (iceMode === "adj" && g === 0) { toast("Sama dengan stok sistem"); return; }
   e.target.disabled = true; const t = today();
   try {
     await api.set("ice/" + newId(), { uid: user.uid, date: t, ym: ymOf(t), flavor: fl, kind: iceMode, g, note: "", t: api.now() });
-    $("#iceB").value = ""; $("#iceG").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : iceMode === "take" ? "Keluar freezer dicatat" : "Hitungan disimpan"); buzz?.();
+    $("#iceB").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : iceMode === "take" ? "Keluar freezer dicatat" : "Hitungan disimpan"); buzz?.();
   } catch (er) { fail(er); } finally { e.target.disabled = false; renderIce(); }
 };
 /* kelola varian rasa (head bar) */
