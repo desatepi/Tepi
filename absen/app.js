@@ -47,7 +47,7 @@ const meters = (m) => m >= 1000 ? (m / 1000).toLocaleString("id-ID", { maximumFr
 /* ================= state ================= */
 let api = null, user = null, role = "load", view = "";
 let people = {}, hr = {}, attM = {}, attC = {}, req = {}, wst = {}, order = {}, sched = {}, ot = {}, shop = {}, waMap = {}, piket = {}, soM = {}, inv = {}, mates = {}, bWk = null, pay = {}, payYm = (+today().slice(8) >= 25 ? shiftYm(ymOf(today()), 1) : ymOf(today())), sugg = null, cfg = structuredClone(DEF_CFG);
-let swaps = {}, cals = {}, kasM = {}, sd = {};
+let swaps = {}, cals = {}, kasM = {}, sd = {}, ice = {};
 let mon = ymOf(today()), wMon = mon, oDay = today(), jWeek = monday(today()), dWeek = monday(today()), wReason = REASONS[0], cType = "C";
 let installEvt = null, tTab = "tim";
 
@@ -120,8 +120,8 @@ function count(id, ym) {
 }
 
 /* ================= menu & render ================= */
-const IC = { squad: '<path d="M6 8h11l-1.2 12H7.2z"/><path d="M17 11h1.4a2.5 2.5 0 0 1 0 5H16.6"/><path d="M9 3.5c0 1.4 1.4 1.4 1.4 2.8M12.8 3.5c0 1.4 1.4 1.4 1.4 2.8"/>', stok: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>', absen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', cuti: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', waste: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>', belanja: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', tim: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6"/>', jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 13h3M13 13h3M8 17h3"/>' };
-const MENUS = { bar: [["babsen", "Absen", "absen"], ["bso", "Stok", "stok"], ["bbelanja", "Belanja", "belanja"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"], ["bsquad", "Squad", "squad"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
+const IC = { ice: '<path d="M8 11a4 4 0 0 1 8 0z"/><path d="M8 11l4 10 4-10"/><path d="M10 7.5a2 2 0 0 1 4 0"/>', squad: '<path d="M6 8h11l-1.2 12H7.2z"/><path d="M17 11h1.4a2.5 2.5 0 0 1 0 5H16.6"/><path d="M9 3.5c0 1.4 1.4 1.4 1.4 2.8M12.8 3.5c0 1.4 1.4 1.4 1.4 2.8"/>', stok: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>', absen: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', cuti: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', waste: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', dash: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>', belanja: '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>', tim: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6"/>', jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 13h3M13 13h3M8 17h3"/>' };
+const MENUS = { bar: [["babsen", "Absen", "absen"], ["bso", "Stok", "stok"], ["bbelanja", "Belanja", "belanja"], ["bcuti", "Cuti", "cuti"], ["bwaste", "Waste", "waste"], ["bsquad", "Squad", "squad"], ["bice", "Es krim", "ice"]], hb: [["hdash", "Dashboard", "dash"], ["habsen", "Absen", "absen"], ["hjadwal", "Jadwal", "jadwal"], ["hwaste", "Waste", "waste"], ["hbelanja", "Belanja", "belanja"], ["htim", "Tim", "tim"]] };
 let menuHtml = "";
 // Menu Stok hanya untuk barista yang kebagian piket Stock Opname hari ini
 const canSo = () => role === "bar" && !!user && pkWho("so", today()) === user.uid;
@@ -138,10 +138,10 @@ const allowed = (v) => (v !== "bso" || canSo()) && (v !== "bbelanja" || canShop(
 { let last = null; setInterval(() => { if (role !== "bar") return; const k = canShop() + "|" + canSo(); if (last !== null && k !== last) render(); last = k; }, 30000); }
 function renderMenu() {
   const m = (MENUS[role] || []).filter(([v]) => allowed(v)), pend = role === "hb" ? reqsOf().filter((r) => r.status === "wait").length : 0;
-  const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view || (v === "hwaste" && view === "hsquad") ? 'aria-current="page"' : ""} aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg><span class="lb">${l}</span>${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
+  const html = m.map(([v, l, i]) => `<a href="#${v}" ${v === view || (v === "hwaste" && (view === "hsquad" || view === "hice")) ? 'aria-current="page"' : ""} aria-label="${l}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${IC[i]}</svg><span class="lb">${l}</span>${v === "hdash" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
   if (html !== menuHtml) { menuHtml = html; $("#menu").innerHTML = html; }
 }
-const VIEWS = { bar: ["babsen", "bso", "bbelanja", "bcuti", "bwaste", "bsquad"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hsquad", "hbelanja", "htim", "hgaji"] };
+const VIEWS = { bar: ["babsen", "bso", "bbelanja", "bcuti", "bwaste", "bsquad", "bice"], hb: ["hdash", "habsen", "hjadwal", "hwaste", "hsquad", "hice", "hbelanja", "htim", "hgaji"] };
 let rq = 0;
 const toTop = () => { document.body.scrollTop = 0; scrollTo(0, 0); };
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
@@ -149,7 +149,7 @@ function doRender() {
   const vs = (VIEWS[role] || []).filter(allowed);
   if (vs.includes(location.hash.slice(1))) view = location.hash.slice(1);
   else if (vs.length && !vs.includes(view)) view = vs[0];
-  for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? view : role);
+  for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "v-" + (vs.length ? (view === "hice" ? "bice" : view) : role);
   renderMenu(); renderPushBar(); if (role !== "load") hideSplash();
   if (role === "bar") maybeInstall();
   document.body.classList.toggle("noside", !vs.length);
@@ -159,7 +159,7 @@ function doRender() {
   $("#sideFoot").hidden = !user;
   $("#whoami").textContent = role === "hb" ? "Head bar" : role === "bar" && user ? "Barista · " + nm(user.uid) : "Absensi & operasional";
   if (user && vs.length) try {
-    ({ babsen: renderBAbsen, bso: renderBSo, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, bsquad: renderBSquad, hsquad: renderHSquad, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim, hgaji: renderHGaji }[view] || (() => {}))();
+    ({ babsen: renderBAbsen, bso: renderBSo, bbelanja: renderBBelanja, bcuti: renderBCuti, bwaste: renderBWaste, bsquad: renderBSquad, hsquad: renderHSquad, bice: renderIce, hice: renderIce, hdash: renderHDash, habsen: renderHAbsen, hjadwal: renderJadwal, hwaste: renderHWaste, hbelanja: renderHBelanja, htim: renderHTim, hgaji: renderHGaji }[view] || (() => {}))();
   } catch (e) { console.error(e); }
   const names = new Set((cfg.presets || []).map((p) => p.name)), wh = new Set();
   for (const i of Object.values(wst)) names.add(i.name);
@@ -823,6 +823,51 @@ $("#sqAdd").onclick = async (e) => {
   } catch (er) { fail(er); } finally { e.target.disabled = false; }
 };
 $("#sqCard").onclick = (e) => { const b = e.target.closest("[data-sddel]"); if (b) api.del("sd/" + b.dataset.sddel).then(() => toast("Dibatalkan"), fail); };
+
+
+/* ================= stok es krim ================= */
+const ICE_BUCKET = 3100;
+let iceMode = "in";
+const iceFlavors = () => WITEMS.filter((x) => x.c === "Ice Cream" && x.u === "Bucket").map((x) => x.n).sort((p, q) => p.localeCompare(q));
+const iceShort = (n) => n.replace(/^Ice Cream\s+/i, "");
+const iceMin = () => +cfg.iceMin || ICE_BUCKET;
+function iceStock() { const s = {}; for (const r of Object.values(ice)) s[r.flavor] = (s[r.flavor] || 0) + r.g; return s; }
+function iceTxt(g) { g = Math.round(g); const neg = g < 0, a = Math.abs(g), b = Math.floor(a / ICE_BUCKET), r = a % ICE_BUCKET; return (neg ? "−" : "") + (b ? b + " bucket" : "") + (b && r ? " + " : "") + (r || !b ? r + " gr" : ""); }
+function iceHave() { const b = +String($("#iceB").value).replace(",", ".") || 0, g = +$("#iceG").value || 0; return Math.round(b * ICE_BUCKET + g); }
+function renderIce() {
+  const hb = role === "hb"; $("#iceTabs").hidden = !hb;
+  const fl = iceFlavors(), st = iceStock(), S = $("#iceFl");
+  if (S.dataset.n !== String(fl.length)) { const cur = S.value; S.innerHTML = '<option value="">Pilih rasa…</option>' + fl.map((n) => `<option value="${esc(n)}">${esc(iceShort(n))}</option>`).join(""); S.dataset.n = fl.length; S.value = cur; }
+  $("#iceMode").querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.m === iceMode)));
+  $("#iceGo").textContent = iceMode === "in" ? "Catat barang datang" : "Simpan hitungan";
+  const sel = S.value, have = iceHave();
+  $("#iceHint").textContent = iceMode === "adj" ? (sel ? `Sistem: ${iceTxt(st[sel] || 0)}${have ? ` · selisih ${iceTxt(have - (st[sel] || 0))}` : ""}` : "Isi jumlah bucket + sisa gram yang ada di freezer.") : "Isi bucket dan/atau gram yang baru datang.";
+  const mn = iceMin(); let low = 0, tot = 0;
+  const rows = fl.map((n) => ({ n, g: st[n] || 0, seen: Object.values(ice).some((r) => r.flavor === n) })).sort((p, q) => p.g - q.g);
+  for (const r of rows) { tot += Math.max(0, r.g); if (r.seen && r.g < mn) low++; }
+  $("#iceTot").textContent = iceTxt(tot);
+  $("#iceSub").textContent = low ? `${low} rasa menipis` : rows.some((r) => r.seen) ? "Semua rasa aman" : "Belum ada hitungan — mulai dengan Hitung fisik";
+  $("#iceList").innerHTML = rows.map((r) => { const isLow = r.seen && r.g < mn; return `<li class="it ${isLow ? "low" : ""}"><span><b>${esc(iceShort(r.n))}</b><small>${r.seen ? (isLow ? "Menipis" : "") : "Belum dihitung"}</small><span class="bar"><i style="width:${Math.min(100, Math.max(0, r.g) / (ICE_BUCKET * 3) * 100)}%"></i></span></span><b class="num">${r.seen ? esc(iceTxt(r.g)) : "–"}</b></li>`; }).join("") || '<li class="empty">Memuat daftar rasa…</li>';
+  const h = Object.values(ice).sort((p, q) => (q.t || 0) - (p.t || 0)).slice(0, 25);
+  const lb = { in: "Datang", adj: "Hitung", out: "Waste" };
+  $("#iceHist").innerHTML = h.length ? h.map((r) => { const mine = r.kind !== "out" && (hb || (r.uid === user.uid && r.date === today())); return `<li class="it"><b>${esc(iceShort(r.flavor))} · ${r.g > 0 ? "+" : ""}${esc(iceTxt(r.g))}</b><small>${lb[r.kind]} · ${esc(nm(r.uid))} · ${esc(short(r.date))}${r.t ? " " + hm(r.t) : ""}${r.note ? " · " + esc(r.note) : ""}</small><span></span>${mine ? `<button class="x" data-icedel="${esc(r.id)}" aria-label="Hapus">×</button>` : "<span></span>"}</li>`; }).join("") : '<li class="empty">Belum ada catatan.</li>';
+}
+$("#iceMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; iceMode = b.dataset.m; renderIce(); });
+for (const id of ["#iceFl", "#iceB", "#iceG"]) $(id).addEventListener("input", renderIce);
+$("#iceHist").addEventListener("click", (e) => { const b = e.target.closest("[data-icedel]"); if (b) api.del("ice/" + b.dataset.icedel).then(() => toast("Dihapus"), fail); });
+$("#iceGo").onclick = async (e) => {
+  const fl = $("#iceFl").value; if (!fl) { $("#iceFl").focus(); toast("Pilih rasa dulu"); return; }
+  const have = iceHave(), cur = iceStock()[fl] || 0;
+  if (iceMode === "in" && have <= 0) { toast("Isi jumlah yang datang"); return; }
+  if (iceMode === "adj" && !$("#iceB").value && !$("#iceG").value) { toast("Isi hasil hitungan (boleh 0)"); return; }
+  const g = iceMode === "in" ? have : have - cur;
+  if (iceMode === "adj" && g === 0) { toast("Sama dengan stok sistem"); return; }
+  e.target.disabled = true; const t = today();
+  try {
+    await api.set("ice/" + newId(), { uid: user.uid, date: t, ym: ymOf(t), flavor: fl, kind: iceMode, g, note: $("#iceNote").value.trim(), t: api.now() });
+    $("#iceB").value = ""; $("#iceG").value = ""; $("#iceNote").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : "Hitungan disimpan"); buzz?.();
+  } catch (er) { fail(er); } finally { e.target.disabled = false; renderIce(); }
+};
 
 function renderHSquad() {
   const [y, m] = wMon.split("-").map(Number); $("#hsTitle").textContent = BLN[m - 1] + " " + y;
@@ -2606,6 +2651,7 @@ function syncSubs() {
     sub("cal", k, () => api.listen("cal", [["ym", "in", yms]], (a) => { cals = toMap(a); render(); }, onErr));
     sub("kas", k, () => api.listen("kas", [["ym", "in", yms]], (a) => { kasM = toMap(a); render(); }, onErr));
     sub("sd", k, () => api.listen("sd", [["ym", "in", yms]], (a) => { sd = toMap(a); render(); }, onErr));
+    sub("ice", 1, () => api.listen("ice", [], (a) => { ice = toMap(a); render(); }, onErr));
     sub("pay", payYm, () => api.listen("pay", [["ym", "in", [payYm, prevYm(payYm), prevYm(prevYm(payYm))]]], (a) => { pay = toMap(a); render(); }, onErr));
   }
   if (role === "bar") {
@@ -2635,6 +2681,7 @@ function startBarista() {
   sub("so", 1, () => api.listen("so", [["uid", "==", u]], (a) => { soM = toMap(a); render(); }, onErr));
   sub("swap", 1, () => api.listen("swap", [], (a) => { swaps = toMap(a.filter((w) => w.from === u || w.to === u)); render(); }, onErr));
   sub("cal", 1, () => api.listen("cal", [["date", "==", today()]], (a) => { cals = toMap(a); render(); }, onErr));
+  sub("ice", 1, () => api.listen("ice", [], (a) => { ice = toMap(a); render(); }, onErr));
   sub("sd", ymOf(today()), () => api.listen("sd", [["uid", "==", u], ["ym", "in", [ymOf(today())]]], (a) => { sd = toMap(a); render(); }, onErr));
   sub("kas", 1, () => api.listen("kas", [["uid", "==", u], ["ym", "in", [ymOf(today())]]], (a) => { kasM = toMap(a); render(); }, onErr));
   sub("pay", 1, () => api.listen("pay", [["uid", "==", u]], (a) => { pay = toMap(a); render(); }, onErr));
@@ -2832,7 +2879,7 @@ render();
   $("#demoBar").hidden = !demo; $("#realLogin").hidden = demo; $("#demoLogin").hidden = !demo;
   api.onRecovery?.(() => open(`<h2>Buat kata sandi baru</h2><label>Kata sandi baru<input id="npw" type="password" autocomplete="new-password" autofocus></label><div class="acts"><button class="btn pri" id="npwOk">Simpan</button></div>`, () => { $("#npwOk").onclick = async () => { const p = $("#npw").value; if (p.length < 6) { toast("Minimal 6 karakter"); return; } try { await api.setPassword(p); close(); toast("Kata sandi diperbarui"); } catch (e) { fail(e); } }; }));
   api.onAuth((u) => {
-    unsubAll(); hbc = {}; people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = ""; sd = {}; sqPick = ""; sqBuilt = 0; sqMore = false;
+    unsubAll(); hbc = {}; people = {}; hr = {}; attM = {}; attC = {}; req = {}; wst = {}; order = {}; sched = {}; ot = {}; shop = {}; waMap = {}; piket = {}; soM = {}; inv = {}; mates = {}; bWk = null; pay = {}; sugg = null; menuHtml = ""; sd = {}; ice = {}; sqPick = ""; sqBuilt = 0; sqMore = false;
     user = u;
     if (!u) { role = "login"; render(); return; }
     sub("cfg", 1, () => api.listenDoc("cfg/main", (d) => { cfg = { ...structuredClone(DEF_CFG), ...(d || {}) }; render(); }, onErr));

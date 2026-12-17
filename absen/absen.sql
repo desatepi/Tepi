@@ -410,3 +410,51 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ===== 2026-12-17: stok es krim =====
+-- (migrasi absen_stok_es_krim) buku catatan stok per rasa (gram): 'in' barang datang, 'adj' hasil hitung fisik
+-- (selisih terhadap sistem), 'out' otomatis dari waste "Ice Cream ..." (pcs = 1 bucket 3100 gr, gr = gram).
+-- Stok = jumlah semua catatan per rasa. Staf baca semua, catat sendiri (hari ini), head bar penuh.
+create table if not exists public.absen_ice (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  date date not null,
+  flavor text not null check (char_length(flavor) between 1 and 80),
+  kind text not null check (kind in ('in','adj','out')),
+  g numeric not null,
+  note text not null default '' check (char_length(note) <= 200),
+  created_at timestamptz not null default now()
+);
+create index if not exists absen_ice_flavor_idx on public.absen_ice(flavor, date);
+create index if not exists absen_ice_user_idx on public.absen_ice(user_id);
+alter table public.absen_ice enable row level security;
+create policy "absen ice admin" on public.absen_ice for all to authenticated using ((select is_admin())) with check ((select is_admin()));
+create policy "absen ice baca" on public.absen_ice for select to authenticated using ((select absen_is_staff()));
+create policy "absen ice catat" on public.absen_ice for insert to authenticated
+  with check (user_id = (select auth.uid()) and (select absen_is_staff()) and kind in ('in','adj') and date = (select absen_today()) and flavor like 'Ice Cream %');
+create policy "absen ice hapus" on public.absen_ice for delete to authenticated
+  using (user_id = (select auth.uid()) and kind in ('in','adj') and date = (select absen_today()));
+grant select, insert, delete on public.absen_ice to authenticated;
+alter publication supabase_realtime add table public.absen_ice;
+create or replace function public.absen_wst_to_ice() returns trigger
+language plpgsql security definer set search_path to 'public' as $$
+declare gg numeric;
+begin
+  if tg_op = 'INSERT' then
+    if new.name like 'Ice Cream %' and lower(new.unit) in ('pcs','gr') and new.qty > 0 then
+      gg := case when lower(new.unit) = 'pcs' then new.qty * 3100 else new.qty end;
+      insert into public.absen_ice (id, user_id, date, flavor, kind, g, note, created_at)
+      values ('w_' || new.id, new.user_id, new.date, new.name, 'out', -gg, left('Waste: ' || coalesce(new.reason,''), 200), new.created_at)
+      on conflict (id) do nothing;
+    end if;
+    return new;
+  elsif tg_op = 'DELETE' then
+    delete from public.absen_ice where id = 'w_' || old.id;
+    return old;
+  end if;
+  return null;
+end $$;
+revoke all on function public.absen_wst_to_ice() from public;
+drop trigger if exists absen_wst_to_ice on public.absen_wst;
+create trigger absen_wst_to_ice after insert or delete on public.absen_wst
+  for each row execute function public.absen_wst_to_ice();

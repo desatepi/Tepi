@@ -1160,6 +1160,14 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 .sqmore{display:block;width:100%;margin-top:4px;padding:12px;border:0;background:none;color:var(--mute);font:inherit;font-weight:700;font-size:.85rem;cursor:pointer}
 .sqmore[hidden]{display:none}
 
+.icein{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.icein label{display:grid;gap:4px;font-size:.78rem;font-weight:700;color:var(--mute)}
+.icelist .it{grid-template-columns:1fr auto}
+.icelist .it small{display:block}
+.icelist .it.low b.num{color:var(--A)}
+.icelist .it .bar{height:5px;border-radius:9px;background:var(--paper-2);margin-top:6px;overflow:hidden}
+.icelist .it .bar i{display:block;height:100%;background:var(--H,#1F5C5A);border-radius:9px;transition:width .4s var(--ease)}
+.icelist .it.low .bar i{background:var(--A)}
 .wtabs{display:inline-flex;gap:4px;padding:4px;margin:0 0 14px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
 .wtabs a{padding:7px 14px;border-radius:99px;text-decoration:none;font-weight:700;font-size:.82rem;color:var(--mute)}
 .wtabs a[aria-current=page]{background:var(--ink);color:#fff}
@@ -1423,6 +1431,29 @@ details[open]>*:not(summary){animation:vRise .3s var(--ease) both}
   </div>
 </section>
 
+<section id="v-bice" hidden>
+  <nav class="wtabs" id="iceTabs" aria-label="Waste, squad drink dan es krim" hidden><a href="#hwaste">Waste</a><a href="#hsquad">Squad drink</a><a href="#hice" aria-current="page">Es krim</a></nav>
+  <div class="hello"><div><h1 class="big">Stok <em>es krim</em></h1><p class="sub" id="iceSub"></p></div></div>
+  <div class="cols">
+    <div>
+      <div class="card form icef">
+        <div class="seg2" id="iceMode" role="tablist"><button type="button" data-m="in" aria-selected="true">Barang datang</button><button type="button" data-m="adj" aria-selected="false">Hitung fisik</button></div>
+        <select id="iceFl" aria-label="Rasa es krim"></select>
+        <div class="icein"><label>Bucket<input id="iceB" inputmode="decimal" placeholder="0" autocomplete="off"></label><label>+ Gram<input id="iceG" inputmode="numeric" placeholder="0" autocomplete="off"></label></div>
+        <small class="calc" id="iceHint"></small>
+        <input id="iceNote" maxlength="120" placeholder="Catatan (opsional)" autocomplete="off">
+        <button class="btn pri" id="iceGo" style="min-height:52px">Catat</button>
+      </div>
+    </div>
+    <div>
+      <div class="sec" style="margin-top:0"><h2>Stok sekarang</h2><b class="num" id="iceTot"></b></div>
+      <ul class="items icelist" id="iceList"></ul>
+      <div class="sec"><h2>Riwayat</h2></div>
+      <ul class="items" id="iceHist"></ul>
+    </div>
+  </div>
+</section>
+
 <section id="v-bsquad" hidden>
   <div class="hello"><div><h1 class="big">Squad <em>drink</em></h1></div></div>
   <div class="cols">
@@ -1481,7 +1512,7 @@ details[open]>*:not(summary){animation:vRise .3s var(--ease) both}
 </section>
 
 <section id="v-hwaste" hidden>
-  <nav class="wtabs" aria-label="Waste dan squad drink"><a href="#hwaste" aria-current="page">Waste</a><a href="#hsquad">Squad drink</a></nav>
+  <nav class="wtabs" aria-label="Waste dan squad drink"><a href="#hwaste" aria-current="page">Waste</a><a href="#hsquad">Squad drink</a><a href="#hice">Es krim</a></nav>
   <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Waste semua barista</p><h1 class="big" id="hwTitle"></h1></div><button class="nav" id="hwPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="hwNext" aria-label="Bulan berikutnya">›</button></div>
   <div class="kpis" id="hwKpi" style="margin-bottom:18px"></div>
   <div class="dash">
@@ -1493,7 +1524,7 @@ details[open]>*:not(summary){animation:vRise .3s var(--ease) both}
 </section>
 
 <section id="v-hsquad" hidden>
-  <nav class="wtabs" aria-label="Waste dan squad drink"><a href="#hwaste">Waste</a><a href="#hsquad" aria-current="page">Squad drink</a></nav>
+  <nav class="wtabs" aria-label="Waste dan squad drink"><a href="#hwaste">Waste</a><a href="#hsquad" aria-current="page">Squad drink</a><a href="#hice">Es krim</a></nav>
   <div class="mhead"><div style="margin-right:auto"><p class="sub" style="margin:0">Squad drink semua crew</p><h1 class="big" id="hsTitle"></h1></div><button class="nav" id="hsPrev" aria-label="Bulan sebelumnya">‹</button><button class="nav" id="hsNext" aria-label="Bulan berikutnya">›</button></div>
   <div class="kpis" id="hsKpi" style="margin-bottom:18px"></div>
   <div class="dash">
