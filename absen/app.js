@@ -851,7 +851,7 @@ function renderIce() {
   $("#iceHint").textContent = iceMode === "adj" ? (sel ? `Di sistem: ${iceTxt(st[sel] || 0)}${have ? ` · selisih ${iceTxt(have - (st[sel] || 0))}` : ""}` : "Isi hasil hitung di freezer") : sel ? `Stok: ${iceTxt(st[sel] || 0)}` : "";
   const mn = iceMin(); let low = 0, tot = 0;
   const seen = new Set(Object.values(ice).map((r) => r.flavor));
-  const rows = fl.map((n) => ({ n, g: st[n] || 0, seen: seen.has(n) })).sort((p, q) => (q.seen - p.seen) || (p.g - q.g));
+  const rows = fl.map((n) => ({ n, g: st[n] || 0, seen: seen.has(n) })).sort((p, q) => (q.seen - p.seen) || (q.g - p.g) || p.n.localeCompare(q.n));
   for (const r of rows) { tot += Math.max(0, r.g); if (r.seen && r.g < mn) low++; }
   $("#iceTot").textContent = iceTxt(tot);
   $("#iceSub").textContent = low ? `${low} rasa menipis` : seen.size ? "Semua rasa aman" : hb ? "Mulai dengan Hitung" : "";
