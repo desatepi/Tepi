@@ -838,7 +838,7 @@ function iceHave() { const b = +String($("#iceB").value).replace(",", ".") || 0,
 function renderIce() {
   const hb = role === "hb";
   if (!iceModes().includes(iceMode)) iceMode = iceModes()[0];
-  $("#iceMode").hidden = !hb; $("#iceRepBox").hidden = !hb;
+  $("#iceMode").hidden = !hb; $("#iceRepBox").hidden = !hb; $("#iceHistBox").hidden = !hb;
   const fl = iceFlavors(), st = iceStock(), S = $("#iceFl");
   if (S.dataset.n !== String(fl.length)) { const cur = S.value; S.innerHTML = '<option value="">Pilih rasa…</option>' + fl.map((n) => `<option value="${esc(n)}">${esc(iceShort(n))}</option>`).join(""); S.dataset.n = fl.length; S.value = cur; }
   $("#iceMode").querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.m === iceMode)));
