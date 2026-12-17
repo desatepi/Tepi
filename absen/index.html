@@ -1173,6 +1173,7 @@ body:not(.islogin)::after{content:"";position:fixed;inset:0;z-index:4;pointer-ev
 .icecard.low{border-color:#f0c4be;background:#fff8f7}
 .icecard.low>b{color:var(--A)}
 .icegrid .empty{grid-column:1/-1}
+.icemng{width:100%;margin-top:10px}
 .icehist{margin-top:14px}
 .icehist summary{cursor:pointer;font-weight:800;font-size:.95rem;padding:8px 2px;list-style:none}
 .icehist summary::after{content:" ›";color:var(--mute)}
@@ -1451,7 +1452,7 @@ details[open]>*:not(summary){animation:vRise .3s var(--ease) both}
         <small class="calc" id="iceHint"></small>
         <button class="btn pri" id="iceGo" style="min-height:50px">Catat</button>
       </div>
-      <div class="card icerep" id="iceRepBox" hidden><select id="iceMon" aria-label="Bulan laporan"></select><button class="btn" id="iceRep">Laporan PDF</button></div>
+      <div class="card icerep" id="iceRepBox" hidden><select id="iceMon" aria-label="Bulan laporan"></select><button class="btn" id="iceRep">Laporan PDF</button></div><button class="btn icemng" id="iceManage" hidden>Kelola varian rasa</button>
     </div>
     <div>
       <div class="sec" style="margin-top:0"><h2>Stok sekarang</h2><b class="num" id="iceTot"></b></div>

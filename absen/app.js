@@ -146,6 +146,7 @@ let rq = 0;
 const toTop = () => { document.body.scrollTop = 0; scrollTo(0, 0); };
 function render() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; doRender(); }); }
 function doRender() {
+  { const k = (cfg.iceAdd || []).join("|"); if (WBASE.length && k !== wKey) { wKey = k; wBuild(); } }
   const vs = (VIEWS[role] || []).filter(allowed);
   if (vs.includes(location.hash.slice(1))) view = location.hash.slice(1);
   else if (vs.length && !vs.includes(view)) view = vs[0];
@@ -696,7 +697,9 @@ let WITEMS = [], WMAP = {};
 const WCAT_NAME = { "Bev. Ingredient": "Bahan Bar" };
 let WGROUPS = [];
 function wGroup(x) { const i = x.n.indexOf(" - "); return /^bev/i.test(x.c || "") && i > 0 ? { cat: x.n.slice(0, i).trim(), label: x.n.slice(i + 3).trim() } : { cat: WCAT_NAME[x.c] || x.c || "Lainnya", label: x.n }; }
-fetch("items.json?v=1").then((r) => r.json()).then((a) => {
+let WBASE = [], wKey = "";
+function wBuild() {
+  const a = [...WBASE, ...(cfg.iceAdd || []).filter((n) => !WBASE.some((x) => x.n === n)).map((n) => ({ n, c: "Ice Cream", u: "Bucket", d: "3100gr", m: 3100, k: "gr" }))];
   WITEMS = a; WMAP = Object.fromEntries(a.map((x) => [x.n.toLowerCase(), x]));
   const g = new Map();
   for (const x of a) { const { cat, label } = wGroup(x); if (!g.has(cat)) g.set(cat, []); g.get(cat).push({ n: x.n, label }); }
@@ -704,8 +707,9 @@ fetch("items.json?v=1").then((r) => r.json()).then((a) => {
   WGROUPS = [...g.entries()].sort((p, q) => (tail.indexOf(p[0]) - tail.indexOf(q[0])) || 0);
   for (const [, l] of WGROUPS) l.sort((p, q) => p.label.localeCompare(q.label));
   $("#wCat").innerHTML = '<option value="">Pilih kategori</option>' + WGROUPS.map(([c, l]) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-  wItemSync(); render();
-}).catch(() => {});
+  wItemSync();
+}
+fetch("items.json?v=1").then((r) => r.json()).then((a) => { WBASE = a; wKey = (cfg.iceAdd || []).join("|"); wBuild(); render(); }).catch(() => {});
 const wFind = (n) => WMAP[String(n || "").trim().toLowerCase()] || null;
 function wFillItems(cat, pick = "") {
   const S = $("#wItem"), l = (WGROUPS.find((x) => x[0] === cat) || [])[1] || [];
@@ -829,7 +833,7 @@ $("#sqCard").onclick = (e) => { const b = e.target.closest("[data-sddel]"); if (
 const ICE_BUCKET = 3100;
 let iceMode = "in";
 const iceModes = () => (role === "hb" ? ["in", "adj", "take"] : ["take"]);
-const iceFlavors = () => WITEMS.filter((x) => x.c === "Ice Cream" && x.u === "Bucket").map((x) => x.n).sort((p, q) => p.localeCompare(q));
+const iceFlavors = () => WITEMS.filter((x) => x.c === "Ice Cream" && x.u === "Bucket" && !(cfg.iceDel || []).includes(x.n)).map((x) => x.n).sort((p, q) => p.localeCompare(q));
 const iceShort = (n) => n.replace(/^Ice Cream\s+/i, "");
 const iceMin = () => +cfg.iceMin || ICE_BUCKET;
 function iceStock() { const s = {}; for (const r of Object.values(ice)) s[r.flavor] = (s[r.flavor] || 0) + r.g; return s; }
@@ -838,7 +842,7 @@ function iceHave() { const b = +String($("#iceB").value).replace(",", ".") || 0,
 function renderIce() {
   const hb = role === "hb";
   if (!iceModes().includes(iceMode)) iceMode = iceModes()[0];
-  $("#iceMode").hidden = !hb; $("#iceRepBox").hidden = !hb; $("#iceHistBox").hidden = !hb;
+  $("#iceMode").hidden = !hb; $("#iceRepBox").hidden = !hb; $("#iceManage").hidden = !hb; $("#iceHistBox").hidden = !hb;
   const fl = iceFlavors(), st = iceStock(), S = $("#iceFl");
   if (S.dataset.n !== String(fl.length)) { const cur = S.value; S.innerHTML = '<option value="">Pilih rasa…</option>' + fl.map((n) => `<option value="${esc(n)}">${esc(iceShort(n))}</option>`).join(""); S.dataset.n = fl.length; S.value = cur; }
   $("#iceMode").querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.m === iceMode)));
@@ -877,6 +881,31 @@ $("#iceGo").onclick = async (e) => {
     $("#iceB").value = ""; $("#iceG").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : iceMode === "take" ? "Keluar freezer dicatat" : "Hitungan disimpan"); buzz?.();
   } catch (er) { fail(er); } finally { e.target.disabled = false; renderIce(); }
 };
+/* kelola varian rasa (head bar) */
+function iceManage() {
+  const draw = () => {
+    const st = iceStock(), fl = iceFlavors();
+    $("#iceMng").innerHTML = fl.map((n) => `<li class="it"><b>${esc(iceShort(n))}</b><small>${st[n] > 0 ? esc(iceTxt(st[n])) : "stok kosong"}</small><span></span><button class="x" data-rm="${esc(n)}" aria-label="Hapus ${esc(iceShort(n))}">×</button></li>`).join("") || '<li class="empty">Belum ada rasa.</li>';
+  };
+  open(`<div style="display:grid;gap:12px"><h2 style="margin:0">Varian rasa</h2><div class="icein" style="grid-template-columns:1fr auto"><input id="iceNew" maxlength="60" placeholder="Nama rasa baru" autocomplete="off"><button class="btn pri" id="iceAddBtn">Tambah</button></div><ul class="items" id="iceMng" style="max-height:48vh;overflow:auto"></ul></div>`, () => {
+    draw();
+    const add = () => {
+      const raw = $("#iceNew").value.trim().replace(/^ice\s*cream\s+/i, "").replace(/\s+/g, " "); if (!raw) { $("#iceNew").focus(); return; }
+      const name = "Ice Cream " + raw, have = iceFlavors().find((n) => n.toLowerCase() === name.toLowerCase()); if (have) { toast("Rasa sudah ada"); return; }
+      const base = WBASE.find((x) => x.n.toLowerCase() === name.toLowerCase());
+      if (base) cfg.iceDel = (cfg.iceDel || []).filter((n) => n !== base.n); else cfg.iceAdd = [...(cfg.iceAdd || []), name];
+      saveCfg(); $("#iceNew").value = ""; toast("Rasa ditambahkan"); draw();
+    };
+    $("#iceAddBtn").onclick = add; $("#iceNew").onkeydown = (e) => { if (e.key === "Enter") add(); };
+    $("#iceMng").onclick = (ev) => {
+      const b = ev.target.closest("[data-rm]"); if (!b) return; const n = b.dataset.rm, g = iceStock()[n] || 0;
+      if (g > 0 && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Hapus?"; b.classList.add("sure"); setTimeout(() => { b.dataset.sure = ""; b.textContent = "×"; b.classList.remove("sure"); }, 3000); toast("Stok masih " + iceTxt(g) + ". Ketuk lagi untuk hapus"); return; }
+      if ((cfg.iceAdd || []).includes(n)) cfg.iceAdd = cfg.iceAdd.filter((x) => x !== n); else cfg.iceDel = [...(cfg.iceDel || []), n];
+      saveCfg(); toast("Rasa dihapus"); draw();
+    };
+  });
+}
+$("#iceManage").onclick = iceManage;
 /* laporan bulanan PDF (jsPDF dimuat saat dibutuhkan) */
 const bk = (g) => (g / ICE_BUCKET).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 $("#iceRep").onclick = async (e) => {
