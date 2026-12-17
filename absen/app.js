@@ -836,24 +836,29 @@ function iceStock() { const s = {}; for (const r of Object.values(ice)) s[r.flav
 function iceTxt(g) { g = Math.round(g); const neg = g < 0, a = Math.abs(g), b = Math.floor(a / ICE_BUCKET), r = a % ICE_BUCKET; return (neg ? "−" : "") + (b ? b + " bucket" : "") + (b && r ? " + " : "") + (r || !b ? r + " gr" : ""); }
 function iceHave() { const b = +String($("#iceB").value).replace(",", ".") || 0, g = +$("#iceG").value || 0; return Math.round(b * ICE_BUCKET + g); }
 function renderIce() {
-  const hb = role === "hb"; $("#iceTabs").hidden = !hb;
+  const hb = role === "hb";
   if (!iceModes().includes(iceMode)) iceMode = iceModes()[0];
-  $("#iceMode").hidden = !hb;
+  $("#iceMode").hidden = !hb; $("#iceRepBox").hidden = !hb;
   const fl = iceFlavors(), st = iceStock(), S = $("#iceFl");
   if (S.dataset.n !== String(fl.length)) { const cur = S.value; S.innerHTML = '<option value="">Pilih rasa…</option>' + fl.map((n) => `<option value="${esc(n)}">${esc(iceShort(n))}</option>`).join(""); S.dataset.n = fl.length; S.value = cur; }
   $("#iceMode").querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.m === iceMode)));
   $("#iceGo").textContent = iceMode === "in" ? "Catat barang datang" : iceMode === "adj" ? "Simpan hitungan" : "Catat keluar freezer";
   const sel = S.value, have = iceHave();
-  $("#iceHint").textContent = iceMode === "adj" ? (sel ? `Sistem: ${iceTxt(st[sel] || 0)}${have ? ` · selisih ${iceTxt(have - (st[sel] || 0))}` : ""}` : "Isi jumlah bucket + sisa gram yang ada di freezer.") : iceMode === "take" ? (sel ? `Stok freezer: ${iceTxt(st[sel] || 0)}` : "Isi bucket dan/atau gram yang diambil dari freezer.") : "Isi bucket dan/atau gram yang baru datang.";
+  $("#iceHint").textContent = iceMode === "adj" ? (sel ? `Di sistem: ${iceTxt(st[sel] || 0)}${have ? ` · selisih ${iceTxt(have - (st[sel] || 0))}` : ""}` : "Isi hasil hitung di freezer") : sel ? `Stok: ${iceTxt(st[sel] || 0)}` : "";
   const mn = iceMin(); let low = 0, tot = 0;
-  const rows = fl.map((n) => ({ n, g: st[n] || 0, seen: Object.values(ice).some((r) => r.flavor === n) })).sort((p, q) => p.g - q.g);
+  const seen = new Set(Object.values(ice).map((r) => r.flavor));
+  const rows = fl.map((n) => ({ n, g: st[n] || 0, seen: seen.has(n) })).sort((p, q) => (q.seen - p.seen) || (p.g - q.g));
   for (const r of rows) { tot += Math.max(0, r.g); if (r.seen && r.g < mn) low++; }
   $("#iceTot").textContent = iceTxt(tot);
-  $("#iceSub").textContent = low ? `${low} rasa menipis` : rows.some((r) => r.seen) ? "Semua rasa aman" : "Belum ada hitungan — mulai dengan Hitung fisik";
-  $("#iceList").innerHTML = rows.map((r) => { const isLow = r.seen && r.g < mn; return `<li class="it ${isLow ? "low" : ""}"><span><b>${esc(iceShort(r.n))}</b><small>${r.seen ? (isLow ? "Menipis" : "") : "Belum dihitung"}</small><span class="bar"><i style="width:${Math.min(100, Math.max(0, r.g) / (ICE_BUCKET * 3) * 100)}%"></i></span></span><b class="num">${r.seen ? esc(iceTxt(r.g)) : "–"}</b></li>`; }).join("") || '<li class="empty">Memuat daftar rasa…</li>';
+  $("#iceSub").textContent = low ? `${low} rasa menipis` : seen.size ? "Semua rasa aman" : hb ? "Mulai dengan Hitung" : "";
+  $("#iceList").innerHTML = rows.map((r) => `<li class="it ${!r.seen ? "none" : r.g < mn ? "low" : ""}"><b>${esc(iceShort(r.n))}</b><b class="num">${r.seen ? esc(iceTxt(r.g)) : "–"}</b></li>`).join("") || '<li class="empty">Memuat…</li>';
   const h = Object.values(ice).sort((p, q) => (q.t || 0) - (p.t || 0)).slice(0, 25);
-  const lb = { in: "Datang", adj: "Hitung", out: "Waste", take: "Keluar freezer" };
-  $("#iceHist").innerHTML = h.length ? h.map((r) => { const mine = r.kind !== "out" && (hb || r.kind === "take") && (hb || (r.uid === user.uid && r.date === today())); return `<li class="it"><b>${esc(iceShort(r.flavor))} · ${r.g > 0 ? "+" : ""}${esc(iceTxt(r.g))}</b><small>${lb[r.kind]} · ${esc(nm(r.uid))} · ${esc(short(r.date))}${r.t ? " " + hm(r.t) : ""}${r.note ? " · " + esc(r.note) : ""}</small><span></span>${mine ? `<button class="x" data-icedel="${esc(r.id)}" aria-label="Hapus">×</button>` : "<span></span>"}</li>`; }).join("") : '<li class="empty">Belum ada catatan.</li>';
+  const lb = { in: "Datang", adj: "Hitung", out: "Waste", take: "Keluar" };
+  $("#iceHist").innerHTML = h.length ? h.map((r) => { const mine = r.kind !== "out" && (hb || r.kind === "take") && (hb || (r.uid === user.uid && r.date === today())); return `<li class="it"><b>${esc(iceShort(r.flavor))} · ${r.g > 0 ? "+" : ""}${esc(iceTxt(r.g))}</b><small>${lb[r.kind]} · ${esc(nm(r.uid))} · ${esc(short(r.date))}${r.t ? " " + hm(r.t) : ""}</small><span></span>${mine ? `<button class="x" data-icedel="${esc(r.id)}" aria-label="Hapus">×</button>` : "<span></span>"}</li>`; }).join("") : '<li class="empty">Belum ada catatan.</li>';
+  if (hb) {
+    const M = $("#iceMon"), yms = [...new Set([ymOf(today()), ...Object.values(ice).map((r) => r.ym)])].sort().reverse();
+    if (M.dataset.k !== yms.join()) { const cur = M.value; M.innerHTML = yms.map((y) => { const [yy, mm] = y.split("-").map(Number); return `<option value="${y}">${BLN[mm - 1]} ${yy}</option>`; }).join(""); M.dataset.k = yms.join(); if (cur && yms.includes(cur)) M.value = cur; }
+  }
 }
 $("#iceMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; iceMode = b.dataset.m; renderIce(); });
 for (const id of ["#iceFl", "#iceB", "#iceG"]) $(id).addEventListener("input", renderIce);
@@ -861,15 +866,54 @@ $("#iceHist").addEventListener("click", (e) => { const b = e.target.closest("[da
 $("#iceGo").onclick = async (e) => {
   const fl = $("#iceFl").value; if (!fl) { $("#iceFl").focus(); toast("Pilih rasa dulu"); return; }
   const have = iceHave(), cur = iceStock()[fl] || 0;
-  if (iceMode !== "adj" && have <= 0) { toast(iceMode === "in" ? "Isi jumlah yang datang" : "Isi jumlah yang keluar"); return; }
+  if (iceMode !== "adj" && have <= 0) { toast("Isi jumlahnya dulu"); return; }
   if (iceMode === "adj" && !$("#iceB").value && !$("#iceG").value) { toast("Isi hasil hitungan (boleh 0)"); return; }
   const g = iceMode === "in" ? have : iceMode === "take" ? -have : have - cur;
   if (iceMode === "adj" && g === 0) { toast("Sama dengan stok sistem"); return; }
   e.target.disabled = true; const t = today();
   try {
-    await api.set("ice/" + newId(), { uid: user.uid, date: t, ym: ymOf(t), flavor: fl, kind: iceMode, g, note: $("#iceNote").value.trim(), t: api.now() });
-    $("#iceB").value = ""; $("#iceG").value = ""; $("#iceNote").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : iceMode === "take" ? "Keluar freezer dicatat" : "Hitungan disimpan"); buzz?.();
+    await api.set("ice/" + newId(), { uid: user.uid, date: t, ym: ymOf(t), flavor: fl, kind: iceMode, g, note: "", t: api.now() });
+    $("#iceB").value = ""; $("#iceG").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : iceMode === "take" ? "Keluar freezer dicatat" : "Hitungan disimpan"); buzz?.();
   } catch (er) { fail(er); } finally { e.target.disabled = false; renderIce(); }
+};
+/* laporan bulanan PDF (jsPDF dimuat saat dibutuhkan) */
+const bk = (g) => (g / ICE_BUCKET).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+$("#iceRep").onclick = async (e) => {
+  const ym = $("#iceMon").value || ymOf(today()); e.target.disabled = true; const old = e.target.textContent; e.target.textContent = "Membuat…";
+  try {
+    if (!window.jspdf) { await loadJs("vendor/jspdf.umd.min.js", "jspdf"); await loadJs("vendor/jspdf.plugin.autotable.min.js", "__at"); }
+    const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" }), W = 210, [yy, mm] = ym.split("-").map(Number), first = ym + "-01";
+    const rows = Object.values(ice), fl = iceFlavors();
+    const per = Object.fromEntries(fl.map((n) => [n, { open: 0, in: 0, take: 0, out: 0, adj: 0 }]));
+    for (const r of rows) { const p = per[r.flavor]; if (!p) continue; if (r.date < first) p.open += r.g; else if (r.ym === ym) p[r.kind] += r.g; }
+    const used = fl.filter((n) => { const p = per[n]; return p.open || p.in || p.take || p.out || p.adj; });
+    doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(31, 92, 90); doc.text("Tepi Pangandaran", 14, 18);
+    doc.setFontSize(13); doc.setTextColor(30, 30, 30); doc.text("Laporan Stok Es Krim", 14, 26);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(110, 110, 110);
+    doc.text(`${BLN[mm - 1]} ${yy}`, W - 14, 18, { align: "right" }); doc.text(`Dicetak ${longD(today())} · ${nm(user.uid)}`, W - 14, 24, { align: "right" });
+    doc.setDrawColor(31, 92, 90); doc.setLineWidth(0.6); doc.line(14, 30, W - 14, 30);
+    let T = { open: 0, in: 0, take: 0, out: 0, adj: 0 }; for (const n of used) for (const k in T) T[k] += per[n][k];
+    const end = (n) => { const p = per[n]; return p.open + p.in + p.take + p.out + p.adj; };
+    const sum = [["Stok awal", T.open], ["Barang datang", T.in], ["Keluar freezer", -T.take], ["Waste", -T.out], ["Koreksi hitung", T.adj], ["Stok akhir", T.open + T.in + T.take + T.out + T.adj]];
+    doc.setFontSize(9); sum.forEach(([l, v], i) => { const x = 14 + i * 31; doc.setTextColor(110, 110, 110); doc.text(l, x, 38); doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(30, 30, 30); doc.text(bk(i === 4 ? v : Math.abs(v)) + (i === 4 && v > 0 ? "" : ""), x, 45); doc.setFont("helvetica", "normal"); doc.setFontSize(9); });
+    doc.setTextColor(140, 140, 140); doc.text("Semua angka dalam bucket (1 bucket = 3.100 gr).", 14, 51);
+    const fmt = (g, sign) => (g === 0 ? "-" : (sign && g > 0 ? "+" : "") + bk(g));
+    doc.autoTable({ startY: 56, theme: "grid", styles: { font: "helvetica", fontSize: 9, cellPadding: 2.2, lineColor: [225, 228, 228], lineWidth: 0.2, textColor: [40, 40, 40] }, headStyles: { fillColor: [31, 92, 90], textColor: 255, halign: "center" }, alternateRowStyles: { fillColor: [247, 249, 249] },
+      head: [["Rasa", "Stok awal", "Datang", "Keluar freezer", "Waste", "Koreksi", "Stok akhir"]],
+      body: used.map((n) => { const p = per[n]; return [iceShort(n), fmt(p.open), fmt(p.in), fmt(-p.take), fmt(-p.out), fmt(p.adj, true), bk(end(n))]; }).concat([["TOTAL", bk(T.open), fmt(T.in), fmt(-T.take), fmt(-T.out), fmt(T.adj, true), bk(T.open + T.in + T.take + T.out + T.adj)]]),
+      columnStyles: { 0: { cellWidth: 52 }, 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right", fontStyle: "bold" } },
+      didParseCell: (d) => { if (d.section === "body" && d.row.index === used.length) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [226, 238, 237]; } if (d.section === "body" && d.column.index === 6 && d.row.index < used.length && end(used[d.row.index]) < iceMin()) d.cell.styles.textColor = [200, 50, 40]; } });
+    if (!used.length) { doc.setTextColor(130, 130, 130); doc.text("Belum ada catatan stok es krim di bulan ini.", 14, 64); }
+    const lg = rows.filter((r) => r.ym === ym).sort((p, q) => (p.date + String(p.t || 0).padStart(14, "0")).localeCompare(q.date + String(q.t || 0).padStart(14, "0")));
+    if (lg.length) {
+      doc.addPage(); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(30, 30, 30); doc.text(`Rincian catatan · ${BLN[mm - 1]} ${yy}`, 14, 18);
+      const lb = { in: "Datang", adj: "Koreksi hitung", out: "Waste", take: "Keluar freezer" };
+      doc.autoTable({ startY: 24, theme: "grid", styles: { font: "helvetica", fontSize: 8.5, cellPadding: 1.9, lineColor: [225, 228, 228], lineWidth: 0.2 }, headStyles: { fillColor: [31, 92, 90], textColor: 255 }, alternateRowStyles: { fillColor: [247, 249, 249] },
+        head: [["Tanggal", "Rasa", "Jenis", "Jumlah", "Oleh"]], body: lg.map((r) => [short(r.date), iceShort(r.flavor), lb[r.kind], (r.g > 0 ? "+" : "-") + bk(Math.abs(r.g)) + " bucket", nm(r.uid)]), columnStyles: { 3: { halign: "right" } } });
+    }
+    const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(150, 150, 150); doc.text(`Tepi Pangandaran · Stok es krim · Halaman ${i}/${n}`, W / 2, 289, { align: "center" }); }
+    doc.save(`Laporan Stok Es Krim ${BLN[mm - 1]} ${yy}.pdf`); toast("Laporan diunduh");
+  } catch (er) { fail(er); } finally { e.target.disabled = false; e.target.textContent = old; }
 };
 
 function renderHSquad() {
