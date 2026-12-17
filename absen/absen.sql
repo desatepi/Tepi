@@ -458,3 +458,14 @@ revoke all on function public.absen_wst_to_ice() from public;
 drop trigger if exists absen_wst_to_ice on public.absen_wst;
 create trigger absen_wst_to_ice after insert or delete on public.absen_wst
   for each row execute function public.absen_wst_to_ice();
+
+-- (migrasi absen_ice_keluar_freezer, 17 Des 2026) barang datang & hitung fisik hanya head bar (policy admin);
+-- barista hanya boleh mencatat kind 'take' (es krim keluar dari freezer, g negatif, hari ini) dan menghapus miliknya hari itu.
+alter table public.absen_ice drop constraint if exists absen_ice_kind_check;
+alter table public.absen_ice add constraint absen_ice_kind_check check (kind in ('in','adj','out','take'));
+drop policy if exists "absen ice catat" on public.absen_ice;
+create policy "absen ice catat" on public.absen_ice for insert to authenticated
+  with check (user_id = (select auth.uid()) and (select absen_is_staff()) and kind = 'take' and g < 0 and date = (select absen_today()) and flavor like 'Ice Cream %');
+drop policy if exists "absen ice hapus" on public.absen_ice;
+create policy "absen ice hapus" on public.absen_ice for delete to authenticated
+  using (user_id = (select auth.uid()) and kind = 'take' and date = (select absen_today()));

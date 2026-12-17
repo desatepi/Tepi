@@ -828,6 +828,7 @@ $("#sqCard").onclick = (e) => { const b = e.target.closest("[data-sddel]"); if (
 /* ================= stok es krim ================= */
 const ICE_BUCKET = 3100;
 let iceMode = "in";
+const iceModes = () => (role === "hb" ? ["in", "adj", "take"] : ["take"]);
 const iceFlavors = () => WITEMS.filter((x) => x.c === "Ice Cream" && x.u === "Bucket").map((x) => x.n).sort((p, q) => p.localeCompare(q));
 const iceShort = (n) => n.replace(/^Ice Cream\s+/i, "");
 const iceMin = () => +cfg.iceMin || ICE_BUCKET;
@@ -836,12 +837,14 @@ function iceTxt(g) { g = Math.round(g); const neg = g < 0, a = Math.abs(g), b = 
 function iceHave() { const b = +String($("#iceB").value).replace(",", ".") || 0, g = +$("#iceG").value || 0; return Math.round(b * ICE_BUCKET + g); }
 function renderIce() {
   const hb = role === "hb"; $("#iceTabs").hidden = !hb;
+  if (!iceModes().includes(iceMode)) iceMode = iceModes()[0];
+  $("#iceMode").hidden = !hb;
   const fl = iceFlavors(), st = iceStock(), S = $("#iceFl");
   if (S.dataset.n !== String(fl.length)) { const cur = S.value; S.innerHTML = '<option value="">Pilih rasa…</option>' + fl.map((n) => `<option value="${esc(n)}">${esc(iceShort(n))}</option>`).join(""); S.dataset.n = fl.length; S.value = cur; }
   $("#iceMode").querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.m === iceMode)));
-  $("#iceGo").textContent = iceMode === "in" ? "Catat barang datang" : "Simpan hitungan";
+  $("#iceGo").textContent = iceMode === "in" ? "Catat barang datang" : iceMode === "adj" ? "Simpan hitungan" : "Catat keluar freezer";
   const sel = S.value, have = iceHave();
-  $("#iceHint").textContent = iceMode === "adj" ? (sel ? `Sistem: ${iceTxt(st[sel] || 0)}${have ? ` · selisih ${iceTxt(have - (st[sel] || 0))}` : ""}` : "Isi jumlah bucket + sisa gram yang ada di freezer.") : "Isi bucket dan/atau gram yang baru datang.";
+  $("#iceHint").textContent = iceMode === "adj" ? (sel ? `Sistem: ${iceTxt(st[sel] || 0)}${have ? ` · selisih ${iceTxt(have - (st[sel] || 0))}` : ""}` : "Isi jumlah bucket + sisa gram yang ada di freezer.") : iceMode === "take" ? (sel ? `Stok freezer: ${iceTxt(st[sel] || 0)}` : "Isi bucket dan/atau gram yang diambil dari freezer.") : "Isi bucket dan/atau gram yang baru datang.";
   const mn = iceMin(); let low = 0, tot = 0;
   const rows = fl.map((n) => ({ n, g: st[n] || 0, seen: Object.values(ice).some((r) => r.flavor === n) })).sort((p, q) => p.g - q.g);
   for (const r of rows) { tot += Math.max(0, r.g); if (r.seen && r.g < mn) low++; }
@@ -849,8 +852,8 @@ function renderIce() {
   $("#iceSub").textContent = low ? `${low} rasa menipis` : rows.some((r) => r.seen) ? "Semua rasa aman" : "Belum ada hitungan — mulai dengan Hitung fisik";
   $("#iceList").innerHTML = rows.map((r) => { const isLow = r.seen && r.g < mn; return `<li class="it ${isLow ? "low" : ""}"><span><b>${esc(iceShort(r.n))}</b><small>${r.seen ? (isLow ? "Menipis" : "") : "Belum dihitung"}</small><span class="bar"><i style="width:${Math.min(100, Math.max(0, r.g) / (ICE_BUCKET * 3) * 100)}%"></i></span></span><b class="num">${r.seen ? esc(iceTxt(r.g)) : "–"}</b></li>`; }).join("") || '<li class="empty">Memuat daftar rasa…</li>';
   const h = Object.values(ice).sort((p, q) => (q.t || 0) - (p.t || 0)).slice(0, 25);
-  const lb = { in: "Datang", adj: "Hitung", out: "Waste" };
-  $("#iceHist").innerHTML = h.length ? h.map((r) => { const mine = r.kind !== "out" && (hb || (r.uid === user.uid && r.date === today())); return `<li class="it"><b>${esc(iceShort(r.flavor))} · ${r.g > 0 ? "+" : ""}${esc(iceTxt(r.g))}</b><small>${lb[r.kind]} · ${esc(nm(r.uid))} · ${esc(short(r.date))}${r.t ? " " + hm(r.t) : ""}${r.note ? " · " + esc(r.note) : ""}</small><span></span>${mine ? `<button class="x" data-icedel="${esc(r.id)}" aria-label="Hapus">×</button>` : "<span></span>"}</li>`; }).join("") : '<li class="empty">Belum ada catatan.</li>';
+  const lb = { in: "Datang", adj: "Hitung", out: "Waste", take: "Keluar freezer" };
+  $("#iceHist").innerHTML = h.length ? h.map((r) => { const mine = r.kind !== "out" && (hb || r.kind === "take") && (hb || (r.uid === user.uid && r.date === today())); return `<li class="it"><b>${esc(iceShort(r.flavor))} · ${r.g > 0 ? "+" : ""}${esc(iceTxt(r.g))}</b><small>${lb[r.kind]} · ${esc(nm(r.uid))} · ${esc(short(r.date))}${r.t ? " " + hm(r.t) : ""}${r.note ? " · " + esc(r.note) : ""}</small><span></span>${mine ? `<button class="x" data-icedel="${esc(r.id)}" aria-label="Hapus">×</button>` : "<span></span>"}</li>`; }).join("") : '<li class="empty">Belum ada catatan.</li>';
 }
 $("#iceMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (!b) return; iceMode = b.dataset.m; renderIce(); });
 for (const id of ["#iceFl", "#iceB", "#iceG"]) $(id).addEventListener("input", renderIce);
@@ -858,14 +861,14 @@ $("#iceHist").addEventListener("click", (e) => { const b = e.target.closest("[da
 $("#iceGo").onclick = async (e) => {
   const fl = $("#iceFl").value; if (!fl) { $("#iceFl").focus(); toast("Pilih rasa dulu"); return; }
   const have = iceHave(), cur = iceStock()[fl] || 0;
-  if (iceMode === "in" && have <= 0) { toast("Isi jumlah yang datang"); return; }
+  if (iceMode !== "adj" && have <= 0) { toast(iceMode === "in" ? "Isi jumlah yang datang" : "Isi jumlah yang keluar"); return; }
   if (iceMode === "adj" && !$("#iceB").value && !$("#iceG").value) { toast("Isi hasil hitungan (boleh 0)"); return; }
-  const g = iceMode === "in" ? have : have - cur;
+  const g = iceMode === "in" ? have : iceMode === "take" ? -have : have - cur;
   if (iceMode === "adj" && g === 0) { toast("Sama dengan stok sistem"); return; }
   e.target.disabled = true; const t = today();
   try {
     await api.set("ice/" + newId(), { uid: user.uid, date: t, ym: ymOf(t), flavor: fl, kind: iceMode, g, note: $("#iceNote").value.trim(), t: api.now() });
-    $("#iceB").value = ""; $("#iceG").value = ""; $("#iceNote").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : "Hitungan disimpan"); buzz?.();
+    $("#iceB").value = ""; $("#iceG").value = ""; $("#iceNote").value = ""; toast(iceMode === "in" ? "Barang datang dicatat" : iceMode === "take" ? "Keluar freezer dicatat" : "Hitungan disimpan"); buzz?.();
   } catch (er) { fail(er); } finally { e.target.disabled = false; renderIce(); }
 };
 
